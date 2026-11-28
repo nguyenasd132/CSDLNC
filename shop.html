@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="TechCore Store — Website mua sắm linh kiện vi tính, laptop, màn hình chính hãng kết nối 5 chi nhánh toàn quốc." />
+  <title>TechCore Store — Website mua hàng thiết bị vi tính chính hãng</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shop.css" />
+</head>
+<body>
+  <div class="shop-shell">
+    <!-- Top Info Strip -->
+    <div class="shop-strip">
+      <div class="shop-container shop-strip-inner">
+        <span>Hệ thống 5 showroom: TP.HCM · Hà Nội · Đà Nẵng · Giao nhanh 2 giờ nội thành</span>
+        <div class="shop-strip-links">
+          <button id="open-track-btn" type="button" class="link-btn">Tra cứu đơn hàng</button>
+          <a href="index.html" class="link-btn">Trang quản trị ERP</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="shop-header">
+      <div class="shop-container shop-header-inner">
+        <a href="shop.html" class="brand-lockup" style="text-decoration:none;color:inherit;">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <rect x="4" y="4" width="16" height="16" rx="2"/>
+              <rect x="9" y="9" width="6" height="6"/>
+              <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">TechCore Store</div>
+            <div class="brand-sub">Linh kiện PC · Laptop · Màn hình</div>
+          </div>
+        </a>
+
+        <div class="shop-search-wrap">
+          <input id="shop-search" type="text" class="text-input" placeholder="Tìm VGA RTX 4070, Ryzen 7800X3D, RAM DDR5..." />
+        </div>
+
+        <div class="shop-header-actions">
+          <select id="shop-branch" class="select-input" style="width:auto;" aria-label="Chọn chi nhánh gần bạn">
+            <option value="HCM01">Kho Q.1, TP.HCM</option>
+            <option value="HCM02">Kho Thủ Đức, TP.HCM</option>
+            <option value="HN01">Kho Cầu Giấy, Hà Nội</option>
+            <option value="HN02">Kho HBT, Hà Nội</option>
+            <option value="DN01">Kho Hải Châu, Đà Nẵng</option>
+          </select>
+
+          <button id="theme-toggle-btn" type="button" class="icon-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          </button>
+
+          <button id="open-cart-btn" type="button" class="btn btn-primary">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+            <span>Giỏ hàng</span>
+            <span id="cart-count" class="cart-pill">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main class="shop-container shop-main">
+      <section class="card shop-hero">
+        <div class="shop-hero-copy">
+          <div class="hero-kicker">Chuỗi cửa hàng thiết bị vi tính chính hãng</div>
+          <h1 class="hero-title">Linh kiện PC hiệu năng cao — Giao nhanh từ chi nhánh gần bạn</h1>
+          <p class="hero-desc">Xem tồn kho thực tế tại 5 showroom, đặt mua online không cần tạo tài khoản, tự động giữ chỗ tồn kho và kích hoạt bảo hành theo Serial Number.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="#catalog" class="btn btn-primary" style="text-decoration:none;">Khám phá sản phẩm</a>
+            <button id="hero-build-btn" type="button" class="btn btn-outline">Lọc linh kiện Build PC</button>
+          </div>
+        </div>
+        <div class="shop-hero-stats">
+          <div class="stat-box"><div class="muted">Chi nhánh giao hàng</div><div id="hero-branch-label" class="fw-600">CN-HCM01 · Q.1</div></div>
+          <div class="stat-box"><div class="muted">Bảo hành chuẩn</div><div class="fw-600">24 – 84 tháng</div></div>
+          <div class="stat-box"><div class="muted">Miễn phí ship</div><div class="fw-600">Đơn từ 5.000.000 đ</div></div>
+          <div class="stat-box"><div class="muted">Thanh toán</div><div class="fw-600">COD · VietQR · 0%</div></div>
+        </div>
+      </section>
+
+      <section id="catalog" class="catalog-section">
+        <div class="catalog-bar">
+          <div id="category-tabs" class="category-tabs"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label for="shop-sort" class="muted">Sắp xếp:</label>
+            <select id="shop-sort" class="select-input" style="width:auto;">
+              <option value="featured">Nổi bật</option>
+              <option value="price-asc">Giá thấp đến cao</option>
+              <option value="price-desc">Giá cao đến thấp</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="product-grid" class="product-grid"></div>
+      </section>
+    </main>
+
+    <footer class="shop-footer">
+      <div class="shop-container shop-strip-inner">
+        <span><strong>TechCore Store</strong> · Đồng bộ trực tiếp với TechCore Chain ERP</span>
+        <a href="index.html" class="link-btn">Mở giao diện Quản lý chuỗi (ERP) →</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Cart Drawer -->
+  <div id="cart-backdrop" class="sidebar-backdrop hidden"></div>
+  <aside id="cart-drawer" class="cart-drawer">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title">Giỏ hàng của bạn</h2>
+        <div id="cart-branch-hint" class="muted"></div>
+      </div>
+      <button id="close-cart-btn" type="button" class="icon-btn" aria-label="Đóng giỏ hàng">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="cart-items" class="cart-items"></div>
+    <div id="cart-footer" class="cart-footer"></div>
+  </aside>
+
+  <!-- Modal -->
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title"></h2>
+        <button id="modal-close" type="button" class="icon-btn" aria-label="Đóng hộp thoại">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="shop.js"></script>
+</body>
+</html>

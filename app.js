@@ -441,7 +441,7 @@ function renderInventory() {
 }
 
 function renderOrders() {
-  const statuses = ['ALL', 'Hoàn thành', 'Đang lắp ráp', 'Chờ thanh toán', 'Đã hủy'];
+  const statuses = ['ALL', 'Chờ xác nhận', 'Hoàn thành', 'Đang lắp ráp', 'Chờ thanh toán', 'Đã hủy'];
   const filtered = ORDERS.filter(o => {
     const cust = findCustomer(o.customerId);
     const matchBranch = state.branch === 'ALL' || o.branch === state.branch;
@@ -1063,9 +1063,10 @@ function openOrderDetailModal(oid) {
       <div><span class="muted">Khách hàng:</span> <span class="fw-600">${cust ? cust.name : o.customerId}</span></div>
       <div><span class="muted">SĐT:</span> <span class="fw-600">${cust ? cust.phone : ''}</span></div>
       <div><span class="muted">Chi nhánh:</span> <span class="fw-600">${branchName(o.branch)}</span></div>
-      <div><span class="muted">Nhân viên:</span> <span class="fw-600">${staff ? staff.name : o.staffId}</span></div>
-      <div><span class="muted">Loại đơn:</span> <span class="fw-600">${o.orderType}</span></div>
+      <div><span class="muted">Nhân viên:</span> <span class="fw-600">${staff ? staff.name : (o.staffId || 'Chờ tiếp nhận')}</span></div>
+      <div><span class="muted">Kênh / Loại:</span> <span class="fw-600">${o.channel || 'POS'} · ${o.orderType}</span></div>
       <div><span class="muted">Thanh toán:</span> <span class="fw-600">${o.paymentMethod}</span></div>
+      ${o.address ? `<div style="grid-column:1/-1;"><span class="muted">Giao hàng:</span> <span class="fw-600">${o.address}</span></div>` : ''}
     </div>
     <div class="table-wrap">
       <table style="min-width:460px;">
@@ -1073,7 +1074,7 @@ function openOrderDetailModal(oid) {
         <tbody>
           ${o.items.map(it => {
             const p = findProduct(it.sku);
-            const sns = orderSerials.filter(s => s.sku === it.sku).map(s => s.serial).join(', ') || '-';
+            const sns = orderSerials.filter(s => s.sku === it.sku).map(s => s.serial).join(', ') || 'Chờ xuất kho';
             return `<tr><td class="fw-600">${p ? p.name : it.sku}</td><td class="mono muted">${sns}</td><td class="text-center">${it.qty}</td><td class="text-right fw-600 tabular">${fmtVND(it.price * it.qty)}</td></tr>`;
           }).join('')}
         </tbody>
@@ -1083,7 +1084,43 @@ function openOrderDetailModal(oid) {
       <span class="muted">Tổng thanh toán (gồm VAT)</span>
       <span class="fw-600 tabular" style="font-size:16px;">${fmtVND(orderTotal(o))}</span>
     </div>
+    ${o.status === 'Chờ xác nhận' ? `
+      <div class="modal-actions">
+        <button id="approve-web-order-btn" type="button" class="btn btn-primary">Xác nhận đơn &amp; Cấp Serial xuất kho</button>
+      </div>
+    ` : ''}
   `);
+  const approveBtn = document.getElementById('approve-web-order-btn');
+  if (approveBtn) {
+    approveBtn.onclick = () => {
+      o.items.forEach(it => {
+        const prod = findProduct(it.sku);
+        const warrantyEnd = `28/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+        let assigned = 0;
+        for (const s of SERIALS) {
+          if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
+            s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '28/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+          }
+        }
+        while (assigned < it.qty) {
+          SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0,6) + '-' + Math.floor(1000+Math.random()*9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '28/11/2026', warrantyEnd });
+          assigned++;
+        }
+      });
+      o.status = 'Hoàn thành';
+      o.staffId = 'NV-02';
+      try {
+        const raw = localStorage.getItem('techcore_web_bridge_v1');
+        if (raw) {
+          const br = JSON.parse(raw);
+          const wo = br.webOrders?.find(x => x.id === o.id);
+          if (wo) wo.status = 'Hoàn thành';
+          localStorage.setItem('techcore_web_bridge_v1', JSON.stringify(br));
+        }
+      } catch (_) {}
+      closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
+    };
+  }
 }
 
 // MODAL TIẾP NHẬN BẢO HÀNH: TỰ ĐỘNG TRA CỨU SERIAL -> ĐIỀN THÔNG TIN (sp_TiepNhanBaoHanh)
@@ -1254,4 +1291,30 @@ document.getElementById('theme-toggle-btn').onclick = () => {
   document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
 };
 
+function syncFromStorefront() {
+  try {
+    const raw = localStorage.getItem('techcore_web_bridge_v1');
+    if (!raw) return;
+    const br = JSON.parse(raw);
+    if (Array.isArray(br.customers)) {
+      br.customers.forEach(c => {
+        if (!CUSTOMERS.some(x => x.id === c.id)) CUSTOMERS.unshift(c);
+      });
+    }
+    if (Array.isArray(br.webOrders)) {
+      br.webOrders.forEach(wo => {
+        if (!ORDERS.some(x => x.id === wo.id)) {
+          ORDERS.unshift({
+            id: wo.id, branch: wo.branch, customerId: wo.customerId, staffId: null,
+            channel: 'Website', orderType: 'Website', paymentMethod: wo.paymentMethod || 'COD',
+            address: wo.address, date: wo.date, status: wo.status,
+            items: wo.items.map(i => ({ sku: i.sku, qty: i.qty, price: i.price }))
+          });
+        }
+      });
+    }
+  } catch (_) {}
+}
+
+syncFromStorefront();
 render();
