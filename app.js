@@ -762,36 +762,156 @@ function openPOSModal() {
     <form id="pos-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id===defaultBranch?'selected':''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
-        <div class="field-group"><label class="field-label">Khách hàng (MaKH)</label><select name="customerId" class="select-input">${CUSTOMERS.map(c => `<option value="${c.id}">${c.name} (${c.phone})</option>`).join('')}</select></div>
-      </div>
-      <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Loại đơn</label><select name="orderType" class="select-input"><option>Bán lẻ</option><option>Build PC</option><option>Doanh nghiệp</option></select></div>
-        <div class="field-group"><label class="field-label">Phương thức thanh toán</label><select name="paymentMethod" class="select-input"><option>Chuyển khoản</option><option>Tiền mặt</option><option>Thẻ / Trả góp</option></select></div>
       </div>
+
+      <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="fw-600" style="font-size:13px;">Thông tin khách hàng</span>
+            <span id="pos-cust-badge" class="badge badge-neutral">Khách mới (mặc định)</span>
+            <button id="pos-reset-cust-btn" type="button" class="btn btn-outline btn-sm hidden">Nhập khách mới</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex:1;justify-content:flex-end;min-width:220px;">
+            <input id="pos-cust-query" type="text" class="text-input" style="max-width:190px;padding:6px 8px;font-size:12px;" placeholder="SĐT, tên hoặc mã KH..." />
+            <button id="pos-find-cust-btn" type="button" class="btn btn-outline btn-sm">Tìm khách hàng</button>
+          </div>
+        </div>
+
+        <div id="pos-cust-results" class="hidden" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+        <div class="form-grid-2">
+          <div class="field-group"><label class="field-label">Họ tên khách hàng *</label><input id="pos-cust-name" name="custName" required placeholder="VD: Trần Anh Khoa" class="text-input" /></div>
+          <div class="field-group"><label class="field-label">Số điện thoại *</label><input id="pos-cust-phone" name="custPhone" required placeholder="09xx xxx xxx" class="text-input" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group"><label class="field-label">Email</label><input id="pos-cust-email" name="custEmail" type="email" placeholder="email@domain.com" class="text-input" /></div>
+          <div class="field-group"><label class="field-label">Hạng thành viên</label><select id="pos-cust-tier" name="custTier" class="select-input"><option>Thành viên</option><option>Bạc</option><option>Vàng</option><option>VIP / Doanh nghiệp</option></select></div>
+        </div>
+      </div>
+
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Chọn linh kiện (MaSKU)</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.name} (${fmtVND(p.price)})</option>`).join('')}</select></div>
-        <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="10" value="1" class="text-input" /></div>
+        <div class="form-grid-2">
+          <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="10" value="1" class="text-input" /></div>
+          <div class="field-group"><label class="field-label">Thanh toán</label><select name="paymentMethod" class="select-input"><option>Chuyển khoản</option><option>Tiền mặt</option><option>Thẻ / Trả góp</option></select></div>
+        </div>
       </div>
+
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
         <button type="submit" class="btn btn-primary">Xuất hóa đơn &amp; Cấp Serial</button>
       </div>
     </form>
   `);
+
+  let selectedCustomerId = null;
+  const queryEl = document.getElementById('pos-cust-query');
+  const findBtn = document.getElementById('pos-find-cust-btn');
+  const resultsEl = document.getElementById('pos-cust-results');
+  const badgeEl = document.getElementById('pos-cust-badge');
+  const resetBtn = document.getElementById('pos-reset-cust-btn');
+  const nameEl = document.getElementById('pos-cust-name');
+  const phoneEl = document.getElementById('pos-cust-phone');
+  const emailEl = document.getElementById('pos-cust-email');
+  const tierEl = document.getElementById('pos-cust-tier');
+
+  const applyCustomer = (c) => {
+    selectedCustomerId = c.id;
+    nameEl.value = c.name;
+    phoneEl.value = c.phone;
+    emailEl.value = c.email === '-' ? '' : (c.email || '');
+    tierEl.value = c.tier;
+    badgeEl.textContent = `Khách hàng cũ · ${c.id}`;
+    badgeEl.className = 'badge badge-success';
+    resetBtn.classList.remove('hidden');
+    resultsEl.classList.add('hidden');
+    resultsEl.innerHTML = '';
+  };
+
+  const resetCustomer = () => {
+    selectedCustomerId = null;
+    nameEl.value = '';
+    phoneEl.value = '';
+    emailEl.value = '';
+    tierEl.value = 'Thành viên';
+    badgeEl.textContent = 'Khách mới (mặc định)';
+    badgeEl.className = 'badge badge-neutral';
+    resetBtn.classList.add('hidden');
+  };
+
+  resetBtn.onclick = resetCustomer;
+
+  const runCustomerSearch = () => {
+    const q = queryEl.value.trim().toLowerCase();
+    const normQ = q.replace(/\s+/g, '');
+    const matches = CUSTOMERS.filter(c =>
+      !q ||
+      c.id.toLowerCase().includes(q) ||
+      c.name.toLowerCase().includes(q) ||
+      c.phone.replace(/\s+/g, '').includes(normQ)
+    );
+    resultsEl.classList.remove('hidden');
+    if (matches.length === 0) {
+      resultsEl.innerHTML = `<div class="muted" style="padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:6px;">Không tìm thấy khách hàng cũ khớp "${queryEl.value}". Vui lòng nhập thông tin bên dưới để tạo khách mới.</div>`;
+      return;
+    }
+    if (matches.length === 1 && q) {
+      applyCustomer(matches[0]);
+      showToast(`Đã chọn khách hàng cũ ${matches[0].name} (${matches[0].id})`);
+      return;
+    }
+    resultsEl.innerHTML = matches.slice(0, 5).map(c => `
+      <button type="button" data-cid="${c.id}" class="pos-pick-cust btn btn-outline btn-sm" style="justify-content:space-between;width:100%;text-align:left;">
+        <span><span class="fw-600">${c.name}</span> · <span class="muted">${c.phone}</span></span>
+        <span class="badge badge-primary">${c.id} · ${c.tier}</span>
+      </button>
+    `).join('');
+    resultsEl.querySelectorAll('.pos-pick-cust').forEach(btn => {
+      btn.onclick = () => {
+        const picked = findCustomer(btn.dataset.cid);
+        if (picked) applyCustomer(picked);
+      };
+    });
+  };
+
+  findBtn.onclick = runCustomerSearch;
+  queryEl.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runCustomerSearch();
+    }
+  };
+
   document.getElementById('pos-form').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const branch = fd.get('branch'), sku = fd.get('sku'), customerId = fd.get('customerId');
+    const branch = fd.get('branch'), sku = fd.get('sku');
     const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
     const prod = findProduct(sku);
     if (getStock(sku, branch) < qty) { showToast(`Kho ${branchCode(branch)} không đủ hàng!`); return; }
+
+    let customerId = selectedCustomerId;
+    const custName = fd.get('custName').trim();
+    const custPhone = fd.get('custPhone').trim();
+    const custEmail = fd.get('custEmail').trim() || '-';
+    const custTier = fd.get('custTier');
+
+    if (!customerId) {
+      const existingByPhone = CUSTOMERS.find(c => c.phone.replace(/\s+/g, '') === custPhone.replace(/\s+/g, ''));
+      if (existingByPhone) {
+        customerId = existingByPhone.id;
+      } else {
+        customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
+        CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
+      }
+    }
 
     INVENTORY[sku][branch] -= qty;
     const newId = 'DH-2611-' + (85 + ORDERS.length);
     const expYear = 2026 + Math.floor(prod.warranty / 12);
     const warrantyEnd = `28/11/${expYear}`;
 
-    // Gán Serial trong ThietBi_Serial (hoặc cấp phát mới nếu dữ liệu mock chưa sinh đủ)
     let assigned = 0;
     for (const s of SERIALS) {
       if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
@@ -813,7 +933,7 @@ function openPOSModal() {
       date: 'Vừa xong', status: 'Hoàn thành',
       items: [{ sku, qty, price: prod.price }]
     });
-    closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} và gán ${qty} Serial!`);
+    closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} cho ${custName} (${customerId})!`);
   };
 }
 
