@@ -1,0 +1,1137 @@
+// =============================================================================
+// MÔ HÌNH DỮ LIỆU CHUẨN 3NF (ĐỒNG BỘ 100% VỚI schema_postgresql.sql / schema_sqlserver.sql)
+// =============================================================================
+
+const BRANCHES = [
+  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: 'Trần Minh Khôi', staffCount: 18, target: 4200, status: 'Hoạt động' },
+  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', manager: 'Lê Hoàng Nam', staffCount: 14, target: 3100, status: 'Hoạt động' },
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' },
+  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', manager: 'Đỗ Quang Dũng', staffCount: 15, target: 3400, status: 'Hoạt động' },
+  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', manager: 'Võ Thị Lan Anh', staffCount: 11, target: 2200, status: 'Bảo trì kho' }
+];
+
+const STAFF = [
+  { id: 'NV-01', name: 'Trần Minh Khôi', role: 'Quản lý chi nhánh', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
+  { id: 'NV-02', name: 'Nguyễn Gia Bảo', role: 'Tư vấn Build PC', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
+  { id: 'NV-03', name: 'Lê Hoàng Nam', role: 'Quản lý chi nhánh', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
+  { id: 'NV-04', name: 'Trần Hữu Lộc', role: 'Kỹ thuật viên lắp ráp', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
+  { id: 'NV-05', name: 'Phạm Thu Hà', role: 'Quản lý chi nhánh', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
+  { id: 'NV-06', name: 'Vũ Ngọc Ánh', role: 'Tư vấn bán hàng', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
+  { id: 'NV-07', name: 'Đỗ Quang Dũng', role: 'Quản lý chi nhánh', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
+  { id: 'NV-08', name: 'Võ Thị Lan Anh', role: 'Quản lý chi nhánh', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
+];
+
+const CUSTOMERS = [
+  { id: 'KH-001', name: 'Lê Minh Quân', phone: '0908 412 889', email: 'quan.le@gmail.com', tier: 'Vàng' },
+  { id: 'KH-002', name: 'Phạm Đức Mạnh', phone: '0912 773 204', email: 'manh.pham@outlook.com', tier: 'Bạc' },
+  { id: 'KH-003', name: 'Công ty TNHH Studio Pixel', phone: '028 3899 5511', email: 'procurement@studiopixel.vn', tier: 'VIP / Doanh nghiệp' },
+  { id: 'KH-004', name: 'Hoàng Thảo Vy', phone: '0987 601 334', email: 'thaovy.hoang@gmail.com', tier: 'Thành viên' },
+  { id: 'KH-005', name: 'Ngô Tấn Phát', phone: '0905 332 198', email: 'phat.ngo@gmail.com', tier: 'Bạc' },
+  { id: 'KH-006', name: 'Nguyễn Văn Hùng', phone: '0909 112 345', email: 'hung.nv@gmail.com', tier: 'Vàng' },
+  { id: 'KH-007', name: 'Đinh Tuấn Anh', phone: '0918 445 920', email: 'tuananh.dinh@gmail.com', tier: 'Bạc' }
+];
+
+const SUPPLIERS = [
+  { id: 'NCC-FPT', name: 'Công ty Phân phối Synnex FPT', taxCode: '0101234567', phone: '028 7300 6688', email: 'b2b@synnexfpt.com', address: 'Khu chế xuất Tân Thuận, Q.7, TP.HCM' },
+  { id: 'NCC-VSP', name: 'Công ty TNHH Viễn Sơn', taxCode: '0302345678', phone: '028 3832 6085', email: 'sales@vienson.vn', address: '175 Nguyễn Thị Minh Khai, Q.1, TP.HCM' },
+  { id: 'NCC-TLC', name: 'Công ty CP TM Tin học Thủy Linh', taxCode: '0103456789', phone: '024 3537 1525', email: 'kinhdoanh@thuylinh.vn', address: '33 Thái Hà, Đống Đa, Hà Nội' }
+];
+
+const PRODUCTS = [
+  { sku: 'GPU-NV4070S', name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', category: 'GPU / VGA', brand: 'ASUS', price: 17990000, warranty: 36, minStock: 5 },
+  { sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz)', category: 'CPU', brand: 'AMD', price: 10490000, warranty: 36, minStock: 6 },
+  { sku: 'CPU-INT14700K', name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)', category: 'CPU', brand: 'Intel', price: 10890000, warranty: 36, minStock: 5 },
+  { sku: 'MB-B650TOMA', name: 'MSI MAG B650 TOMAHAWK WIFI DDR5', category: 'Mainboard', brand: 'MSI', price: 5490000, warranty: 36, minStock: 4 },
+  { sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000', category: 'RAM', brand: 'Corsair', price: 3290000, warranty: 36, minStock: 8 },
+  { sku: 'SSD-SAM990P1T', name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2', category: 'SSD / HDD', brand: 'Samsung', price: 2890000, warranty: 60, minStock: 10 },
+  { sku: 'MON-LG27GP850', name: 'LG UltraGear 27GP850-B 27" 2K Nano IPS 180Hz', category: 'Màn hình', brand: 'LG', price: 7990000, warranty: 24, minStock: 4 },
+  { sku: 'LAP-ROG16G', name: 'ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070', category: 'Laptop', brand: 'ASUS', price: 52990000, warranty: 24, minStock: 2 },
+  { sku: 'PSU-RM850E', name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0', category: 'Nguồn & Case', brand: 'Corsair', price: 3190000, warranty: 84, minStock: 6 }
+];
+
+// Bảng TonKhoChiNhanh (MaCN, MaSKU, SoLuongTon)
+const INVENTORY = {
+  'GPU-NV4070S':    { HCM01: 12, HCM02: 7,  HN01: 9,  HN02: 3, DN01: 4 },
+  'CPU-AMD7800X3D': { HCM01: 15, HCM02: 4,  HN01: 11, HN02: 8, DN01: 2 },
+  'CPU-INT14700K':  { HCM01: 9,  HCM02: 6,  HN01: 7,  HN02: 5, DN01: 3 },
+  'MB-B650TOMA':    { HCM01: 8,  HCM02: 5,  HN01: 4,  HN02: 6, DN01: 1 },
+  'RAM-COR32D5':    { HCM01: 22, HCM02: 14, HN01: 18, HN02: 9, DN01: 6 },
+  'SSD-SAM990P1T':  { HCM01: 26, HCM02: 11, HN01: 14, HN02: 7, DN01: 5 },
+  'MON-LG27GP850':  { HCM01: 7,  HCM02: 3,  HN01: 6,  HN02: 2, DN01: 4 },
+  'LAP-ROG16G':     { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 0 },
+  'PSU-RM850E':     { HCM01: 14, HCM02: 9,  HN01: 10, HN02: 4, DN01: 5 }
+};
+
+// Bảng PhieuNhapKho
+const PURCHASE_ORDERS = [
+  { id: 'PN-2611-01', branch: 'HCM01', supplierId: 'NCC-FPT', staffId: 'NV-01', date: '20/11/2026 10:00', note: 'Nhập lô RTX 4070 SUPER', items: [{ sku: 'GPU-NV4070S', qty: 12, cost: 16200000 }] },
+  { id: 'PN-2611-02', branch: 'HN01',  supplierId: 'NCC-TLC', staffId: 'NV-05', date: '22/11/2026 14:15', note: 'Nhập bổ sung Ryzen 7 7800X3D', items: [{ sku: 'CPU-AMD7800X3D', qty: 10, cost: 9500000 }] }
+];
+
+// Bảng DonHang + ChiTietDonHang (tham chiếu customerId & staffId chuẩn 3NF)
+const ORDERS = [
+  { id: 'DH-2611-084', branch: 'HCM01', customerId: 'KH-001', staffId: 'NV-02', orderType: 'Bán lẻ', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:42', status: 'Hoàn thành', items: [{ sku: 'GPU-NV4070S', qty: 1, price: 17990000 }, { sku: 'PSU-RM850E', qty: 1, price: 3190000 }] },
+  { id: 'DH-2611-083', branch: 'HN01',  customerId: 'KH-002', staffId: 'NV-06', orderType: 'Build PC', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:15', status: 'Đang lắp ráp', items: [{ sku: 'CPU-AMD7800X3D', qty: 1, price: 10490000 }, { sku: 'MB-B650TOMA', qty: 1, price: 5490000 }, { sku: 'RAM-COR32D5', qty: 1, price: 3290000 }] },
+  { id: 'DH-2611-082', branch: 'HCM02', customerId: 'KH-003', staffId: 'NV-04', orderType: 'Doanh nghiệp', paymentMethod: 'Chuyển khoản', date: '27/11/2026 17:30', status: 'Hoàn thành', items: [{ sku: 'LAP-ROG16G', qty: 2, price: 52990000 }] },
+  { id: 'DH-2611-081', branch: 'HN02',  customerId: 'KH-004', staffId: 'NV-07', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Chờ thanh toán', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
+  { id: 'DH-2611-080', branch: 'DN01',  customerId: 'KH-005', staffId: 'NV-08', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Hoàn thành', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
+];
+
+// Bảng ThietBi_Serial (1-1 với từng sản phẩm vật lý)
+const SERIALS = [
+  { serial: 'SN-NV4070S-8821', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'DaBan',    purchaseId: 'PN-2611-01', orderId: 'DH-2611-084', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
+  { serial: 'SN-RM850E-4102',  sku: 'PSU-RM850E',     branch: 'HCM01', status: 'DaBan',    purchaseId: 'PN-2611-01', orderId: 'DH-2611-084', soldDate: '28/11/2026', warrantyEnd: '28/11/2033' },
+  { serial: 'SN-7800X3D-1190', sku: 'CPU-AMD7800X3D', branch: 'HN01',  status: 'DaBan',    purchaseId: 'PN-2611-02', orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
+  { serial: 'SN-B650-9033',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
+  { serial: 'SN-DDR5-7741',    sku: 'RAM-COR32D5',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
+  { serial: 'SN-ROG16-0041',   sku: 'LAP-ROG16G',     branch: 'HCM02', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-ROG16-0042',   sku: 'LAP-ROG16G',     branch: 'HCM02', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-LG27-5529',    sku: 'MON-LG27GP850',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-990P-2281',    sku: 'SSD-SAM990P1T',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
+  { serial: 'SN-990P-2282',    sku: 'SSD-SAM990P1T',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
+  { serial: 'SN-14700K-6712',  sku: 'CPU-INT14700K',  branch: 'DN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-080', soldDate: '27/11/2026', warrantyEnd: '27/11/2029' },
+  { serial: 'SN-NV4070S-7120', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-084', soldDate: '14/03/2026', warrantyEnd: '14/03/2029' },
+  { serial: 'SN-B650-4418',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-083', soldDate: '02/08/2026', warrantyEnd: '02/08/2029' },
+  // Serial đang tồn sẵn trong kho (TrongKho)
+  { serial: 'SN-NV4070S-9001', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'TrongKho', purchaseId: 'PN-2611-01', orderId: null, soldDate: null, warrantyEnd: null },
+  { serial: 'SN-NV4070S-9002', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'TrongKho', purchaseId: 'PN-2611-01', orderId: null, soldDate: null, warrantyEnd: null },
+  { serial: 'SN-7800X3D-2001', sku: 'CPU-AMD7800X3D', branch: 'HN01',  status: 'TrongKho', purchaseId: 'PN-2611-02', orderId: null, soldDate: null, warrantyEnd: null },
+  { serial: 'SN-DDR5-8001',    sku: 'RAM-COR32D5',    branch: 'HCM01', status: 'TrongKho', purchaseId: null,         orderId: null, soldDate: null, warrantyEnd: null }
+];
+
+const TRANSFERS = [
+  { id: 'DC-1128-01', from: 'HCM01', to: 'HN02', sku: 'GPU-NV4070S', qty: 3, time: 'Hôm nay, 08:30', status: 'Đang vận chuyển' },
+  { id: 'DC-1127-04', from: 'HCM01', to: 'DN01', sku: 'MB-B650TOMA', qty: 2, time: '27/11/2026', status: 'Đã nhập kho' }
+];
+
+// Bảng PhieuBaoHanh (tham chiếu SerialNumber & MaKH — không lưu trùng tên SP/khách)
+const WARRANTIES = [
+  { id: 'RMA-2611-12', serial: 'SN-NV4070S-7120', branch: 'HCM01', customerId: 'KH-006', issue: 'Quạt kêu rè ở tải >75%', receivedDate: '25/11/2026', status: 'Gửi hãng' },
+  { id: 'RMA-2611-11', serial: 'SN-B650-4418',    branch: 'HN01',  customerId: 'KH-007', issue: 'Không nhận khe RAM B2', receivedDate: '24/11/2026', status: 'Đang kiểm tra' }
+];
+
+const REVENUE_SERIES = {
+  ALL:   [1120, 1340, 1280, 1590, 1480, 1890, 2140],
+  HCM01: [340, 410, 390, 480, 450, 560, 640],
+  HCM02: [220, 270, 250, 310, 290, 380, 430],
+  HN01:  [260, 310, 295, 360, 340, 440, 495],
+  HN02:  [190, 220, 215, 280, 260, 330, 370],
+  DN01:  [110, 130, 130, 160, 140, 180, 205]
+};
+const DAYS_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+const state = {
+  tab: 'overview',
+  branch: 'ALL',
+  searchProduct: '',
+  categoryFilter: 'ALL',
+  stockStatusFilter: 'ALL',
+  orderStatusFilter: 'ALL',
+  searchOrder: '',
+  partnerSubTab: 'customers',
+  searchPartner: '',
+  searchWarranty: ''
+};
+
+// --- Helpers (JOIN mô phỏng quan hệ khóa ngoại) ---
+const fmtVND = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' đ';
+const fmtTrieu = (m) => new Intl.NumberFormat('vi-VN').format(m) + ' Tr';
+const branchCode = (id) => BRANCHES.find(b => b.id === id)?.code || id;
+const branchName = (id) => id === 'ALL' ? 'Toàn chuỗi (5 CN)' : `${branchCode(id)} · ${BRANCHES.find(b => b.id === id)?.name || ''}`;
+const findProduct = (sku) => PRODUCTS.find(p => p.sku === sku);
+const findCustomer = (id) => CUSTOMERS.find(c => c.id === id);
+const findSupplier = (id) => SUPPLIERS.find(s => s.id === id);
+const findStaff = (id) => STAFF.find(s => s.id === id);
+
+function getStock(sku, branchId) {
+  const row = INVENTORY[sku] || {};
+  return branchId === 'ALL' ? Object.values(row).reduce((a, b) => a + b, 0) : (row[branchId] || 0);
+}
+
+function getMinThreshold(p, branchId) {
+  return branchId === 'ALL' ? p.minStock * 3 : p.minStock;
+}
+
+function getStockBadge(qty, min) {
+  if (qty === 0) return { label: 'Hết hàng', cls: 'badge-error' };
+  if (qty <= min) return { label: 'Sắp hết', cls: 'badge-warning' };
+  return { label: 'Còn hàng', cls: 'badge-success' };
+}
+
+function getOrderBadge(status) {
+  if (status === 'Hoàn thành') return 'badge-success';
+  if (status === 'Đang lắp ráp') return 'badge-primary';
+  if (status === 'Chờ thanh toán') return 'badge-warning';
+  return 'badge-error';
+}
+
+function orderTotal(order) {
+  return order.items.reduce((s, it) => s + it.price * it.qty, 0);
+}
+
+function lookupSerialInfo(serialCode) {
+  const s = SERIALS.find(x => x.serial.toUpperCase() === serialCode.trim().toUpperCase());
+  if (!s) return null;
+  const prod = findProduct(s.sku);
+  const order = s.orderId ? ORDERS.find(o => o.id === s.orderId) : null;
+  const cust = order ? findCustomer(order.customerId) : null;
+  return { ...s, product: prod, order, customer: cust };
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 3000);
+}
+
+function openModal(title, html) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = html;
+  document.getElementById('modal-root').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal-root').classList.add('hidden');
+}
+
+function render() {
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === state.tab);
+  });
+
+  const titles = {
+    overview: ['Tổng quan chuỗi cửa hàng', `Dữ liệu tổng hợp chuẩn 3NF tại ${branchName(state.branch)} · 28/11/2026`],
+    inventory: ['Sản phẩm, Kho & Serial', `Quản lý TonKhoChiNhanh, ThietBi_Serial và điều phối tại ${branchName(state.branch)}`],
+    orders: ['Đơn hàng & Bán hàng POS', `Quản lý DonHang, Build PC và xuất Serial tại ${branchName(state.branch)}`],
+    partners: ['Khách hàng & Nhà cung cấp', 'Quản lý KhachHang, NhaCungCap và PhieuNhapKho toàn chuỗi'],
+    branches: ['Chi nhánh & Nhân sự', 'Hiệu suất 5 chi nhánh (ChiNhanh) và danh sách NhanVien'],
+    warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Khách hàng, Sản phẩm và Hạn bảo hành']
+  };
+  document.getElementById('page-title').textContent = titles[state.tab][0];
+  document.getElementById('page-subtitle').textContent = titles[state.tab][1];
+
+  const container = document.getElementById('view-container');
+  if (state.tab === 'overview') container.innerHTML = renderOverview();
+  else if (state.tab === 'inventory') container.innerHTML = renderInventory();
+  else if (state.tab === 'orders') container.innerHTML = renderOrders();
+  else if (state.tab === 'partners') container.innerHTML = renderPartners();
+  else if (state.tab === 'branches') container.innerHTML = renderBranches();
+  else if (state.tab === 'warranty') container.innerHTML = renderWarranty();
+
+  bindViewEvents();
+}
+
+function renderOverview() {
+  const scopedOrders = state.branch === 'ALL' ? ORDERS : ORDERS.filter(o => o.branch === state.branch);
+  const completedOrders = scopedOrders.filter(o => o.status !== 'Đã hủy');
+  const totalStockVal = PRODUCTS.reduce((s, p) => s + getStock(p.sku, state.branch) * p.price, 0);
+  const totalUnits = PRODUCTS.reduce((s, p) => s + getStock(p.sku, state.branch), 0);
+  const lowStockProducts = PRODUCTS.filter(p => getStock(p.sku, state.branch) <= getMinThreshold(p, state.branch));
+  const series = REVENUE_SERIES[state.branch] || REVENUE_SERIES.ALL;
+  const weekRevenue = series.reduce((a, b) => a + b, 0);
+
+  const maxVal = Math.max(...series) * 1.15;
+  const barsSvg = series.map((val, idx) => {
+    const barH = Math.round((val / maxVal) * 130);
+    const x = 36 + idx * 62;
+    const y = 150 - barH;
+    return `
+      <g>
+        <rect x="${x}" y="${y}" width="34" height="${barH}" rx="5" fill="var(--chart-1)" opacity="0.9"></rect>
+        <text x="${x + 17}" y="${y - 6}" text-anchor="middle" font-size="12" fill="var(--text-muted)">${val}</text>
+        <text x="${x + 17}" y="172" text-anchor="middle" font-size="12" fill="var(--text-muted)">${DAYS_LABELS[idx]}</text>
+      </g>
+    `;
+  }).join('');
+
+  const branchPerfRows = BRANCHES.map((b, i) => {
+    const rev = REVENUE_SERIES[b.id].reduce((a, c) => a + c, 0);
+    const pct = Math.min(100, Math.round((rev / (b.target * 0.72)) * 100));
+    return `
+      <div>
+        <div class="progress-row-head">
+          <span class="fw-600">${b.code} · ${b.name}</span>
+          <span class="muted tabular">${fmtTrieu(rev)} (${pct}%)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${pct}%; background: var(--chart-${(i % 5) + 1})"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-head"><span>Doanh thu 7 ngày</span><span class="badge badge-success">+14,2%</span></div>
+        <div class="kpi-value">${fmtTrieu(weekRevenue)} VNĐ</div>
+        <div class="kpi-meta">${branchName(state.branch)}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-head"><span>Đơn hàng hoạt động</span><span class="badge badge-primary">POS</span></div>
+        <div class="kpi-value">${completedOrders.length} đơn gần đây</div>
+        <div class="kpi-meta">${CUSTOMERS.length} khách hàng trong hệ thống</div>
+      </div>
+      <div class="card">
+        <div class="kpi-head"><span>Tổng giá trị tồn kho</span><span class="badge badge-neutral">${totalUnits} SP</span></div>
+        <div class="kpi-value">${(totalStockVal / 1e9).toFixed(2)} Tỷ đ</div>
+        <div class="kpi-meta">${SERIALS.filter(s => s.status === 'TrongKho').length} Serial sẵn sàng xuất</div>
+      </div>
+      <div class="card">
+        <div class="kpi-head"><span>Cảnh báo định mức tồn</span><span class="badge ${lowStockProducts.length ? 'badge-warning' : 'badge-success'}">${lowStockProducts.length} mã</span></div>
+        <div class="kpi-value">${lowStockProducts.length} sản phẩm dưới ngưỡng</div>
+        <div class="kpi-meta">Cần nhập NCC hoặc điều chuyển</div>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="kpi-head" style="margin-bottom: 12px;">
+          <div>
+            <div class="fw-600" style="color:var(--text);font-size:14px;">Biểu đồ doanh thu theo ngày (Triệu VNĐ)</div>
+            <div class="muted">Tổng hợp từ bảng DonHang tại ${branchName(state.branch)}</div>
+          </div>
+          <span class="badge badge-neutral">Tuần 4 · T11/2026</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <svg viewBox="0 0 490 185" style="width:100%;min-width:420px;height:190px;">
+            <line x1="20" y1="150" x2="470" y2="150" stroke="var(--border)" stroke-width="1"/>
+            <line x1="20" y1="85" x2="470" y2="85" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1"/>
+            <line x1="20" y1="20" x2="470" y2="20" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1"/>
+            ${barsSvg}
+          </svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-head" style="margin-bottom: 14px;">
+          <span class="fw-600" style="color:var(--text);font-size:14px;">Hiệu suất 5 chi nhánh</span>
+          <button data-goto="branches" class="btn btn-outline btn-sm quick-nav">Chi tiết</button>
+        </div>
+        <div class="progress-list">${branchPerfRows}</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="kpi-head" style="margin-bottom: 8px;">
+          <span class="fw-600" style="color:var(--text);font-size:14px;">Cảnh báo linh kiện sắp hết</span>
+          <button data-goto="inventory" class="btn btn-outline btn-sm quick-nav">Mở kho hàng</button>
+        </div>
+        <div class="list-divide">
+          ${lowStockProducts.length === 0 ? `<div class="muted">Tất cả linh kiện đều đạt định mức an toàn.</div>` : lowStockProducts.slice(0, 5).map(p => {
+            const qty = getStock(p.sku, state.branch);
+            const min = getMinThreshold(p, state.branch);
+            const badge = getStockBadge(qty, min);
+            return `
+              <div>
+                <div>
+                  <div class="fw-600" style="font-size:13px;">${p.name}</div>
+                  <div class="muted">${p.sku} · Tối thiểu: ${min}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="fw-600 tabular" style="font-size:12.5px;">Còn ${qty}</span>
+                  <span class="badge ${badge.cls}">${badge.label}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-head" style="margin-bottom: 8px;">
+          <span class="fw-600" style="color:var(--text);font-size:14px;">Phiếu điều chuyển kho gần đây</span>
+          <button id="overview-transfer-btn" class="btn btn-outline btn-sm">+ Tạo phiếu mới</button>
+        </div>
+        <div class="list-divide">
+          ${TRANSFERS.map(t => {
+            const prod = findProduct(t.sku);
+            return `
+              <div>
+                <div>
+                  <div class="fw-600" style="font-size:13px;">${prod ? prod.name : t.sku} (SL: ${t.qty})</div>
+                  <div class="muted">${t.id} · ${branchCode(t.from)} → ${branchCode(t.to)} · ${t.time}</div>
+                </div>
+                <span class="badge ${t.status === 'Đã nhập kho' ? 'badge-success' : 'badge-primary'}">${t.status}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderInventory() {
+  const categories = ['ALL', ...new Set(PRODUCTS.map(p => p.category))];
+  const filtered = PRODUCTS.filter(p => {
+    const q = state.searchProduct.trim().toLowerCase();
+    const matchSearch = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
+    const matchCat = state.categoryFilter === 'ALL' || p.category === state.categoryFilter;
+    const qty = getStock(p.sku, state.branch);
+    const min = getMinThreshold(p, state.branch);
+    let matchStatus = true;
+    if (state.stockStatusFilter === 'LOW') matchStatus = qty > 0 && qty <= min;
+    else if (state.stockStatusFilter === 'OUT') matchStatus = qty === 0;
+    else if (state.stockStatusFilter === 'OK') matchStatus = qty > min;
+    return matchSearch && matchCat && matchStatus;
+  });
+
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input id="inv-search" type="text" class="text-input" style="max-width:240px;" value="${state.searchProduct}" placeholder="Tìm mã SKU, tên linh kiện, hãng..." />
+          <select id="inv-category" class="select-input" style="width:auto;">
+            ${categories.map(c => `<option value="${c}" ${state.categoryFilter === c ? 'selected' : ''}>${c === 'ALL' ? 'Tất cả danh mục' : c}</option>`).join('')}
+          </select>
+          <select id="inv-status" class="select-input" style="width:auto;">
+            <option value="ALL" ${state.stockStatusFilter === 'ALL' ? 'selected' : ''}>Tất cả trạng thái tồn</option>
+            <option value="OK" ${state.stockStatusFilter === 'OK' ? 'selected' : ''}>Còn hàng</option>
+            <option value="LOW" ${state.stockStatusFilter === 'LOW' ? 'selected' : ''}>Sắp hết</option>
+            <option value="OUT" ${state.stockStatusFilter === 'OUT' ? 'selected' : ''}>Hết hàng</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="inv-import-btn" type="button" class="btn btn-outline">+ Nhập kho NCC</button>
+          <button id="add-product-btn" type="button" class="btn btn-primary">+ Thêm linh kiện</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã SKU</th>
+              <th>Tên thiết bị / Linh kiện</th>
+              <th>Danh mục</th>
+              <th class="text-right">Đơn giá</th>
+              <th class="text-center">Bảo hành</th>
+              <th class="text-right">Tồn kho (${state.branch === 'ALL' ? 'Tổng' : branchCode(state.branch)})</th>
+              <th>Trạng thái</th>
+              <th class="text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.length === 0 ? `<tr><td colspan="8" class="text-center muted" style="padding:28px;">Không tìm thấy linh kiện phù hợp.</td></tr>` : filtered.map(p => {
+              const qty = getStock(p.sku, state.branch);
+              const min = getMinThreshold(p, state.branch);
+              const badge = getStockBadge(qty, min);
+              return `
+                <tr>
+                  <td class="mono muted">${p.sku}</td>
+                  <td><div class="fw-600">${p.name}</div><div class="muted">Hãng: ${p.brand}</div></td>
+                  <td>${p.category}</td>
+                  <td class="text-right fw-600 tabular">${fmtVND(p.price)}</td>
+                  <td class="text-center tabular">${p.warranty} tháng</td>
+                  <td class="text-right fw-600 tabular">${qty}</td>
+                  <td><span class="badge ${badge.cls}">${badge.label}</span></td>
+                  <td class="text-right"><button data-sku="${p.sku}" class="btn btn-outline btn-sm view-stock-btn">Kho &amp; Serial</button></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderOrders() {
+  const statuses = ['ALL', 'Hoàn thành', 'Đang lắp ráp', 'Chờ thanh toán', 'Đã hủy'];
+  const filtered = ORDERS.filter(o => {
+    const cust = findCustomer(o.customerId);
+    const matchBranch = state.branch === 'ALL' || o.branch === state.branch;
+    const matchStatus = state.orderStatusFilter === 'ALL' || o.status === state.orderStatusFilter;
+    const q = state.searchOrder.trim().toLowerCase();
+    const matchSearch = !q || o.id.toLowerCase().includes(q) || (cust && (cust.name.toLowerCase().includes(q) || cust.phone.includes(q)));
+    return matchBranch && matchStatus && matchSearch;
+  });
+
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          ${statuses.map(st => `
+            <button data-ostatus="${st}" class="btn btn-sm order-filter-btn ${state.orderStatusFilter === st ? 'btn-primary' : 'btn-outline'}">
+              ${st === 'ALL' ? 'Tất cả' : st}
+            </button>
+          `).join('')}
+        </div>
+        <input id="order-search" type="text" class="text-input" style="max-width:260px;" value="${state.searchOrder}" placeholder="Tìm mã đơn, khách hàng, SĐT..." />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã đơn</th>
+              <th>Chi nhánh</th>
+              <th>Khách hàng (JOIN KH)</th>
+              <th>Loại / TT</th>
+              <th>Số lượng</th>
+              <th class="text-right">Tổng tiền</th>
+              <th>Trạng thái</th>
+              <th class="text-right">Xem</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.length === 0 ? `<tr><td colspan="8" class="text-center muted" style="padding:28px;">Không có đơn hàng nào khớp bộ lọc.</td></tr>` : filtered.map(o => {
+              const cust = findCustomer(o.customerId);
+              return `
+                <tr>
+                  <td class="mono fw-600">${o.id}<div class="muted">${o.date}</div></td>
+                  <td>${branchCode(o.branch)}</td>
+                  <td><div class="fw-600">${cust ? cust.name : o.customerId}</div><div class="muted">${cust ? cust.phone : ''}</div></td>
+                  <td><div>${o.orderType}</div><div class="muted">${o.paymentMethod}</div></td>
+                  <td class="tabular">${o.items.reduce((s,i)=>s+i.qty,0)} linh kiện</td>
+                  <td class="text-right fw-600 tabular">${fmtVND(orderTotal(o))}</td>
+                  <td><span class="badge ${getOrderBadge(o.status)}">${o.status}</span></td>
+                  <td class="text-right"><button data-oid="${o.id}" class="btn btn-outline btn-sm view-order-btn">Chi tiết</button></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// TAB MỚI: KHÁCH HÀNG & NHÀ CUNG CẤP (CHUẨN 3NF)
+function renderPartners() {
+  const q = state.searchPartner.trim().toLowerCase();
+  const isCust = state.partnerSubTab === 'customers';
+
+  const custRows = CUSTOMERS.filter(c =>
+    !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.phone.includes(q)
+  );
+  const suppRows = SUPPLIERS.filter(s =>
+    !q || s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.taxCode.includes(q)
+  );
+  const scopedPOs = state.branch === 'ALL' ? PURCHASE_ORDERS : PURCHASE_ORDERS.filter(p => p.branch === state.branch);
+
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <button data-sub="customers" class="btn btn-sm partner-sub-btn ${isCust ? 'btn-primary' : 'btn-outline'}">Khách hàng (${CUSTOMERS.length})</button>
+          <button data-sub="suppliers" class="btn btn-sm partner-sub-btn ${!isCust ? 'btn-primary' : 'btn-outline'}">Nhà cung cấp &amp; Nhập kho (${SUPPLIERS.length})</button>
+          <input id="partner-search" type="text" class="text-input" style="max-width:260px;" value="${state.searchPartner}" placeholder="${isCust ? 'Tìm tên, SĐT, mã KH...' : 'Tìm tên NCC, mã số thuế...'}" />
+        </div>
+        ${isCust
+          ? `<button id="add-customer-btn" type="button" class="btn btn-primary">+ Thêm khách hàng</button>`
+          : `<button id="open-import-btn" type="button" class="btn btn-primary">+ Tạo phiếu nhập kho</button>`
+        }
+      </div>
+
+      ${isCust ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Mã KH</th><th>Họ tên khách hàng</th><th>Số điện thoại</th><th>Email</th><th>Hạng thành viên</th><th class="text-center">Số đơn</th><th class="text-right">Tổng chi tiêu</th></tr>
+            </thead>
+            <tbody>
+              ${custRows.map(c => {
+                const cOrders = ORDERS.filter(o => o.customerId === c.id && o.status !== 'Đã hủy');
+                const spent = cOrders.reduce((sum, o) => sum + orderTotal(o), 0);
+                return `
+                  <tr>
+                    <td class="mono muted">${c.id}</td>
+                    <td class="fw-600">${c.name}</td>
+                    <td class="tabular">${c.phone}</td>
+                    <td class="muted">${c.email}</td>
+                    <td><span class="badge ${c.tier.includes('VIP') || c.tier === 'Vàng' ? 'badge-primary' : 'badge-neutral'}">${c.tier}</span></td>
+                    <td class="text-center tabular fw-600">${cOrders.length}</td>
+                    <td class="text-right tabular fw-600">${fmtVND(spent)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : `
+        <div class="table-wrap" style="margin-bottom:18px;">
+          <table>
+            <thead>
+              <tr><th>Mã NCC</th><th>Tên nhà cung cấp</th><th>Mã số thuế</th><th>SĐT &amp; Email</th><th>Địa chỉ kho</th></tr>
+            </thead>
+            <tbody>
+              ${suppRows.map(s => `
+                <tr>
+                  <td class="mono muted">${s.id}</td>
+                  <td class="fw-600">${s.name}</td>
+                  <td class="mono">${s.taxCode}</td>
+                  <td><div>${s.phone}</div><div class="muted">${s.email}</div></td>
+                  <td class="muted">${s.address}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="kpi-head" style="margin-bottom:10px;">
+          <span class="fw-600" style="color:var(--text);font-size:14px;">Lịch sử Phiếu nhập kho (PhieuNhapKho)</span>
+          <span class="muted">${scopedPOs.length} phiếu gần đây</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Mã PN</th><th>Chi nhánh nhập</th><th>Nhà cung cấp</th><th>Linh kiện nhập</th><th>Ngày nhập</th><th class="text-right">Tổng giá trị</th></tr>
+            </thead>
+            <tbody>
+              ${scopedPOs.map(po => {
+                const sup = findSupplier(po.supplierId);
+                const total = po.items.reduce((s, i) => s + i.qty * i.cost, 0);
+                return `
+                  <tr>
+                    <td class="mono fw-600">${po.id}</td>
+                    <td>${branchCode(po.branch)}</td>
+                    <td class="fw-600">${sup ? sup.name : po.supplierId}</td>
+                    <td>${po.items.map(i => `${findProduct(i.sku)?.name || i.sku} (x${i.qty})`).join(', ')}</td>
+                    <td class="muted">${po.date}</td>
+                    <td class="text-right fw-600 tabular">${fmtVND(total)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function renderBranches() {
+  const scopedStaff = state.branch === 'ALL' ? STAFF : STAFF.filter(s => s.branch === state.branch);
+  return `
+    <div class="grid-2">
+      ${BRANCHES.map(b => {
+        const rev = REVENUE_SERIES[b.id].reduce((a,c)=>a+c,0);
+        return `
+          <div class="card" style="${state.branch === b.id ? 'border-color: var(--primary);' : ''}">
+            <div class="kpi-head">
+              <span class="mono fw-600" style="color:var(--primary);">${b.code}</span>
+              <span class="badge ${b.status === 'Hoạt động' ? 'badge-success' : 'badge-warning'}">${b.status}</span>
+            </div>
+            <div class="fw-600" style="font-size:15px;margin-top:6px;">${b.name}</div>
+            <div class="muted" style="margin-bottom:12px;">${b.address}</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;">
+              <div><div class="muted">Quản lý</div><div class="fw-600">${b.manager}</div></div>
+              <div><div class="muted">Nhân sự</div><div class="fw-600 tabular">${b.staffCount} người</div></div>
+              <div><div class="muted">DT tuần</div><div class="fw-600 tabular">${fmtTrieu(rev)}</div></div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="card">
+      <div class="kpi-head" style="margin-bottom:12px;">
+        <span class="fw-600" style="color:var(--text);font-size:14px;">Danh sách nhân sự (${branchName(state.branch)})</span>
+        <span class="muted">${scopedStaff.length} nhân sự tiêu biểu</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Mã NV</th><th>Họ và tên</th><th>Chức vụ</th><th>Chi nhánh</th><th>Ca làm việc</th><th class="text-right">Hiệu suất</th></tr>
+          </thead>
+          <tbody>
+            ${scopedStaff.map(s => `
+              <tr>
+                <td class="mono muted">${s.id}</td>
+                <td class="fw-600">${s.name}</td>
+                <td>${s.role}</td>
+                <td>${branchCode(s.branch)}</td>
+                <td class="muted">${s.shift}</td>
+                <td class="text-right fw-600" style="color:var(--success);">${s.performance}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// TAB BẢO HÀNH: JOIN TỪ ThietBi_Serial -> SanPham + KhachHang
+function renderWarranty() {
+  const q = state.searchWarranty.trim().toLowerCase();
+  const filtered = WARRANTIES.filter(w => {
+    const info = lookupSerialInfo(w.serial);
+    const cust = findCustomer(w.customerId);
+    const matchBranch = state.branch === 'ALL' || w.branch === state.branch;
+    const matchQ = !q || w.serial.toLowerCase().includes(q) || w.id.toLowerCase().includes(q) ||
+      (cust && (cust.name.toLowerCase().includes(q) || cust.phone.includes(q))) ||
+      (info && info.product && info.product.name.toLowerCase().includes(q));
+    return matchBranch && matchQ;
+  });
+
+  const soldSerials = SERIALS.filter(s => s.status === 'DaBan' || s.status === 'BaoHanh');
+
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input id="rma-search" type="text" class="text-input" style="max-width:340px;" value="${state.searchWarranty}" placeholder="Tra cứu mã RMA, Serial, SĐT khách, linh kiện..." />
+        </div>
+        <button id="new-rma-btn" type="button" class="btn btn-primary">+ Tiếp nhận bảo hành (Tra cứu Serial)</button>
+      </div>
+
+      <div class="muted" style="margin-bottom:12px;">
+        Serial đã xuất bán có thể thử tra cứu ngay: ${soldSerials.slice(0, 4).map(s => `<span class="mono fw-600">${s.serial}</span>`).join(' · ')}
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Mã RMA</th><th>Serial Number</th><th>Linh kiện (JOIN SP) &amp; Lỗi</th><th>Khách hàng (JOIN KH)</th><th>CN tiếp nhận</th><th>Hạn BH</th><th>Tiến độ</th></tr>
+          </thead>
+          <tbody>
+            ${filtered.length === 0 ? `<tr><td colspan="7" class="text-center muted" style="padding:28px;">Không tìm thấy phiếu bảo hành khớp từ khóa.</td></tr>` : filtered.map(w => {
+              const sInfo = lookupSerialInfo(w.serial);
+              const cust = findCustomer(w.customerId);
+              return `
+                <tr>
+                  <td class="mono fw-600">${w.id}</td>
+                  <td class="mono">${w.serial}</td>
+                  <td><div class="fw-600">${sInfo?.product?.name || w.serial}</div><div class="muted">${w.issue}</div></td>
+                  <td><div class="fw-600">${cust ? cust.name : w.customerId}</div><div class="muted">${cust ? cust.phone : ''}</div></td>
+                  <td>${branchCode(w.branch)}</td>
+                  <td class="tabular">${sInfo?.warrantyEnd || '-'}</td>
+                  <td><span class="badge ${w.status.includes('Đã') ? 'badge-success' : 'badge-warning'}">${w.status}</span></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// =============================================================================
+// MODALS XỬ LÝ GIAO DỊCH CHUẨN CSDL
+// =============================================================================
+
+function openTransferModal() {
+  openModal('Điều chuyển kho liên chi nhánh (sp_DieuChuyenKho)', `
+    <form id="transfer-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Chi nhánh xuất kho</label><select name="from" class="select-input">${BRANCHES.map(b => `<option value="${b.id}">${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Chi nhánh nhận hàng</label><select name="to" class="select-input">${BRANCHES.map((b,i) => `<option value="${b.id}" ${i===3?'selected':''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Linh kiện điều chuyển</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="50" value="2" class="text-input" /></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Xác nhận điều chuyển</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('transfer-form').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const from = fd.get('from'), to = fd.get('to'), sku = fd.get('sku');
+    const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
+    if (from === to) { showToast('Chi nhánh xuất và nhận phải khác nhau!'); return; }
+    if (getStock(sku, from) < qty) { showToast(`Kho ${branchCode(from)} chỉ còn ${getStock(sku, from)} SP!`); return; }
+    INVENTORY[sku][from] -= qty;
+    INVENTORY[sku][to] = (INVENTORY[sku][to] || 0) + qty;
+    // Chuyển MaCN_HienTai của các Serial khả dụng nếu có
+    let moved = 0;
+    for (const s of SERIALS) {
+      if (s.sku === sku && s.branch === from && s.status === 'TrongKho' && moved < qty) {
+        s.branch = to;
+        moved++;
+      }
+    }
+    TRANSFERS.unshift({ id: 'DC-1128-' + (TRANSFERS.length + 10), from, to, sku, qty, time: 'Vừa xong', status: 'Đã nhập kho' });
+    closeModal(); render(); showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)}`);
+  };
+}
+
+function openPOSModal() {
+  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  openModal('Tạo đơn bán hàng / Build PC (sp_TaoDonBanHang)', `
+    <form id="pos-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id===defaultBranch?'selected':''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Khách hàng (MaKH)</label><select name="customerId" class="select-input">${CUSTOMERS.map(c => `<option value="${c.id}">${c.name} (${c.phone})</option>`).join('')}</select></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Loại đơn</label><select name="orderType" class="select-input"><option>Bán lẻ</option><option>Build PC</option><option>Doanh nghiệp</option></select></div>
+        <div class="field-group"><label class="field-label">Phương thức thanh toán</label><select name="paymentMethod" class="select-input"><option>Chuyển khoản</option><option>Tiền mặt</option><option>Thẻ / Trả góp</option></select></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Chọn linh kiện (MaSKU)</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.name} (${fmtVND(p.price)})</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="10" value="1" class="text-input" /></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Xuất hóa đơn &amp; Cấp Serial</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('pos-form').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const branch = fd.get('branch'), sku = fd.get('sku'), customerId = fd.get('customerId');
+    const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
+    const prod = findProduct(sku);
+    if (getStock(sku, branch) < qty) { showToast(`Kho ${branchCode(branch)} không đủ hàng!`); return; }
+
+    INVENTORY[sku][branch] -= qty;
+    const newId = 'DH-2611-' + (85 + ORDERS.length);
+    const expYear = 2026 + Math.floor(prod.warranty / 12);
+    const warrantyEnd = `28/11/${expYear}`;
+
+    // Gán Serial trong ThietBi_Serial (hoặc cấp phát mới nếu dữ liệu mock chưa sinh đủ)
+    let assigned = 0;
+    for (const s of SERIALS) {
+      if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
+        s.status = 'DaBan'; s.orderId = newId; s.soldDate = '28/11/2026'; s.warrantyEnd = warrantyEnd;
+        assigned++;
+      }
+    }
+    while (assigned < qty) {
+      SERIALS.unshift({
+        serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+        sku, branch, status: 'DaBan', purchaseId: null, orderId: newId, soldDate: '28/11/2026', warrantyEnd
+      });
+      assigned++;
+    }
+
+    ORDERS.unshift({
+      id: newId, branch, customerId, staffId: 'NV-02',
+      orderType: fd.get('orderType'), paymentMethod: fd.get('paymentMethod'),
+      date: 'Vừa xong', status: 'Hoàn thành',
+      items: [{ sku, qty, price: prod.price }]
+    });
+    closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} và gán ${qty} Serial!`);
+  };
+}
+
+function openImportModal() {
+  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  openModal('Nhập kho từ Nhà cung cấp (PhieuNhapKho)', `
+    <form id="import-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Chi nhánh nhập</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id===defaultBranch?'selected':''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Nhà cung cấp</label><select name="supplierId" class="select-input">${SUPPLIERS.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></div>
+      </div>
+      <div class="field-group"><label class="field-label">Linh kiện nhập</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Số lượng nhập</label><input name="qty" type="number" min="1" max="50" value="5" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Đơn giá nhập (VNĐ)</label><input name="cost" type="number" min="100000" step="10000" value="15500000" class="text-input" /></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Xác nhận nhập kho &amp; Sinh Serial</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('import-form').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const branch = fd.get('branch'), supplierId = fd.get('supplierId'), sku = fd.get('sku');
+    const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
+    const cost = Number(fd.get('cost'));
+    const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
+
+    INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
+    for (let i = 0; i < qty; i++) {
+      SERIALS.unshift({
+        serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+        sku, branch, status: 'TrongKho', purchaseId: pnId, orderId: null, soldDate: null, warrantyEnd: null
+      });
+    }
+    PURCHASE_ORDERS.unshift({ id: pnId, branch, supplierId, staffId: 'NV-01', date: 'Vừa xong', note: 'Nhập bổ sung kho', items: [{ sku, qty, cost }] });
+    closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+  };
+}
+
+function openAddCustomerModal() {
+  openModal('Thêm khách hàng mới (KhachHang)', `
+    <form id="add-cust-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Họ tên / Công ty</label><input name="name" required placeholder="VD: Trần Minh Nhật" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Số điện thoại</label><input name="phone" required placeholder="09xx xxx xxx" class="text-input" /></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Email</label><input name="email" type="email" placeholder="email@domain.com" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Hạng thành viên</label><select name="tier" class="select-input"><option>Thành viên</option><option>Bạc</option><option>Vàng</option><option>VIP / Doanh nghiệp</option></select></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu khách hàng</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('add-cust-form').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const id = 'KH-00' + (CUSTOMERS.length + 1);
+    CUSTOMERS.unshift({ id, name: fd.get('name'), phone: fd.get('phone'), email: fd.get('email') || '-', tier: fd.get('tier') });
+    closeModal(); render(); showToast(`Đã thêm khách hàng ${id}`);
+  };
+}
+
+function openAddProductModal() {
+  openModal('Thêm linh kiện mới (SanPham)', `
+    <form id="add-prod-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Mã SKU</label><input name="sku" required placeholder="GPU-NV4080S" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Danh mục</label><select name="category" class="select-input"><option>CPU</option><option>GPU / VGA</option><option>Mainboard</option><option>RAM</option><option>SSD / HDD</option><option>Màn hình</option><option>Laptop</option><option>Nguồn &amp; Case</option></select></div>
+      </div>
+      <div class="field-group"><label class="field-label">Tên thiết bị / Linh kiện</label><input name="name" required placeholder="GIGABYTE RTX 4080 SUPER GAMING OC" class="text-input" /></div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Hãng SX</label><input name="brand" required placeholder="GIGABYTE" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Giá bán (VNĐ)</label><input name="price" type="number" required min="100000" step="10000" value="28990000" class="text-input" /></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu linh kiện</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('add-prod-form').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const sku = fd.get('sku').toUpperCase();
+    PRODUCTS.unshift({ sku, name: fd.get('name'), category: fd.get('category'), brand: fd.get('brand'), price: Number(fd.get('price')), warranty: 36, minStock: 4 });
+    INVENTORY[sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+    closeModal(); render(); showToast(`Đã thêm ${sku} vào danh mục SanPham!`);
+  };
+}
+
+function openProductStockModal(sku) {
+  const p = findProduct(sku);
+  if (!p) return;
+  const serialRows = SERIALS.filter(s => s.sku === sku && (state.branch === 'ALL' || s.branch === state.branch));
+  openModal(`Kho & Serial · ${p.sku}`, `
+    <div><div class="fw-600">${p.name}</div><div class="muted">${p.category} · ${p.brand} · ${fmtVND(p.price)} · BH ${p.warranty} tháng</div></div>
+    <div class="list-divide">
+      ${BRANCHES.map(b => {
+        const qty = getStock(sku, b.id);
+        const badge = getStockBadge(qty, p.minStock);
+        return `<div><div><div class="fw-600">${b.code} · ${b.name}</div><div class="muted">${b.address}</div></div><div style="display:flex;align-items:center;gap:8px;"><span class="fw-600 tabular">${qty} SP</span><span class="badge ${badge.cls}">${badge.label}</span></div></div>`;
+      }).join('')}
+    </div>
+    <div class="fw-600" style="font-size:13px;">Serial đang theo dõi trong ThietBi_Serial (${serialRows.length})</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${serialRows.length === 0 ? `<span class="muted">Chưa có Serial chi tiết cho mã này.</span>` : serialRows.map(s => `
+        <span class="badge ${s.status === 'TrongKho' ? 'badge-success' : (s.status === 'DaBan' ? 'badge-neutral' : 'badge-warning')} mono">${s.serial} (${branchCode(s.branch)} · ${s.status})</span>
+      `).join('')}
+    </div>
+  `);
+}
+
+function openOrderDetailModal(oid) {
+  const o = ORDERS.find(x => x.id === oid);
+  if (!o) return;
+  const cust = findCustomer(o.customerId);
+  const staff = findStaff(o.staffId);
+  const orderSerials = SERIALS.filter(s => s.orderId === o.id);
+  openModal(`Chi tiết đơn hàng ${o.id}`, `
+    <div class="form-grid-2" style="padding:10px;border:1px solid var(--border);border-radius:8px;">
+      <div><span class="muted">Khách hàng:</span> <span class="fw-600">${cust ? cust.name : o.customerId}</span></div>
+      <div><span class="muted">SĐT:</span> <span class="fw-600">${cust ? cust.phone : ''}</span></div>
+      <div><span class="muted">Chi nhánh:</span> <span class="fw-600">${branchName(o.branch)}</span></div>
+      <div><span class="muted">Nhân viên:</span> <span class="fw-600">${staff ? staff.name : o.staffId}</span></div>
+      <div><span class="muted">Loại đơn:</span> <span class="fw-600">${o.orderType}</span></div>
+      <div><span class="muted">Thanh toán:</span> <span class="fw-600">${o.paymentMethod}</span></div>
+    </div>
+    <div class="table-wrap">
+      <table style="min-width:460px;">
+        <thead><tr><th>Sản phẩm</th><th>Serial đã gán</th><th class="text-center">SL</th><th class="text-right">Thành tiền</th></tr></thead>
+        <tbody>
+          ${o.items.map(it => {
+            const p = findProduct(it.sku);
+            const sns = orderSerials.filter(s => s.sku === it.sku).map(s => s.serial).join(', ') || '-';
+            return `<tr><td class="fw-600">${p ? p.name : it.sku}</td><td class="mono muted">${sns}</td><td class="text-center">${it.qty}</td><td class="text-right fw-600 tabular">${fmtVND(it.price * it.qty)}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="muted">Tổng thanh toán (gồm VAT)</span>
+      <span class="fw-600 tabular" style="font-size:16px;">${fmtVND(orderTotal(o))}</span>
+    </div>
+  `);
+}
+
+// MODAL TIẾP NHẬN BẢO HÀNH: TỰ ĐỘNG TRA CỨU SERIAL -> ĐIỀN THÔNG TIN (sp_TiepNhanBaoHanh)
+function openNewRMAModal() {
+  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  const soldSerials = SERIALS.filter(s => s.status === 'DaBan');
+
+  openModal('Tiếp nhận bảo hành — Tra cứu Serial tự động', `
+    <form id="rma-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label">Nhập / Chọn Serial Number</label>
+          <input id="rma-serial-input" name="serial" list="sold-serial-list" required placeholder="VD: SN-NV4070S-8821" class="text-input mono" />
+          <datalist id="sold-serial-list">
+            ${soldSerials.map(s => `<option value="${s.serial}">${findProduct(s.sku)?.name || s.sku}</option>`).join('')}
+          </datalist>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Chi nhánh tiếp nhận</label>
+          <select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id===defaultBranch?'selected':''}>${b.code} · ${b.name}</option>`).join('')}</select>
+        </div>
+      </div>
+
+      <div id="rma-lookup-card" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-subtle);">
+        <div class="muted">Nhập Serial Number đã bán (VD: <span class="mono">SN-NV4070S-8821</span>) để hệ thống tự JOIN sản phẩm, khách hàng &amp; hạn bảo hành.</div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">Tình trạng lỗi ghi nhận</label>
+        <input name="issue" required placeholder="VD: Quạt kêu lớn / không lên hình khi chạy tải nặng..." class="text-input" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button id="rma-submit-btn" type="submit" class="btn btn-primary">Tạo phiếu RMA</button>
+      </div>
+    </form>
+  `);
+
+  const serialInput = document.getElementById('rma-serial-input');
+  const lookupCard = document.getElementById('rma-lookup-card');
+  let resolvedInfo = null;
+
+  serialInput.oninput = () => {
+    const info = lookupSerialInfo(serialInput.value);
+    resolvedInfo = info;
+    if (!serialInput.value.trim()) {
+      lookupCard.innerHTML = `<div class="muted">Nhập Serial Number đã bán để tự động tra cứu...</div>`;
+      return;
+    }
+    if (!info) {
+      lookupCard.innerHTML = `<span class="badge badge-error">Không tìm thấy Serial trong bảng ThietBi_Serial</span>`;
+      return;
+    }
+    if (info.status === 'TrongKho') {
+      lookupCard.innerHTML = `<span class="badge badge-warning">Serial này đang ở trạng thái TrongKho (chưa bán cho khách)</span>`;
+      return;
+    }
+    lookupCard.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="fw-600">${info.product ? info.product.name : info.sku}</span>
+        <span class="badge badge-success">Còn hạn BH đến ${info.warrantyEnd}</span>
+      </div>
+      <div class="form-grid-2" style="font-size:12.5px;">
+        <div><span class="muted">Khách hàng:</span> <span class="fw-600">${info.customer ? info.customer.name : '-'}</span></div>
+        <div><span class="muted">SĐT:</span> <span class="fw-600">${info.customer ? info.customer.phone : '-'}</span></div>
+        <div><span class="muted">Đơn hàng gốc:</span> <span class="mono">${info.orderId || '-'}</span></div>
+        <div><span class="muted">Ngày mua:</span> <span>${info.soldDate || '-'}</span></div>
+      </div>
+    `;
+  };
+
+  document.getElementById('rma-form').onsubmit = (e) => {
+    e.preventDefault();
+    if (!resolvedInfo || !resolvedInfo.customer || resolvedInfo.status === 'TrongKho') {
+      showToast('Vui lòng nhập Serial hợp lệ đã xuất bán cho khách hàng!');
+      return;
+    }
+    const fd = new FormData(e.target);
+    const id = 'RMA-2611-' + (13 + WARRANTIES.length);
+    resolvedInfo.status = 'BaoHanh';
+    WARRANTIES.unshift({
+      id, serial: resolvedInfo.serial, branch: fd.get('branch'),
+      customerId: resolvedInfo.customer.id, issue: fd.get('issue'),
+      receivedDate: '28/11/2026', status: 'Đang kiểm tra'
+    });
+    closeModal(); render(); showToast(`Đã tạo phiếu ${id} cho khách ${resolvedInfo.customer.name}`);
+  };
+}
+
+function bindViewEvents() {
+  document.querySelectorAll('.quick-nav').forEach(btn => {
+    btn.onclick = () => { state.tab = btn.dataset.goto; render(); };
+  });
+  const ovTrans = document.getElementById('overview-transfer-btn');
+  if (ovTrans) ovTrans.onclick = openTransferModal;
+
+  const bindSearch = (id, key) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.oninput = (e) => {
+      const pos = e.target.selectionStart;
+      state[key] = e.target.value;
+      render();
+      const next = document.getElementById(id);
+      if (next) { next.focus(); if (pos !== null) next.setSelectionRange(pos, pos); }
+    };
+  };
+
+  bindSearch('inv-search', 'searchProduct');
+  const invCat = document.getElementById('inv-category');
+  if (invCat) invCat.onchange = (e) => { state.categoryFilter = e.target.value; render(); };
+  const invStatus = document.getElementById('inv-status');
+  if (invStatus) invStatus.onchange = (e) => { state.stockStatusFilter = e.target.value; render(); };
+  const addProdBtn = document.getElementById('add-product-btn');
+  if (addProdBtn) addProdBtn.onclick = openAddProductModal;
+  const invImpBtn = document.getElementById('inv-import-btn');
+  if (invImpBtn) invImpBtn.onclick = openImportModal;
+
+  document.querySelectorAll('.view-stock-btn').forEach(btn => {
+    btn.onclick = () => openProductStockModal(btn.dataset.sku);
+  });
+
+  document.querySelectorAll('.order-filter-btn').forEach(btn => {
+    btn.onclick = () => { state.orderStatusFilter = btn.dataset.ostatus; render(); };
+  });
+  bindSearch('order-search', 'searchOrder');
+  document.querySelectorAll('.view-order-btn').forEach(btn => {
+    btn.onclick = () => openOrderDetailModal(btn.dataset.oid);
+  });
+
+  document.querySelectorAll('.partner-sub-btn').forEach(btn => {
+    btn.onclick = () => { state.partnerSubTab = btn.dataset.sub; state.searchPartner = ''; render(); };
+  });
+  bindSearch('partner-search', 'searchPartner');
+  const addCustBtn = document.getElementById('add-customer-btn');
+  if (addCustBtn) addCustBtn.onclick = openAddCustomerModal;
+  const openImpBtn = document.getElementById('open-import-btn');
+  if (openImpBtn) openImpBtn.onclick = openImportModal;
+
+  bindSearch('rma-search', 'searchWarranty');
+  const newRmaBtn = document.getElementById('new-rma-btn');
+  if (newRmaBtn) newRmaBtn.onclick = openNewRMAModal;
+}
+
+const sidebar = document.getElementById('sidebar');
+const backdrop = document.getElementById('sidebar-backdrop');
+const toggleSidebar = (open) => {
+  sidebar.classList.toggle('open', open);
+  backdrop.classList.toggle('hidden', !open);
+};
+
+document.getElementById('mobile-menu-btn').onclick = () => toggleSidebar(true);
+document.getElementById('close-sidebar-btn').onclick = () => toggleSidebar(false);
+backdrop.onclick = () => toggleSidebar(false);
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.onclick = () => { state.tab = btn.dataset.tab; toggleSidebar(false); render(); };
+});
+
+document.getElementById('branch-select').onchange = (e) => { state.branch = e.target.value; render(); };
+document.getElementById('open-transfer-btn').onclick = openTransferModal;
+document.getElementById('open-pos-btn').onclick = openPOSModal;
+document.getElementById('mobile-pos-btn').onclick = openPOSModal;
+document.getElementById('modal-close').onclick = closeModal;
+document.getElementById('modal-root').onclick = (e) => { if (e.target.id === 'modal-root') closeModal(); };
+document.getElementById('theme-toggle-btn').onclick = () => {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+};
+
+render();
