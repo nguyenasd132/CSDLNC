@@ -420,10 +420,16 @@ function renderInventory() {
               const qty = getStock(p.sku, state.branch);
               const min = getMinThreshold(p, state.branch);
               const badge = getStockBadge(qty, min);
+              const imgExt = p.sku === 'CPU-INT14700K' || p.sku === 'MON-LG27GP850' ? 'jpg' : 'webp';
               return `
                 <tr>
                   <td class="mono muted">${p.sku}</td>
-                  <td><div class="fw-600">${p.name}</div><div class="muted">Hãng: ${p.brand}</div></td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <img src="assets/products/${p.sku}.${imgExt}" alt="${p.name}" onerror="this.style.display='none'" style="width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:6px;padding:3px;flex-shrink:0;" />
+                      <div><div class="fw-600">${p.name}</div><div class="muted">Hãng: ${p.brand}</div></div>
+                    </div>
+                  </td>
                   <td>${p.category}</td>
                   <td class="text-right fw-600 tabular">${fmtVND(p.price)}</td>
                   <td class="text-center tabular">${p.warranty} tháng</td>

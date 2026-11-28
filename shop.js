@@ -7,15 +7,15 @@ const BRANCHES = [
 ];
 
 const PRODUCTS = [
-  { sku: 'GPU-NV4070S', name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', category: 'GPU / VGA', brand: 'ASUS', price: 17990000, oldPrice: 19490000, warranty: 36, specs: ['12GB GDDR6X 192-bit', 'Boost Clock 2550 MHz', 'PCIe 4.0 · 2x Axial-tech Fan', 'Nguồn đề xuất 650W'] },
-  { sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz)', category: 'CPU', brand: 'AMD', price: 10490000, oldPrice: 11500000, warranty: 36, specs: ['8 Nhân / 16 Luồng', '3D V-Cache 96MB L3', 'Socket AM5 · TDP 120W', 'Hỗ trợ RAM DDR5'] },
-  { sku: 'CPU-INT14700K', name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)', category: 'CPU', brand: 'Intel', price: 10890000, oldPrice: 11890000, warranty: 36, specs: ['20 Nhân (8P+12E) / 28 Luồng', 'Turbo Boost tối đa 5.6GHz', 'Socket LGA 1700', 'Tích hợp UHD Graphics 770'] },
-  { sku: 'MB-B650TOMA', name: 'MSI MAG B650 TOMAHAWK WIFI DDR5', category: 'Mainboard', brand: 'MSI', price: 5490000, oldPrice: 5990000, warranty: 36, specs: ['Form ATX · Socket AM5', '4 khe DDR5 (tối đa 192GB)', 'Wi-Fi 6E + LAN 2.5Gbps', '3 khe M.2 PCIe 4.0'] },
-  { sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000', category: 'RAM', brand: 'Corsair', price: 3290000, oldPrice: 3690000, warranty: 36, specs: ['Dung lượng 32GB (2x16GB)', 'Bus 6000MHz · CL30', 'Hỗ trợ Intel XMP 3.0 & EXPO', 'Tản nhiệt nhôm + LED iCUE'] },
-  { sku: 'SSD-SAM990P1T', name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2', category: 'SSD / HDD', brand: 'Samsung', price: 2890000, oldPrice: 3390000, warranty: 60, specs: ['Chuẩn M.2 2280 PCIe 4.0 x4', 'Đọc 7450 MB/s · Ghi 6900 MB/s', 'NAND V-NAND 3-bit MLC', 'Độ bền 600 TBW'] },
-  { sku: 'MON-LG27GP850', name: 'LG UltraGear 27GP850-B 27" 2K Nano IPS 180Hz', category: 'Màn hình', brand: 'LG', price: 7990000, oldPrice: 9290000, warranty: 24, specs: ['27 inch QHD (2560x1440)', 'Tấm nền Nano IPS 1ms GtG', 'Tần số quét 165Hz (OC 180Hz)', 'DCI-P3 98% · G-Sync Compatible'] },
-  { sku: 'LAP-ROG16G', name: 'ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070', category: 'Laptop', brand: 'ASUS', price: 52990000, oldPrice: 56990000, warranty: 24, specs: ['Intel Core Ultra 9 185H', 'RTX 4070 8GB · 32GB LPDDR5X', '16" 2.5K OLED 240Hz', '1TB NVMe · Trọng lượng 1.85kg'] },
-  { sku: 'PSU-RM850E', name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0', category: 'Nguồn & Case', brand: 'Corsair', price: 3190000, oldPrice: 3590000, warranty: 84, specs: ['Công suất thực 850W', 'Chuẩn 80 Plus Gold · Full Modular', 'Hỗ trợ cáp 12VHPWR PCIe 5.0', 'Quạt 120mm Zero RPM'] }
+  { sku: 'GPU-NV4070S', name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', category: 'GPU / VGA', brand: 'ASUS', image: 'assets/products/GPU-NV4070S.webp', price: 17990000, oldPrice: 19490000, warranty: 36, specs: ['12GB GDDR6X 192-bit', 'Boost Clock 2550 MHz', 'PCIe 4.0 · 2x Axial-tech Fan', 'Nguồn đề xuất 650W'] },
+  { sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz)', category: 'CPU', brand: 'AMD', image: 'assets/products/CPU-AMD7800X3D.webp', price: 10490000, oldPrice: 11500000, warranty: 36, specs: ['8 Nhân / 16 Luồng', '3D V-Cache 96MB L3', 'Socket AM5 · TDP 120W', 'Hỗ trợ RAM DDR5'] },
+  { sku: 'CPU-INT14700K', name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)', category: 'CPU', brand: 'Intel', image: 'assets/products/CPU-INT14700K.jpg', price: 10890000, oldPrice: 11890000, warranty: 36, specs: ['20 Nhân (8P+12E) / 28 Luồng', 'Turbo Boost tối đa 5.6GHz', 'Socket LGA 1700', 'Tích hợp UHD Graphics 770'] },
+  { sku: 'MB-B650TOMA', name: 'MSI MAG B650 TOMAHAWK WIFI DDR5', category: 'Mainboard', brand: 'MSI', image: 'assets/products/MB-B650TOMA.webp', price: 5490000, oldPrice: 5990000, warranty: 36, specs: ['Form ATX · Socket AM5', '4 khe DDR5 (tối đa 192GB)', 'Wi-Fi 6E + LAN 2.5Gbps', '3 khe M.2 PCIe 4.0'] },
+  { sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000', category: 'RAM', brand: 'Corsair', image: 'assets/products/RAM-COR32D5.webp', price: 3290000, oldPrice: 3690000, warranty: 36, specs: ['Dung lượng 32GB (2x16GB)', 'Bus 6000MHz · CL30', 'Hỗ trợ Intel XMP 3.0 & EXPO', 'Tản nhiệt nhôm + LED iCUE'] },
+  { sku: 'SSD-SAM990P1T', name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2', category: 'SSD / HDD', brand: 'Samsung', image: 'assets/products/SSD-SAM990P1T.webp', price: 2890000, oldPrice: 3390000, warranty: 60, specs: ['Chuẩn M.2 2280 PCIe 4.0 x4', 'Đọc 7450 MB/s · Ghi 6900 MB/s', 'NAND V-NAND 3-bit MLC', 'Độ bền 600 TBW'] },
+  { sku: 'MON-LG27GP850', name: 'LG UltraGear 27GP850-B 27" 2K Nano IPS 180Hz', category: 'Màn hình', brand: 'LG', image: 'assets/products/MON-LG27GP850.jpg', price: 7990000, oldPrice: 9290000, warranty: 24, specs: ['27 inch QHD (2560x1440)', 'Tấm nền Nano IPS 1ms GtG', 'Tần số quét 165Hz (OC 180Hz)', 'DCI-P3 98% · G-Sync Compatible'] },
+  { sku: 'LAP-ROG16G', name: 'ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070', category: 'Laptop', brand: 'ASUS', image: 'assets/products/LAP-ROG16G.webp', price: 52990000, oldPrice: 56990000, warranty: 24, specs: ['Intel Core Ultra 9 185H', 'RTX 4070 8GB · 32GB LPDDR5X', '16" 2.5K OLED 240Hz', '1TB NVMe · Trọng lượng 1.85kg'] },
+  { sku: 'PSU-RM850E', name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0', category: 'Nguồn & Case', brand: 'Corsair', image: 'assets/products/PSU-RM850E.webp', price: 3190000, oldPrice: 3590000, warranty: 84, specs: ['Công suất thực 850W', 'Chuẩn 80 Plus Gold · Full Modular', 'Hỗ trợ cáp 12VHPWR PCIe 5.0', 'Quạt 120mm Zero RPM'] }
 ];
 
 const DEFAULT_INVENTORY = {
@@ -143,11 +143,9 @@ function renderCatalog() {
       <article class="card product-card">
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div class="product-thumb">
-            <div>
-              <span class="badge badge-neutral">${p.category}</span>
-              <div class="mono muted" style="margin-top:6px;">${p.brand} · BH ${p.warranty}T</div>
-            </div>
-            ${hardwareSvg(p.category)}
+            <span class="product-thumb-badge">${p.category}</span>
+            <span class="product-thumb-brand mono">${p.brand}</span>
+            <img src="${p.image}" alt="${p.name}" class="product-img" loading="lazy" />
           </div>
           <div>
             <h3 class="product-title">${p.name}</h3>
@@ -180,9 +178,14 @@ function openProductModal(sku) {
   const p = findProduct(sku);
   if (!p) return;
   openModal(p.name, `
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-      <span class="mono muted">SKU: ${p.sku} · ${p.brand} · BH ${p.warranty} tháng</span>
-      <span class="product-price">${fmtVND(p.price)}</span>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+      <div style="width:120px;height:100px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        <img src="${p.image}" alt="${p.name}" style="max-width:100%;max-height:100%;object-fit:contain;" />
+      </div>
+      <div style="flex:1;min-width:180px;display:flex;flex-direction:column;gap:6px;">
+        <span class="mono muted">SKU: ${p.sku} · ${p.brand} · BH ${p.warranty} tháng</span>
+        <span class="product-price" style="font-size:20px;">${fmtVND(p.price)}</span>
+      </div>
     </div>
     <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
       <div class="fw-600" style="font-size:13px;margin-bottom:6px;">Thông số kỹ thuật</div>
