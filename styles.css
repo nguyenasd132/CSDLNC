@@ -755,8 +755,9 @@ tbody tr:hover {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
@@ -768,6 +769,13 @@ tbody tr:hover {
   cursor: pointer;
 }
 
+.nav-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .nav-btn:hover {
   background: rgba(255, 255, 255, 0.08);
 }
@@ -775,6 +783,121 @@ tbody tr:hover {
 .nav-btn.active {
   background: var(--brand-crimson);
   color: #FFFFFF;
+}
+
+.nav-btn.locked {
+  opacity: 0.48;
+}
+
+.nav-lock {
+  font-size: 15px;
+  color: #94A3B8;
+  flex-shrink: 0;
+}
+
+.role-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.role-card {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.role-card:hover {
+  border-color: var(--outline);
+}
+
+.role-card.active {
+  border: 2px solid var(--brand-crimson);
+}
+
+.role-switcher-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--border);
+}
+
+.role-switch-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.role-switch-btn.active {
+  background: var(--brand-crimson);
+  color: #FFFFFF;
+}
+
+.perm-check {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--brand-crimson);
+  cursor: pointer;
+}
+
+.perm-check:disabled {
+  cursor: not-allowed;
+}
+
+.preview-pc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  max-width: 310px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preview-pc-thumb {
+  width: 100%;
+  height: 190px;
+  border-radius: var(--radius-md);
+  background: #FFFFFF;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.preview-pc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.preview-chip-grid {
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .role-cards-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
 .sidebar-footer {

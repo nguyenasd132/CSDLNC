@@ -309,23 +309,12 @@
   const searchForm = document.getElementById('header-search-form');
   const searchInput = document.getElementById('header-search-input');
   const searchCat = document.getElementById('header-search-cat');
-  if (searchInput) {
-    searchInput.oninput = (e) => {
-      viewState.search = e.target.value;
-      renderCatalogSection();
-    };
-  }
-  if (searchCat) {
-    searchCat.onchange = (e) => {
-      viewState.catalogCat = e.target.value;
-      renderCatalogSection();
-    };
-  }
   if (searchForm) {
     searchForm.onsubmit = (e) => {
       e.preventDefault();
       viewState.search = searchInput ? searchInput.value : '';
       viewState.catalogCat = searchCat ? searchCat.value : 'ALL';
+      document.getElementById('search-dropdown')?.classList.add('hidden');
       renderCatalogSection();
       document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
     };
@@ -356,6 +345,11 @@
 
   initStoreShell({
     handleSearchLocally: true,
+    onSearchChange: (q, cat) => {
+      viewState.search = q || '';
+      viewState.catalogCat = cat || 'ALL';
+      renderCatalogSection();
+    },
     onBranchChange: () => {
       renderFlashSale();
       renderPCShowcase();

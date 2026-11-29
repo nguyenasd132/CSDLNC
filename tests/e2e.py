@@ -73,10 +73,17 @@ def run_tests():
             check(page.locator("#laptop-grid article").count() == 2, "Laptop ASUS filter shows 2 items")
             page.locator('.laptop-filter-btn[data-brand="ALL"]').click()
 
-            # Catalog search & sort
-            page.locator("#header-search-input").fill("RTX 4070")
+            # Catalog search droplist, quick search chips & sort
+            search_inp = page.locator("#header-search-input")
+            search_inp.focus()
+            check(not page.locator("#search-dropdown").evaluate("el => el.classList.contains('hidden')"), "Search dropdown opens on focus")
+            page.locator("#search-dropdown .search-chip").first.click()
+            chip_val = search_inp.input_value().strip()
+            check(len(chip_val) > 0 and page.locator("#search-dropdown .search-result-item").count() >= 1, f"Search chip fills query ({chip_val}) & shows results")
+            search_inp.fill("RTX 4070")
             check(page.locator("#catalog-grid article").count() >= 2, "Catalog search finds RTX 4070 items")
-            page.locator("#header-search-input").fill("")
+            search_inp.fill("")
+            page.locator("body").click(position={"x": 5, "y": 5})
             page.locator("#catalog-sort").select_option("price-asc")
 
             # Add to cart from storefront
@@ -107,6 +114,11 @@ def run_tests():
             page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
             check("Ryzen 7 7800X3D" in page.locator("#detail-title").inner_text(), "Product title loaded from ?sku")
             check(page.locator("#detail-branch-stock > div").count() == 5, "5 Showroom stock rows rendered")
+
+            # Search droplist also works on secondary page (product.html)
+            page.locator("#header-search-input").fill("RTX")
+            check(page.locator("#search-dropdown .search-result-item").count() >= 1, "Search droplist returns matches on product.html")
+            page.locator("#header-search-input").fill("")
 
             # Thumbnail switch
             second_thumb = page.locator("#detail-thumbs .thumb-btn").nth(1)
@@ -225,12 +237,26 @@ def run_tests():
             page.locator('.nav-btn[data-tab="inventory"]').click()
             check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU stays deleted after page reload")
 
-            # Approve synced Website order -> verify status syncs back to Storefront
+            # Upgraded Orders tab: 4 KPI cards, inline Xác nhận đơn -> Đang giao 2h, and Hoàn tất -> Storefront sync
             page.locator('.nav-btn[data-tab="orders"]').click()
+            check(page.locator(".kpi-grid .kpi-card").count() == 4, "Orders tab renders 4 status KPI cards")
             check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
+            page.locator("#orders-create-btn").click()
+            check(not page.locator("#modal-root").evaluate("el => el.classList.contains('hidden')"), "Orders direct create button opens POS modal")
+            page.locator("#modal-close").click()
+            page.locator(".quick-confirm-btn").first.click()
+            check("Đang giao 2h" in page.locator("#view-container").inner_text(), "Inline Xác nhận đơn advances order to Đang giao 2h")
             page.locator(".view-order-btn").first.click()
             page.locator("#approve-web-order-btn").click()
-            check("Hoàn thành" in page.locator("#view-container").inner_text(), "Website order approved -> Hoàn thành")
+            check("Hoàn thành" in page.locator("#view-container").inner_text(), "Order detail approve advances to Hoàn thành")
+
+            # Verify completed status synced back to Storefront Track Orders
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            page.locator(".open-track-trigger").first.click()
+            check("Hoàn thành" in page.locator("#track-results").inner_text(), "Completed order status synced to Storefront Track Orders")
+            page.locator("#store-modal-close").click()
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="orders"]').click()
 
             # POS order creation
             page.locator("#open-pos-btn").click()
@@ -248,6 +274,44 @@ def run_tests():
             page.locator('#transfer-form select[name="to"]').select_option("HN02")
             page.locator('#transfer-form button[type="submit"]').click()
             check("Đã điều chuyển" in page.locator("#toast-msg").inner_text(), "Valid inter-branch transfer succeeds")
+
+            # PC Templates creator -> live preview -> publish -> verify on Storefront & search droplist -> delete
+            page.locator('.nav-btn[data-tab="pc-templates"]').click()
+            page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")
+            page.locator("#tpl-cpu").fill("R9 9950X")
+            page.locator("#tpl-vga").fill("RTX 5080")
+            page.locator("#tpl-price").fill("62990000")
+            check(page.locator("#prev-name").inner_text() == "PC Test RTX 5080 Phantom", "PC template live preview updates title")
+            check(page.locator("#prev-vga").inner_text() == "RTX 5080", "PC template live preview updates VGA chip")
+            page.locator("#tpl-publish-btn").click()
+            check("PC Test RTX 5080 Phantom" in page.locator("#view-container").inner_text(), "Published PC template appears in Admin table")
+
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            check("PC Test RTX 5080 Phantom" in page.locator("#pc-grid").inner_text(), "Published PC template renders in shop.html #pc-grid")
+            page.locator("#header-search-input").fill("5080 Phantom")
+            check(page.locator("#search-dropdown .search-result-item").count() >= 1, "Published PC template searchable in #search-dropdown")
+            page.locator("#header-search-input").fill("")
+
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="pc-templates"]').click()
+            page.locator(".del-tpl-btn").first.click()
+            check("PC Test RTX 5080 Phantom" not in page.locator("#view-container").inner_text(), "Unpublished PC template removed from table")
+
+            # RBAC: role switcher, locked sidebar guard, live permission toggle & staff role selector
+            page.locator('.nav-btn[data-tab="rbac"]').click()
+            check(page.locator(".role-card").count() == 3, "RBAC renders 3 role cards")
+            page.locator('.role-switch-btn[data-role-switch="sales"]').click()
+            check("NHÂN VIÊN BÁN HÀNG" in page.locator("#sidebar-role-tag").inner_text(), "Sidebar role tag updates for Sales preview")
+            check(page.locator('.nav-btn[data-tab="overview"]').evaluate("el => el.classList.contains('locked')"), "Overview tab locked for Sales")
+            page.locator('.nav-btn[data-tab="overview"]').click()
+            check("không có quyền" in page.locator("#toast-msg").inner_text(), "Locked tab click shows permission guard toast")
+            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
+            check(not page.locator('.nav-btn[data-tab="overview"]').evaluate("el => el.classList.contains('locked')"), "Enabling RBAC checkbox unlocks Overview immediately")
+            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
+            page.locator('.staff-role-sel[data-sid="NV-02"]').select_option("admin")
+            check(page.locator('.staff-role-sel[data-sid="NV-02"]').input_value() == "admin", "Staff RBAC role selector updates")
+            page.locator(".admin-profile").click()
+            check(page.locator(".nav-btn.locked").count() == 0, "Admin profile click restores full Admin privileges")
 
             # Partners (Customers & Suppliers + Import NCC)
             page.locator('.nav-btn[data-tab="partners"]').click()
@@ -279,6 +343,12 @@ def run_tests():
                     page.goto(f"{BASE_URL}/{path}", wait_until="networkidle")
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on {path} (diff={overflow}px)")
+                for tab in ["orders", "pc-templates", "rbac"]:
+                    if vp["width"] < 1024:
+                        page.locator("#mobile-menu-btn").click()
+                    page.locator(f'.nav-btn[data-tab="{tab}"]').click()
+                    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                    check(overflow <= 1, f"{vp_name} zero horizontal overflow on Admin tab '{tab}' (diff={overflow}px)")
 
             browser.close()
     finally:

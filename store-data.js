@@ -682,13 +682,83 @@ function initStoreShell(options = {}) {
     btn.onclick = (e) => { e.preventDefault(); openTrackOrdersModal(); };
   });
 
-  // Global search redirect when not on shop.html
+  // Global live search droplist (shared across shop.html, product.html, build-pc.html, cart.html)
   const searchForm = document.getElementById('header-search-form');
+  const searchInput = document.getElementById('header-search-input');
+  const searchCat = document.getElementById('header-search-cat');
+  const searchDropdown = document.getElementById('search-dropdown');
+  const searchResultsList = document.getElementById('search-results-list');
+
+  function renderSearchDropdown(queryText) {
+    if (!searchResultsList) return;
+    const kw = (queryText || '').trim().toLowerCase();
+    const cat = searchCat ? searchCat.value : 'ALL';
+    const hits = getAllProducts().filter(p => {
+      const matchCat = cat === 'ALL' || p.category === cat;
+      const chipText = Array.isArray(p.chipSpecs) ? p.chipSpecs.join(' ').toLowerCase() : '';
+      const matchQ = !kw || p.name.toLowerCase().includes(kw) || p.sku.toLowerCase().includes(kw) || p.category.toLowerCase().includes(kw) || p.brand.toLowerCase().includes(kw) || chipText.includes(kw);
+      return matchCat && matchQ;
+    }).slice(0, 6);
+
+    searchResultsList.innerHTML = hits.length === 0
+      ? `<div class="muted text-center" style="padding:18px;">Không tìm thấy sản phẩm phù hợp với "${queryText}".</div>`
+      : hits.map(p => {
+        const qty = totalStock(p.sku);
+        return `
+          <a href="product.html?sku=${encodeURIComponent(p.sku)}" class="search-result-item">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <img src="${p.image}" alt="${p.name}" class="search-result-thumb" />
+              <div style="min-width:0;">
+                <div class="fw-600" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</div>
+                <div class="mono muted">${p.sku} · ${p.category}</div>
+              </div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div class="fw-600 tabular" style="font-size:14px;color:var(--primary);">${fmtVND(p.price)}</div>
+              <span style="font-size:11px;font-weight:600;color:${qty > 0 ? 'var(--success)' : 'var(--warning)'};">${qty > 0 ? 'Còn hàng' : 'Đặt trước'}</span>
+            </div>
+          </a>
+        `;
+      }).join('');
+  }
+
+  if (searchInput && searchDropdown) {
+    searchInput.addEventListener('focus', () => {
+      renderSearchDropdown(searchInput.value);
+      searchDropdown.classList.remove('hidden');
+    });
+    searchInput.addEventListener('input', () => {
+      renderSearchDropdown(searchInput.value);
+      searchDropdown.classList.remove('hidden');
+      if (typeof options.onSearchChange === 'function') options.onSearchChange(searchInput.value, searchCat ? searchCat.value : 'ALL');
+    });
+    if (searchCat) {
+      searchCat.addEventListener('change', () => {
+        renderSearchDropdown(searchInput.value);
+        if (typeof options.onSearchChange === 'function') options.onSearchChange(searchInput.value, searchCat.value);
+      });
+    }
+    document.querySelectorAll('.search-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const kw = chip.dataset.q || chip.textContent.trim();
+        searchInput.value = kw;
+        renderSearchDropdown(kw);
+        searchDropdown.classList.remove('hidden');
+        searchInput.focus();
+        if (typeof options.onSearchChange === 'function') options.onSearchChange(kw, searchCat ? searchCat.value : 'ALL');
+      });
+    });
+    document.addEventListener('click', (e) => {
+      const wrap = searchDropdown.closest('.store-search-wrap');
+      if (wrap && !wrap.contains(e.target)) searchDropdown.classList.add('hidden');
+    });
+  }
+
   if (searchForm && !options.handleSearchLocally) {
     searchForm.onsubmit = (e) => {
       e.preventDefault();
-      const q = (document.getElementById('header-search-input')?.value || '').trim();
-      const cat = document.getElementById('header-search-cat')?.value || 'ALL';
+      const q = (searchInput?.value || '').trim();
+      const cat = searchCat?.value || 'ALL';
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (cat && cat !== 'ALL') params.set('cat', cat);

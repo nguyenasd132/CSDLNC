@@ -11,14 +11,14 @@ const BRANCHES = [
 ];
 
 const STAFF = [
-  { id: 'NV-01', name: 'Trần Minh Khôi', role: 'Quản lý chi nhánh', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
-  { id: 'NV-02', name: 'Nguyễn Gia Bảo', role: 'Tư vấn Build PC', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
-  { id: 'NV-03', name: 'Lê Hoàng Nam', role: 'Quản lý chi nhánh', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
-  { id: 'NV-04', name: 'Trần Hữu Lộc', role: 'Kỹ thuật viên lắp ráp', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
-  { id: 'NV-05', name: 'Phạm Thu Hà', role: 'Quản lý chi nhánh', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
-  { id: 'NV-06', name: 'Vũ Ngọc Ánh', role: 'Tư vấn bán hàng', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
-  { id: 'NV-07', name: 'Đỗ Quang Dũng', role: 'Quản lý chi nhánh', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
-  { id: 'NV-08', name: 'Võ Thị Lan Anh', role: 'Quản lý chi nhánh', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
+  { id: 'NV-01', name: 'Trần Minh Khôi', email: 'khoi.tran@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
+  { id: 'NV-02', name: 'Nguyễn Gia Bảo', email: 'bao.nguyen@techtoyou.vn', role: 'Tư vấn Build PC', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
+  { id: 'NV-03', name: 'Lê Hoàng Nam', email: 'nam.le@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
+  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'tech', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
+  { id: 'NV-05', name: 'Phạm Thu Hà', email: 'ha.pham@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
+  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'sales', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
+  { id: 'NV-07', name: 'Đỗ Quang Dũng', email: 'dung.do@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
+  { id: 'NV-08', name: 'Võ Thị Lan Anh', email: 'anh.vo@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
 ];
 
 const CUSTOMERS = [
@@ -38,8 +38,8 @@ const SUPPLIERS = [
 ];
 
 const PRODUCTS = [
-  { sku: 'TTY-PC-7800X3D', name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB', category: 'PC Gaming', brand: 'TechToYou', price: 48680000, warranty: 36, minStock: 3, image: 'assets/products/PC-WHITE.jpg' },
-  { sku: 'TTY-PC-14400F',  name: 'PC TechToYou Intel i5-14400F / RTX 3050 6GB', category: 'PC Gaming', brand: 'TechToYou', price: 18290000, warranty: 36, minStock: 4, image: 'assets/products/PC-BLACK.jpg' },
+  { sku: 'TTY-PC-7800X3D', name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'ryzen', brand: 'TechToYou', price: 48680000, oldPrice: 53990000, warranty: 36, minStock: 3, image: 'assets/products/PC-WHITE.jpg', chipSpecs: ['R7 7800X3D', 'RTX 5070', '32GB DDR5', '1TB Gen4'] },
+  { sku: 'TTY-PC-14400F',  name: 'PC TechToYou Intel i5-14400F / RTX 3050 6GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'i5', brand: 'TechToYou', price: 18290000, oldPrice: 19380000, warranty: 36, minStock: 4, image: 'assets/products/PC-BLACK.jpg', chipSpecs: ['i5-14400F', 'RTX 3050', '16GB DDR4', '512GB SSD'] },
   { sku: 'GPU-NV4070S',    name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', category: 'VGA', brand: 'ASUS', price: 17990000, warranty: 36, minStock: 5, image: 'assets/products/GPU-NV4070S.webp' },
   { sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz)', category: 'CPU', brand: 'AMD', price: 10490000, warranty: 36, minStock: 6, image: 'assets/products/CPU-AMD7800X3D.webp' },
   { sku: 'CPU-INT14700K',  name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)', category: 'CPU', brand: 'Intel', price: 10890000, warranty: 36, minStock: 5, image: 'assets/products/CPU-INT14700K.jpg' },
@@ -77,8 +77,8 @@ const ORDERS = [
   { id: 'DH-2611-084', branch: 'HCM01', customerId: 'KH-001', staffId: 'NV-02', orderType: 'Bán lẻ', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:42', status: 'Hoàn thành', items: [{ sku: 'GPU-NV4070S', qty: 1, price: 17990000 }, { sku: 'PSU-RM850E', qty: 1, price: 3190000 }] },
   { id: 'DH-2611-083', branch: 'HN01',  customerId: 'KH-002', staffId: 'NV-06', orderType: 'Build PC', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:15', status: 'Đang lắp ráp', items: [{ sku: 'CPU-AMD7800X3D', qty: 1, price: 10490000 }, { sku: 'MB-B650TOMA', qty: 1, price: 5490000 }, { sku: 'RAM-COR32D5', qty: 1, price: 3290000 }] },
   { id: 'DH-2611-082', branch: 'HCM02', customerId: 'KH-003', staffId: 'NV-04', orderType: 'Doanh nghiệp', paymentMethod: 'Chuyển khoản', date: '27/11/2026 17:30', status: 'Hoàn thành', items: [{ sku: 'LAP-ROG16G', qty: 2, price: 52990000 }] },
-  { id: 'DH-2611-081', branch: 'HN02',  customerId: 'KH-004', staffId: 'NV-07', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Chờ thanh toán', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
-  { id: 'DH-2611-080', branch: 'DN01',  customerId: 'KH-005', staffId: 'NV-08', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Hoàn thành', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
+  { id: 'DH-2611-081', branch: 'HN02',  customerId: 'KH-004', staffId: 'NV-07', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Đang giao 2h', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
+  { id: 'DH-2611-080', branch: 'DN01',  customerId: 'KH-005', staffId: 'NV-08', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Chờ xác nhận', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
 ];
 
 const SERIALS = [
@@ -128,9 +128,27 @@ const CATEGORY_REVENUE = [
   { label: 'Màn hình & Gaming Gear', amount: 240000000, pct: 9, color: 'var(--success)' }
 ];
 
+const ROLE_LABELS = {
+  admin: 'Quản trị viên',
+  sales: 'Nhân viên bán hàng',
+  tech: 'Kỹ thuật viên PC'
+};
+
+const RBAC_PERMS = [
+  { id: 'overview', tab: 'overview', title: 'Xem báo cáo doanh thu & thống kê', desc: 'Truy cập KPI doanh thu, biểu đồ và chỉ số tài chính', admin: true, sales: false, tech: false },
+  { id: 'inventory', tab: 'inventory', title: 'Quản lý CSDL sản phẩm & tồn kho', desc: 'Xem tồn kho linh kiện, cập nhật giá và thêm SKU mới', admin: true, sales: true, tech: true },
+  { id: 'orders', tab: 'orders', title: 'Xác nhận & Tạo đơn hàng tại quầy', desc: 'Duyệt đơn đặt hàng online và lập hóa đơn POS trực tiếp', admin: true, sales: true, tech: false },
+  { id: 'pc-templates', tab: 'pc-templates', title: 'Dựng & Đăng cấu hình PC mẫu', desc: 'Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng', admin: true, sales: false, tech: true },
+  { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
+  { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
+  { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
+  { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false }
+];
+
 const state = {
   tab: 'overview',
   branch: 'ALL',
+  activeRole: 'admin',
   searchProduct: '',
   categoryFilter: 'ALL',
   stockStatusFilter: 'ALL',
@@ -138,7 +156,18 @@ const state = {
   searchOrder: '',
   partnerSubTab: 'customers',
   searchPartner: '',
-  searchWarranty: ''
+  searchWarranty: '',
+  tplDraft: {
+    name: 'PC TechToYou White Ryzen 7 7800X3D / RTX 5070',
+    segment: 'PC Gaming',
+    cpu: 'R7 7800X3D',
+    vga: 'RTX 5070',
+    ram: '32GB DDR5',
+    ssd: '1TB Gen4',
+    oldPrice: 53990000,
+    price: 48680000,
+    image: 'assets/products/PC-WHITE.jpg'
+  }
 };
 
 // --- Helpers ---
@@ -168,7 +197,7 @@ function getStockBadge(qty, min) {
 
 function getOrderBadge(status) {
   if (status === 'Hoàn thành') return 'badge-success';
-  if (status === 'Đang lắp ráp') return 'badge-info';
+  if (status === 'Đang lắp ráp' || status === 'Đang giao 2h') return 'badge-info';
   if (status === 'Chờ thanh toán' || status === 'Chờ xác nhận') return 'badge-warning';
   return 'badge-crimson';
 }
@@ -207,6 +236,62 @@ function closeModal() {
   document.getElementById('modal-root').classList.add('hidden');
 }
 
+function isTabAllowed(tab, role) {
+  if (role === 'admin') return true;
+  const perm = RBAC_PERMS.find(p => p.tab === tab);
+  return perm ? !!perm[role] : true;
+}
+
+function applySidebarPermissions() {
+  const tag = document.getElementById('sidebar-role-tag');
+  if (tag) {
+    tag.textContent = state.activeRole === 'admin' ? 'ADMIN & CSDL' : ROLE_LABELS[state.activeRole].toUpperCase();
+  }
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    const allowed = isTabAllowed(btn.dataset.tab, state.activeRole);
+    btn.classList.toggle('locked', !allowed);
+    const lock = btn.querySelector('.nav-lock');
+    if (lock) lock.classList.toggle('hidden', allowed);
+  });
+  const roleDesc = document.querySelector('.admin-profile .user-name');
+  const roleMail = document.querySelector('.admin-profile .user-role');
+  if (roleDesc && roleMail) {
+    roleDesc.textContent = ROLE_LABELS[state.activeRole];
+    roleMail.textContent = state.activeRole === 'admin' ? 'admin@techtoyou.vn' : (state.activeRole === 'sales' ? 'sales@techtoyou.vn · Xem trước' : 'tech@techtoyou.vn · Xem trước');
+  }
+}
+
+function advanceOrderStatus(oid, nextStatus) {
+  const o = ORDERS.find(x => x.id === oid);
+  if (!o) return;
+  o.items.forEach(it => {
+    const prod = findProduct(it.sku);
+    const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+    const already = SERIALS.filter(s => s.orderId === o.id && s.sku === it.sku).length;
+    let assigned = already;
+    for (const s of SERIALS) {
+      if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
+        s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+      }
+    }
+    while (assigned < it.qty) {
+      SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
+      assigned++;
+    }
+  });
+  o.status = nextStatus;
+  if (!o.staffId) o.staffId = 'NV-02';
+  try {
+    const raw = localStorage.getItem(BRIDGE_KEY);
+    if (raw) {
+      const br = JSON.parse(raw);
+      const wo = br.webOrders?.find(x => x.id === o.id);
+      if (wo) wo.status = nextStatus;
+      localStorage.setItem(BRIDGE_KEY, JSON.stringify(br));
+    }
+  } catch (_) {}
+}
+
 // Sync bridge persistence
 const BRIDGE_KEY = 'techcore_web_bridge_v1';
 function pushToBridge(customProduct, deletedSku) {
@@ -217,12 +302,15 @@ function pushToBridge(customProduct, deletedSku) {
     br.customers = CUSTOMERS.map(c => ({ ...c }));
     br.customProducts = Array.isArray(br.customProducts) ? br.customProducts : [];
     br.deletedSkus = Array.isArray(br.deletedSkus) ? br.deletedSkus : [];
+    br.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
+    br.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
+    br.activeRole = state.activeRole;
 
     if (customProduct) {
       br.deletedSkus = br.deletedSkus.filter(s => s !== customProduct.sku);
-      if (!br.customProducts.some(p => p.sku === customProduct.sku)) {
-        br.customProducts.unshift(customProduct);
-      }
+      const idx = br.customProducts.findIndex(p => p.sku === customProduct.sku);
+      if (idx === -1) br.customProducts.unshift(customProduct);
+      else br.customProducts[idx] = customProduct;
     }
     if (deletedSku) {
       delete br.inventory[deletedSku];
@@ -276,6 +364,15 @@ function syncFromStorefront() {
         }
       });
     }
+    if (Array.isArray(br.rbacPerms)) {
+      br.rbacPerms.forEach(saved => {
+        const perm = RBAC_PERMS.find(p => p.id === saved.id);
+        if (perm) { perm.sales = !!saved.sales; perm.tech = !!saved.tech; }
+      });
+    }
+    if (br.staffRoles) {
+      STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = br.staffRoles[s.id]; });
+    }
   } catch (_) {}
 }
 
@@ -287,14 +384,17 @@ function render() {
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === state.tab);
   });
+  applySidebarPermissions();
 
   const titles = {
     overview: ['Tổng quan & Thống kê hệ thống', `Đồng bộ dữ liệu thời gian thực chuẩn 3NF tại ${branchName(state.branch)} · 29/11/2026`],
     inventory: ['Quản lý Sản phẩm & Tồn kho linh kiện', `Bảng SanPham, TonKhoChiNhanh & ThietBi_Serial tại ${branchName(state.branch)}`],
-    orders: ['Quản lý Đơn hàng & Khách hàng POS', `Bảng DonHang, Build PC & đồng bộ đơn Website tại ${branchName(state.branch)}`],
+    orders: ['Quản lý Đơn hàng & Tạo đơn trực tiếp', `Xác nhận đơn online, tạo đơn POS tại quầy & cấp Serial tại ${branchName(state.branch)}`],
+    'pc-templates': ['Xây dựng Cấu hình PC Mẫu đăng trang bán hàng', 'Nhân viên kỹ thuật lắp sẵn cấu hình, định giá combo và xuất bản trực tiếp lên Trang Chủ TechToYou'],
     partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
     branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 5 Showroom (ChiNhanh) và đội ngũ NhanVien'],
-    warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành']
+    warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
+    rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -303,9 +403,11 @@ function render() {
   if (state.tab === 'overview') container.innerHTML = renderOverview();
   else if (state.tab === 'inventory') container.innerHTML = renderInventory();
   else if (state.tab === 'orders') container.innerHTML = renderOrders();
+  else if (state.tab === 'pc-templates') container.innerHTML = renderPCTemplates();
   else if (state.tab === 'partners') container.innerHTML = renderPartners();
   else if (state.tab === 'branches') container.innerHTML = renderBranches();
   else if (state.tab === 'warranty') container.innerHTML = renderWarranty();
+  else if (state.tab === 'rbac') container.innerHTML = renderRBAC();
 
   bindViewEvents();
 }
@@ -592,8 +694,17 @@ function renderInventory() {
   `;
 }
 
+const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function renderOrders() {
-  const statuses = ['ALL', 'Chờ xác nhận', 'Hoàn thành', 'Đang lắp ráp', 'Chờ thanh toán', 'Đã hủy'];
+  const statuses = ['ALL', 'Chờ xác nhận', 'Đang lắp ráp', 'Đang giao 2h', 'Hoàn thành', 'Đã hủy'];
+  const scoped = state.branch === 'ALL' ? ORDERS : ORDERS.filter(o => o.branch === state.branch);
+  const cntPending = scoped.filter(o => o.status === 'Chờ xác nhận').length;
+  const cntAssembling = scoped.filter(o => o.status === 'Đang lắp ráp').length;
+  const cntShipping = scoped.filter(o => o.status === 'Đang giao 2h').length;
+  const doneOrders = scoped.filter(o => o.status === 'Hoàn thành');
+  const doneRev = doneOrders.reduce((s, o) => s + orderTotal(o), 0);
+
   const filtered = ORDERS.filter(o => {
     const cust = findCustomer(o.customerId);
     const matchBranch = state.branch === 'ALL' || o.branch === state.branch;
@@ -604,6 +715,41 @@ function renderOrders() {
   });
 
   return `
+    <div class="kpi-grid">
+      <article class="card kpi-card">
+        <div class="kpi-head">
+          <span>Chờ xác nhận</span>
+          <span class="material-symbols-outlined" style="color:var(--warning);" aria-hidden="true">pending_actions</span>
+        </div>
+        <p class="kpi-value">${cntPending} đơn</p>
+        <span class="kpi-meta" style="color:var(--warning);">Cần duyệt &amp; cấp Serial xuất kho</span>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-head">
+          <span>Đang lắp ráp PC</span>
+          <span class="material-symbols-outlined" style="color:var(--tertiary);" aria-hidden="true">build</span>
+        </div>
+        <p class="kpi-value">${cntAssembling} đơn</p>
+        <span class="kpi-meta" style="color:var(--text-muted);">Kỹ thuật viên đang test stress</span>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-head">
+          <span>Đang giao 2h</span>
+          <span class="material-symbols-outlined" style="color:var(--tertiary);" aria-hidden="true">local_shipping</span>
+        </div>
+        <p class="kpi-value">${cntShipping} đơn</p>
+        <span class="kpi-meta" style="color:var(--tertiary);">Vận chuyển hỏa tốc nội thành</span>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-head">
+          <span>Hoàn thành</span>
+          <span class="material-symbols-outlined" style="color:var(--success);" aria-hidden="true">check_circle</span>
+        </div>
+        <p class="kpi-value">${doneOrders.length} đơn</p>
+        <span class="kpi-meta" style="color:var(--success);">Doanh thu ${fmtVND(doneRev)}</span>
+      </article>
+    </div>
+
     <div class="card" style="display:flex;flex-direction:column;gap:14px;">
       <div class="toolbar" style="margin-bottom:0;">
         <div class="toolbar-filters">
@@ -613,7 +759,10 @@ function renderOrders() {
             </button>
           `).join('')}
         </div>
-        <input id="order-search" type="search" class="text-input" style="max-width:260px;" value="${state.searchOrder}" placeholder="Tìm mã đơn, khách hàng, SĐT..." />
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <input id="order-search" type="search" class="text-input" style="max-width:240px;" value="${escHtml(state.searchOrder)}" placeholder="Tìm mã đơn, khách hàng, SĐT..." />
+          <button id="orders-create-btn" type="button" class="btn btn-primary btn-sm">+ Tạo đơn hàng trực tiếp</button>
+        </div>
       </div>
 
       <div class="table-wrap table-navy">
@@ -627,12 +776,17 @@ function renderOrders() {
               <th>Số lượng</th>
               <th class="text-right">Tổng tiền</th>
               <th>Trạng thái</th>
-              <th class="text-right">Xem</th>
+              <th class="text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody class="tabular">
             ${filtered.length === 0 ? `<tr><td colspan="8" class="text-center muted" style="padding:28px;">Không có đơn hàng nào khớp bộ lọc.</td></tr>` : filtered.map(o => {
               const cust = findCustomer(o.customerId);
+              const actionBtn = o.status === 'Chờ xác nhận'
+                ? `<button data-oid="${o.id}" type="button" class="btn btn-primary btn-sm quick-confirm-btn">Xác nhận đơn</button>`
+                : (o.status === 'Đang lắp ráp' || o.status === 'Đang giao 2h')
+                  ? `<button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm quick-complete-btn" style="border-color:var(--success);color:var(--success);">Hoàn tất</button>`
+                  : '';
               return `
                 <tr>
                   <td><div class="mono fw-600" style="color:var(--tertiary);">${o.id}</div><div class="muted">${o.date}</div></td>
@@ -642,10 +796,276 @@ function renderOrders() {
                   <td>${o.items.reduce((s, i) => s + i.qty, 0)} SP</td>
                   <td class="text-right fw-600" style="color:var(--primary);">${fmtVND(orderTotal(o))}</td>
                   <td><span class="badge ${getOrderBadge(o.status)}">${o.status}</span></td>
-                  <td class="text-right"><button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm view-order-btn">Chi tiết</button></td>
+                  <td class="text-right">
+                    <div style="display:inline-flex;align-items:center;gap:6px;">
+                      ${actionBtn}
+                      <button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm view-order-btn">Chi tiết</button>
+                    </div>
+                  </td>
                 </tr>
               `;
             }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderPCTemplates() {
+  const d = state.tplDraft;
+  const oldP = Number(d.oldPrice) || 0;
+  const curP = Number(d.price) || 0;
+  const discountPct = oldP > curP && oldP > 0 ? Math.round(((oldP - curP) / oldP) * 100) : 0;
+  const pcList = PRODUCTS.filter(p => p.section === 'pc');
+
+  return `
+    <div class="grid-12">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <h2 style="margin:0;font-size:17px;font-weight:600;">Thông số cấu hình PC mẫu</h2>
+          <span class="badge badge-info">Đồng bộ trực tiếp Storefront</span>
+        </div>
+        <form id="pc-tpl-form" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label for="tpl-name">Tên bộ PC hiển thị</label>
+            <input id="tpl-name" name="name" class="text-input" value="${escHtml(d.name)}" required />
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="tpl-cat">Phân khúc khách hàng</label>
+              <select id="tpl-cat" name="segment" class="select-input">
+                <option value="PC Gaming" ${d.segment === 'PC Gaming' ? 'selected' : ''}>PC Gaming</option>
+                <option value="PC Đồ họa / AI" ${d.segment === 'PC Đồ họa / AI' ? 'selected' : ''}>PC Đồ họa / AI</option>
+                <option value="PC Văn phòng" ${d.segment === 'PC Văn phòng' ? 'selected' : ''}>PC Văn phòng</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="tpl-img">Mẫu vỏ Case minh họa</label>
+              <select id="tpl-img" name="image" class="select-input">
+                <option value="assets/products/PC-WHITE.jpg" ${d.image === 'assets/products/PC-WHITE.jpg' ? 'selected' : ''}>Case Trắng Full ARGB (PC-WHITE)</option>
+                <option value="assets/products/PC-BLACK.jpg" ${d.image === 'assets/products/PC-BLACK.jpg' ? 'selected' : ''}>Case Đen Gaming TUF (PC-BLACK)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="tpl-cpu">CPU (Chip xử lý)</label>
+              <input id="tpl-cpu" name="cpu" class="text-input" value="${escHtml(d.cpu)}" required />
+            </div>
+            <div class="field">
+              <label for="tpl-vga">VGA (Card đồ họa)</label>
+              <input id="tpl-vga" name="vga" class="text-input" value="${escHtml(d.vga)}" required />
+            </div>
+            <div class="field">
+              <label for="tpl-ram">RAM (Bộ nhớ trong)</label>
+              <input id="tpl-ram" name="ram" class="text-input" value="${escHtml(d.ram)}" required />
+            </div>
+            <div class="field">
+              <label for="tpl-ssd">SSD (Ổ cứng NVMe)</label>
+              <input id="tpl-ssd" name="ssd" class="text-input" value="${escHtml(d.ssd)}" required />
+            </div>
+            <div class="field">
+              <label for="tpl-old-price">Giá niêm yết (VNĐ)</label>
+              <input id="tpl-old-price" name="oldPrice" type="number" min="0" step="10000" class="text-input tabular" value="${oldP}" />
+            </div>
+            <div class="field">
+              <label for="tpl-price">Giá bán thực tế (VNĐ)</label>
+              <input id="tpl-price" name="price" type="number" min="1000000" step="10000" class="text-input tabular" value="${curP}" required />
+            </div>
+          </div>
+          <div class="modal-actions" style="justify-content:flex-start;">
+            <button id="tpl-publish-btn" type="submit" class="btn btn-primary">
+              <span class="material-symbols-outlined" aria-hidden="true">publish</span>
+              Đăng bán lên Trang chủ Storefront
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;align-items:center;">
+        <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h2 style="margin:0;font-size:17px;font-weight:600;">Xem trước thẻ hiển thị (Live)</h2>
+          <span id="prev-segment" class="badge badge-crimson">${escHtml(d.segment)}</span>
+        </div>
+        <article class="preview-pc-card">
+          <div class="preview-pc-thumb">
+            <img id="prev-img" src="${escHtml(d.image)}" alt="Xem trước cấu hình PC" />
+          </div>
+          <h3 id="prev-name" style="margin:0;font-size:14.5px;font-weight:700;line-height:1.35;">${escHtml(d.name)}</h3>
+          <div class="preview-chip-grid">
+            <span id="prev-cpu">${escHtml(d.cpu)}</span>
+            <span id="prev-vga">${escHtml(d.vga)}</span>
+            <span id="prev-ram">${escHtml(d.ram)}</span>
+            <span id="prev-ssd">${escHtml(d.ssd)}</span>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:auto;">
+            <div>
+              <div id="prev-old" class="muted tabular" style="font-size:12px;text-decoration:line-through;${discountPct > 0 ? '' : 'display:none;'}">${fmtVND(oldP)}</div>
+              <div id="prev-price" class="fw-600 tabular" style="font-size:19px;color:var(--primary);">${fmtVND(curP)}</div>
+            </div>
+            <span id="prev-discount" class="badge badge-crimson" style="${discountPct > 0 ? '' : 'display:none;'}">-${discountPct}%</span>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:17px;font-weight:600;">Danh sách cấu hình PC mẫu đang mở bán (${pcList.length})</h2>
+        <a href="shop.html#pc-grid" target="_blank" class="btn btn-outline btn-sm">Mở Storefront kiểm tra</a>
+      </div>
+      <div class="table-wrap table-navy">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã SKU</th>
+              <th>Tên cấu hình PC</th>
+              <th>Phân khúc</th>
+              <th>Thông số tóm tắt</th>
+              <th class="text-right">Giá niêm yết</th>
+              <th class="text-right">Giá đăng bán</th>
+              <th class="text-right">Tồn kho</th>
+              <th class="text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody class="tabular">
+            ${pcList.map(p => {
+              const qty = getStock(p.sku, state.branch);
+              const chips = Array.isArray(p.chipSpecs) ? p.chipSpecs.join(' · ') : (p.category || 'PC Gaming');
+              return `
+                <tr>
+                  <td class="mono fw-600" style="color:var(--tertiary);">${p.sku}</td>
+                  <td><div class="fw-600">${p.name}</div></td>
+                  <td><span class="badge badge-info">${p.segment || p.category}</span></td>
+                  <td class="muted">${chips}</td>
+                  <td class="text-right muted">${p.oldPrice ? fmtVND(p.oldPrice) : '—'}</td>
+                  <td class="text-right fw-600" style="color:var(--primary);">${fmtVND(p.price)}</td>
+                  <td class="text-right fw-600">${qty} bộ</td>
+                  <td class="text-right">
+                    <div style="display:inline-flex;gap:6px;">
+                      <button data-sku="${p.sku}" type="button" class="btn btn-outline btn-sm view-stock-btn">Kho</button>
+                      <button data-del-tpl="${p.sku}" type="button" class="btn btn-outline btn-sm del-tpl-btn" style="color:var(--primary);">Gỡ bán</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderRBAC() {
+  const roleMeta = {
+    admin: { badge: 'badge-crimson', tag: 'Toàn quyền CSDL', desc: 'Quản trị toàn bộ 5 chi nhánh, cấu hình phân quyền RBAC và báo cáo tài chính.' },
+    sales: { badge: 'badge-info', tag: 'Bán hàng & POS', desc: 'Tạo đơn POS tại quầy, xác nhận đơn online, CSKH và tra cứu bảo hành.' },
+    tech: { badge: 'badge-warning', tag: 'Kỹ thuật & Build PC', desc: 'Dựng cấu hình PC mẫu, xem tồn linh kiện và tiếp nhận kiểm tra RMA.' }
+  };
+
+  return `
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <div class="fw-600" style="font-size:15px;">Xem trước giao diện theo vai trò (Role Preview)</div>
+        <div class="muted" style="font-size:12.5px;">Chọn vai trò để kiểm tra các tab bị khóa trên thanh điều hướng bên trái theo thời gian thực.</div>
+      </div>
+      <div class="role-switcher-bar">
+        ${['admin', 'sales', 'tech'].map(r => `
+          <button data-role-switch="${r}" type="button" class="role-switch-btn ${state.activeRole === r ? 'active' : ''}">${ROLE_LABELS[r]}</button>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="role-cards-grid">
+      ${['admin', 'sales', 'tech'].map(r => {
+        const meta = roleMeta[r];
+        const allowedCnt = r === 'admin' ? RBAC_PERMS.length : RBAC_PERMS.filter(p => p[r]).length;
+        const staffCnt = STAFF.filter(s => s.rbacRole === r).length;
+        return `
+          <article data-role-card="${r}" class="card role-card ${state.activeRole === r ? 'active' : ''}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <h3 style="margin:0;font-size:16px;font-weight:700;">${ROLE_LABELS[r]}</h3>
+              <span class="badge ${meta.badge}">${meta.tag}</span>
+            </div>
+            <p class="muted" style="margin:8px 0 12px;font-size:12.5px;line-height:1.45;">${meta.desc}</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;border-top:1px solid var(--border);padding-top:10px;">
+              <span style="color:var(--primary);">${allowedCnt}/${RBAC_PERMS.length} module được phép</span>
+              <span class="muted">${staffCnt} nhân sự</span>
+            </div>
+          </article>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:17px;font-weight:600;">Ma trận phân quyền hệ thống (RBAC Matrix)</h2>
+        <span class="mono muted">Đồng bộ tức thời Sidebar &amp; LocalStorage</span>
+      </div>
+      <div class="table-wrap table-navy">
+        <table>
+          <thead>
+            <tr>
+              <th>Chức năng / Module ERP</th>
+              <th class="text-center">Quản trị viên</th>
+              <th class="text-center">Nhân viên bán hàng</th>
+              <th class="text-center">Kỹ thuật viên PC</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${RBAC_PERMS.map(p => `
+              <tr>
+                <td>
+                  <div class="fw-600">${p.title}</div>
+                  <div class="muted" style="font-size:12px;">${p.desc}</div>
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" class="perm-check" checked disabled aria-label="Admin ${p.title}" />
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="sales" ${p.sales ? 'checked' : ''} aria-label="Sales ${p.title}" />
+                </td>
+                <td class="text-center">
+                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="tech" ${p.tech ? 'checked' : ''} aria-label="Tech ${p.title}" />
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+      <h2 style="margin:0;font-size:17px;font-weight:600;">Phân công vai trò nhân sự chi nhánh (${STAFF.length})</h2>
+      <div class="table-wrap table-navy">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã NV</th>
+              <th>Họ tên &amp; Email</th>
+              <th>Chi nhánh</th>
+              <th>Chức danh</th>
+              <th>Vai trò RBAC</th>
+            </tr>
+          </thead>
+          <tbody class="tabular">
+            ${STAFF.map(s => `
+              <tr>
+                <td class="mono fw-600" style="color:var(--tertiary);">${s.id}</td>
+                <td><div class="fw-600">${s.name}</div><div class="muted">${s.email}</div></td>
+                <td>${branchCode(s.branch)}</td>
+                <td>${s.role}</td>
+                <td>
+                  <select data-sid="${s.id}" class="select-input staff-role-sel" style="min-width:165px;">
+                    <option value="admin" ${s.rbacRole === 'admin' ? 'selected' : ''}>Quản trị viên</option>
+                    <option value="sales" ${s.rbacRole === 'sales' ? 'selected' : ''}>Nhân viên bán hàng</option>
+                    <option value="tech" ${s.rbacRole === 'tech' ? 'selected' : ''}>Kỹ thuật viên PC</option>
+                  </select>
+                </td>
+              </tr>
+            `).join('')}
           </tbody>
         </table>
       </div>
@@ -1227,40 +1647,24 @@ function openOrderDetailModal(oid) {
       <span class="muted">Tổng thanh toán (gồm VAT)</span>
       <span class="fw-600 tabular" style="font-size:18px;color:var(--primary);">${fmtVND(orderTotal(o))}</span>
     </div>
-    ${o.status === 'Chờ xác nhận' ? `
+    ${(o.status === 'Chờ xác nhận' || o.status === 'Đang giao 2h' || o.status === 'Đang lắp ráp') ? `
       <div class="modal-actions">
-        <button id="approve-web-order-btn" type="button" class="btn btn-primary">Xác nhận đơn &amp; Cấp Serial xuất kho</button>
+        ${o.status === 'Chờ xác nhận' ? `<button id="ship-web-order-btn" type="button" class="btn btn-outline">Xác nhận → Đang giao 2h</button>` : ''}
+        <button id="approve-web-order-btn" type="button" class="btn btn-primary">${o.status === 'Chờ xác nhận' ? 'Xác nhận đơn &amp; Cấp Serial xuất kho' : 'Hoàn tất giao hàng'}</button>
       </div>
     ` : ''}
   `);
+  const shipBtn = document.getElementById('ship-web-order-btn');
+  if (shipBtn) {
+    shipBtn.onclick = () => {
+      advanceOrderStatus(o.id, 'Đang giao 2h');
+      closeModal(); render(); showToast(`Đã xác nhận đơn ${o.id} — đang giao hỏa tốc 2h!`);
+    };
+  }
   const approveBtn = document.getElementById('approve-web-order-btn');
   if (approveBtn) {
     approveBtn.onclick = () => {
-      o.items.forEach(it => {
-        const prod = findProduct(it.sku);
-        const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
-        let assigned = 0;
-        for (const s of SERIALS) {
-          if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
-            s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
-          }
-        }
-        while (assigned < it.qty) {
-          SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
-          assigned++;
-        }
-      });
-      o.status = 'Hoàn thành';
-      o.staffId = 'NV-02';
-      try {
-        const raw = localStorage.getItem(BRIDGE_KEY);
-        if (raw) {
-          const br = JSON.parse(raw);
-          const wo = br.webOrders?.find(x => x.id === o.id);
-          if (wo) wo.status = 'Hoàn thành';
-          localStorage.setItem(BRIDGE_KEY, JSON.stringify(br));
-        }
-      } catch (_) {}
+      advanceOrderStatus(o.id, 'Hoàn thành');
       closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
     };
   }
@@ -1406,8 +1810,142 @@ function bindViewEvents() {
     btn.onclick = () => { state.orderStatusFilter = btn.dataset.ostatus; render(); };
   });
   bindSearch('order-search', 'searchOrder');
+  const ordersCreateBtn = document.getElementById('orders-create-btn');
+  if (ordersCreateBtn) ordersCreateBtn.onclick = openPOSModal;
+  document.querySelectorAll('.quick-confirm-btn').forEach(btn => {
+    btn.onclick = () => {
+      advanceOrderStatus(btn.dataset.oid, 'Đang giao 2h');
+      render();
+      showToast(`Đã xác nhận đơn ${btn.dataset.oid} — chuyển sang Đang giao 2h!`);
+    };
+  });
+  document.querySelectorAll('.quick-complete-btn').forEach(btn => {
+    btn.onclick = () => {
+      advanceOrderStatus(btn.dataset.oid, 'Hoàn thành');
+      render();
+      showToast(`Đã hoàn tất đơn hàng ${btn.dataset.oid}!`);
+    };
+  });
   document.querySelectorAll('.view-order-btn').forEach(btn => {
     btn.onclick = () => openOrderDetailModal(btn.dataset.oid);
+  });
+
+  const pcTplForm = document.getElementById('pc-tpl-form');
+  if (pcTplForm) {
+    const syncDraftPreview = () => {
+      state.tplDraft = {
+        name: document.getElementById('tpl-name').value.trim() || 'PC TechToYou Custom',
+        segment: document.getElementById('tpl-cat').value,
+        cpu: document.getElementById('tpl-cpu').value.trim() || 'CPU',
+        vga: document.getElementById('tpl-vga').value.trim() || 'VGA',
+        ram: document.getElementById('tpl-ram').value.trim() || 'RAM',
+        ssd: document.getElementById('tpl-ssd').value.trim() || 'SSD',
+        oldPrice: Number(document.getElementById('tpl-old-price').value) || 0,
+        price: Number(document.getElementById('tpl-price').value) || 0,
+        image: document.getElementById('tpl-img').value
+      };
+      const d = state.tplDraft;
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('prev-segment', d.segment);
+      const prevImg = document.getElementById('prev-img');
+      if (prevImg) prevImg.src = d.image;
+      setTxt('prev-name', d.name);
+      setTxt('prev-cpu', d.cpu);
+      setTxt('prev-vga', d.vga);
+      setTxt('prev-ram', d.ram);
+      setTxt('prev-ssd', d.ssd);
+      setTxt('prev-price', fmtVND(d.price));
+      const pct = d.oldPrice > d.price && d.oldPrice > 0 ? Math.round(((d.oldPrice - d.price) / d.oldPrice) * 100) : 0;
+      const oldEl = document.getElementById('prev-old');
+      const discEl = document.getElementById('prev-discount');
+      if (oldEl) { oldEl.textContent = fmtVND(d.oldPrice); oldEl.style.display = pct > 0 ? '' : 'none'; }
+      if (discEl) { discEl.textContent = `-${pct}%`; discEl.style.display = pct > 0 ? '' : 'none'; }
+    };
+    ['tpl-name', 'tpl-cat', 'tpl-cpu', 'tpl-vga', 'tpl-ram', 'tpl-ssd', 'tpl-old-price', 'tpl-price', 'tpl-img'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.oninput = syncDraftPreview;
+        el.onchange = syncDraftPreview;
+      }
+    });
+    pcTplForm.onsubmit = (e) => {
+      e.preventDefault();
+      syncDraftPreview();
+      const d = state.tplDraft;
+      const cpuL = d.cpu.toLowerCase();
+      const pcCat = (cpuL.includes('ryzen') || cpuL.includes('amd') || /^r[579]\b/i.test(d.cpu)) ? 'ryzen'
+        : (cpuL.includes('i7') || cpuL.includes('i9') || cpuL.includes('ultra')) ? 'i7' : 'i5';
+      let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+      while (findProduct(sku)) sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+      const prod = {
+        sku,
+        name: d.name,
+        category: 'PC Gaming',
+        segment: d.segment,
+        section: 'pc',
+        pcCat,
+        brand: 'TechToYou',
+        price: d.price,
+        oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
+        warranty: 36,
+        minStock: 3,
+        image: d.image,
+        chipSpecs: [d.cpu, d.vga, d.ram, d.ssd]
+      };
+      PRODUCTS.unshift(prod);
+      INVENTORY[sku] = { HCM01: 6, HCM02: 4, HN01: 5, HN02: 3, DN01: 2 };
+      pushToBridge(prod);
+      render();
+      showToast(`Đã đăng bán ${d.name} (${sku}) lên Storefront!`);
+    };
+  }
+  document.querySelectorAll('.del-tpl-btn').forEach(btn => {
+    btn.onclick = () => {
+      const sku = btn.dataset.delTpl;
+      const idx = PRODUCTS.findIndex(p => p.sku === sku);
+      if (idx !== -1) {
+        PRODUCTS.splice(idx, 1);
+        delete INVENTORY[sku];
+        pushToBridge(null, sku);
+        render();
+        showToast(`Đã gỡ cấu hình PC ${sku} khỏi trang bán hàng.`);
+      }
+    };
+  });
+
+  const setPreviewRole = (role) => {
+    state.activeRole = role;
+    pushToBridge();
+    render();
+    showToast(`Đang xem trước giao diện quyền: ${ROLE_LABELS[role]}`);
+  };
+  document.querySelectorAll('.role-switch-btn').forEach(btn => {
+    btn.onclick = () => setPreviewRole(btn.dataset.roleSwitch);
+  });
+  document.querySelectorAll('[data-role-card]').forEach(card => {
+    card.onclick = () => setPreviewRole(card.dataset.roleCard);
+  });
+  document.querySelectorAll('.perm-toggle').forEach(chk => {
+    chk.onchange = () => {
+      const perm = RBAC_PERMS.find(p => p.id === chk.dataset.pid);
+      if (perm) {
+        perm[chk.dataset.role] = chk.checked;
+        pushToBridge();
+        render();
+        showToast(`Đã cập nhật quyền "${perm.title}" cho ${ROLE_LABELS[chk.dataset.role]}`);
+      }
+    };
+  });
+  document.querySelectorAll('.staff-role-sel').forEach(sel => {
+    sel.onchange = () => {
+      const st = findStaff(sel.dataset.sid);
+      if (st) {
+        st.rbacRole = sel.value;
+        pushToBridge();
+        render();
+        showToast(`Đã đổi vai trò ${st.name} sang ${ROLE_LABELS[sel.value]}`);
+      }
+    };
   });
 
   document.querySelectorAll('.partner-sub-btn').forEach(btn => {
@@ -1436,8 +1974,35 @@ document.getElementById('close-sidebar-btn').onclick = () => toggleSidebar(false
 backdrop.onclick = () => toggleSidebar(false);
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
-  btn.onclick = () => { state.tab = btn.dataset.tab; toggleSidebar(false); render(); };
+  btn.onclick = () => {
+    const targetTab = btn.dataset.tab;
+    if (!isTabAllowed(targetTab, state.activeRole)) {
+      showToast(`Vai trò "${ROLE_LABELS[state.activeRole]}" không có quyền truy cập mục này!`);
+      return;
+    }
+    state.tab = targetTab;
+    toggleSidebar(false);
+    render();
+  };
 });
+
+const adminProfileEl = document.querySelector('.admin-profile');
+if (adminProfileEl) {
+  adminProfileEl.style.cursor = 'pointer';
+  adminProfileEl.title = 'Nhấn để mở Phân quyền / quay về Quản trị viên';
+  adminProfileEl.onclick = () => {
+    if (state.activeRole !== 'admin') {
+      state.activeRole = 'admin';
+      state.tab = 'rbac';
+      pushToBridge();
+      render();
+      showToast('Đã khôi phục quyền Quản trị viên (Admin).');
+    } else {
+      state.tab = 'rbac';
+      render();
+    }
+  };
+}
 
 document.getElementById('branch-select').onchange = (e) => { state.branch = e.target.value; render(); };
 document.getElementById('open-transfer-btn').onclick = openTransferModal;

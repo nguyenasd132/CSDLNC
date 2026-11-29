@@ -39,7 +39,7 @@
             </div>
             <div>
               <div class="brand-title">TechToYou</div>
-              <div class="brand-sub">ADMIN &amp; CSDL</div>
+              <div id="sidebar-role-tag" class="brand-sub">ADMIN &amp; CSDL</div>
             </div>
           </a>
           <button id="close-sidebar-btn" type="button" class="icon-btn mobile-only" aria-label="Đóng menu">
@@ -49,28 +49,60 @@
 
         <nav class="nav-list" aria-label="Điều hướng quản trị">
           <button type="button" data-tab="overview" class="nav-btn active">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">dashboard</span>
-            <span>Tổng quan &amp; Thống kê</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">dashboard</span>
+              <span>Tổng quan &amp; Thống kê</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="inventory" class="nav-btn">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">inventory_2</span>
-            <span>Sản phẩm &amp; Tồn kho</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">inventory_2</span>
+              <span>Sản phẩm &amp; Tồn kho</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="orders" class="nav-btn">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">receipt_long</span>
-            <span>Đơn hàng &amp; POS</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">receipt_long</span>
+              <span>Đơn hàng &amp; Xác nhận</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
+          </button>
+          <button type="button" data-tab="pc-templates" class="nav-btn">
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">desktop_windows</span>
+              <span>Tạo PC mẫu đăng bán</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="partners" class="nav-btn">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">group</span>
-            <span>Khách hàng &amp; NCC</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">group</span>
+              <span>Khách hàng &amp; NCC</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="branches" class="nav-btn">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">storefront</span>
-            <span>Chi nhánh &amp; Nhân sự</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">storefront</span>
+              <span>Chi nhánh &amp; Nhân sự</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="warranty" class="nav-btn">
-            <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">verified_user</span>
-            <span>Bảo hành &amp; Serial</span>
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">verified_user</span>
+              <span>Bảo hành &amp; Serial</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
+          </button>
+          <button type="button" data-tab="rbac" class="nav-btn">
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">shield_person</span>
+              <span>Phân quyền &amp; Vai trò</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
         </nav>
       </div>

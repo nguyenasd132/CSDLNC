@@ -71,20 +71,32 @@
           </div>
         </a>
 
-        <form id="header-search-form" class="store-search-form">
-          <select id="header-search-cat" class="store-search-cat" aria-label="Danh mục tìm kiếm">
-            <option value="ALL">Tất cả danh mục</option>
-            <option value="CPU">CPU - Vi xử lý</option>
-            <option value="Mainboard">Mainboard</option>
-            <option value="VGA">VGA - Card đồ họa</option>
-            <option value="RAM">RAM</option>
-          </select>
-          <input id="header-search-input" type="search" class="store-search-input" placeholder="Tìm linh kiện tương thích để lắp PC..." />
-          <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
-            <span class="material-symbols-outlined" aria-hidden="true">search</span>
-            <span>Tìm kiếm</span>
-          </button>
-        </form>
+        <div class="store-search-wrap">
+          <form id="header-search-form" class="store-search-form">
+            <select id="header-search-cat" class="store-search-cat" aria-label="Danh mục tìm kiếm">
+              <option value="ALL">Tất cả danh mục</option>
+              <option value="CPU">CPU - Vi xử lý</option>
+              <option value="Mainboard">Mainboard</option>
+              <option value="VGA">VGA - Card đồ họa</option>
+              <option value="RAM">RAM</option>
+            </select>
+            <input id="header-search-input" type="search" autocomplete="off" class="store-search-input" placeholder="Tìm linh kiện tương thích để lắp PC..." />
+            <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
+
+          <div id="search-dropdown" class="search-dropdown hidden">
+            <div class="search-chips-bar">
+              <span class="muted fw-600">Tìm nhanh:</span>
+              <button type="button" class="search-chip" data-q="RTX 5070">RTX 5070</button>
+              <button type="button" class="search-chip" data-q="PC Gaming">PC Gaming</button>
+              <button type="button" class="search-chip" data-q="DDR5">RAM DDR5</button>
+            </div>
+            <div id="search-results-list" class="search-results-list"></div>
+          </div>
+        </div>
 
         <div class="store-actions">
           <a href="build-pc.html" class="header-action-pill active">
