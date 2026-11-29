@@ -580,7 +580,9 @@ def run_tests():
             fresh_page.wait_for_url("**/account.html*")
             fresh_page.locator("#acc-name").wait_for(state="visible")
             check("Khách Test Hồ Sơ" in fresh_page.locator("#acc-name").inner_text(), "account.html shows customer profile")
-            fresh_page.locator('[data-tab="benefits"]').click()
+            fresh_page.locator('[data-tab="tiers"]').click()
+            check("Hạng Kim Cương" in fresh_page.locator("#acc-panel").inner_text(), "Tiers tab renders all membership tiers")
+            fresh_page.locator('[data-tab="account"]').click()
             fresh_page.locator('#profile-form input[name="address"]').fill("12 Nguyễn Huệ, Q.1")
             with fresh_page.expect_response(lambda r: "/api/customer/" in r.url and "/profile" in r.url and r.request.method == "PUT" and r.status == 200):
                 fresh_page.locator('#profile-form button[type="submit"]').click()

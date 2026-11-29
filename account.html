@@ -12,38 +12,70 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="shop.css" />
   <style>
-    .acc-hero { background: var(--brand-navy); color: #fff; border-radius: var(--radius-lg); padding: 24px; display: grid; gap: 22px; grid-template-columns: 1fr; align-items: center; }
-    @media (min-width: 900px) { .acc-hero { grid-template-columns: 6fr 6fr; } }
-    .acc-avatar { width: 64px; height: 64px; border-radius: 12px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex-shrink: 0; }
-    .acc-progress { height: 8px; border-radius: 9999px; background: rgba(255,255,255,.2); overflow: hidden; }
-    .acc-progress > i { display: block; height: 100%; background: #FBBF24; border-radius: 9999px; }
-    .acc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    .acc-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px; min-width: 0; }
-    .acc-stat .v { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
-    .acc-layout { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
-    @media (min-width: 900px) { .acc-layout { grid-template-columns: 260px 1fr; } }
-    .acc-nav { display: flex; flex-direction: column; gap: 4px; padding: 10px; }
-    .acc-nav button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font: inherit; color: var(--text); text-align: left; }
-    .acc-nav button.active { background: var(--primary-container, #FDE8EA); color: var(--primary); font-weight: 600; }
-    .acc-nav button:hover:not(.active) { background: var(--surface-low); }
-    @media (max-width: 899px) { .acc-nav { flex-direction: row; overflow-x: auto; } .acc-nav button { white-space: nowrap; } }
-    .acc-order { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-low); display: flex; flex-direction: column; gap: 8px; }
-    .acc-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 9999px; background: var(--surface); cursor: pointer; font: inherit; font-size: 13px; }
-    .acc-chip.active { background: var(--brand-navy); color: #fff; border-color: var(--brand-navy); }
+    #account-root { display: flex; flex-direction: column; gap: 16px; }
+    .acc-hero { background: var(--brand-navy); color: #fff; border-radius: 12px; padding: 24px; display: grid; gap: 24px; grid-template-columns: 1fr; align-items: center; }
+    @media (min-width: 960px) { .acc-hero { grid-template-columns: 6fr 6fr; } }
+    .acc-hero-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .acc-avatar { width: 64px; height: 64px; border-radius: 12px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'Afacad Flux', sans-serif; font-size: 28px; font-weight: 700; flex-shrink: 0; }
+    .acc-progress { width: 100%; height: 8px; border-radius: 9999px; background: rgba(255,255,255,.15); overflow: hidden; }
+    .acc-progress > i { display: block; height: 100%; background: var(--primary); border-radius: 9999px; }
+    .acc-hero-stats { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 640px) { .acc-hero-stats { grid-template-columns: repeat(3, 1fr); } }
+    .acc-hstat { border-radius: 12px; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.18); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .acc-hstat .lbl { font-size: 11px; font-weight: 600; color: #E2E8F0; }
+    .acc-hstat .val { font-family: 'Afacad Flux', sans-serif; font-size: 22px; line-height: 28px; font-weight: 700; color: #fff; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .acc-hstat .sub { font-size: 12px; color: #E2E8F0; }
+    .acc-hstat .sub.pink { color: #FCA5A5; }
+
+    .acc-pillnav { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .acc-pillnav button { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text); transition: background-color 120ms, color 120ms; }
+    .acc-pillnav button:hover:not(.active) { background: var(--surface-low); }
+    .acc-pillnav button.active { background: var(--primary); color: #fff; }
+    .acc-pillnav .material-symbols-outlined { font-size: 16px; }
+
+    .acc-bento { display: grid; gap: 16px; grid-template-columns: 1fr; align-items: start; }
+    @media (min-width: 960px) { .acc-bento { grid-template-columns: 4fr 8fr; } }
+    .acc-bento-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .acc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.04); min-width: 0; }
+    .acc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .acc-card-head.bordered { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .acc-link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--primary); cursor: pointer; white-space: nowrap; }
+    .acc-link-btn:hover { text-decoration: underline; }
+
+    .acc-addr-box { background: var(--surface-low); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .acc-badge-default { padding: 2px 6px; border-radius: 6px; background: #FEE2E2; color: #7F1D1D; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .acc-voucher-box { background: var(--surface-low); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .acc-voucher-ico { width: 36px; height: 36px; border-radius: 8px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .acc-voucher-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+    .acc-ord-row { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
+    @media (min-width: 640px) { .acc-ord-row { flex-direction: row; align-items: center; } }
+    .acc-ord-thumb { width: 64px; height: 64px; border-radius: 8px; object-fit: contain; border: 1px solid var(--border); padding: 4px; flex-shrink: 0; background: #fff; }
+    .acc-ord-right { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+    @media (min-width: 640px) { .acc-ord-right { flex-direction: column; align-items: flex-end; } }
+    .acc-ord-price { font-family: 'Afacad Flux', sans-serif; font-size: 22px; line-height: 26px; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .acc-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 9999px; background: var(--surface-container, var(--surface-low)); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .acc-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
     .acc-table-wrap { overflow-x: auto; }
     .acc-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    .acc-table th, .acc-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    .acc-table td.wrap { white-space: normal; }
+    .acc-table thead tr { background: var(--brand-navy); color: #fff; }
+    .acc-table th { text-align: left; padding: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .acc-table td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .acc-table th:last-child, .acc-table td:last-child { text-align: right; }
+    .acc-table td.wrap { white-space: normal; min-width: 200px; }
+    .acc-table tbody tr:hover { background: var(--surface-low); }
+
     .acc-tiers { display: grid; gap: 12px; grid-template-columns: 1fr; }
     @media (min-width: 700px) { .acc-tiers { grid-template-columns: repeat(3, 1fr); } }
-    .acc-tier { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
-    .acc-tier.current { border-color: var(--primary); background: linear-gradient(135deg, rgba(200,30,43,.06), rgba(251,191,36,.08)); box-shadow: 0 0 0 2px rgba(200,30,43,.14); }
-    .acc-sec { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-    .acc-order-thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0; background: var(--surface); }
+    .acc-tier { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+    .acc-tier.current { background: var(--brand-navy); color: #fff; border: 2px solid var(--primary); box-shadow: 0 4px 14px rgba(15,23,42,.18); }
+    .acc-tier.current .tier-desc { color: #E2E8F0; }
+
     .acc-search-wrap { position: relative; display: flex; align-items: center; }
-    .acc-search-wrap .material-symbols-outlined { position: absolute; left: 12px; color: var(--text-muted); font-size: 19px; pointer-events: none; }
-    .acc-search-wrap input { padding-left: 38px; }
-    .acc-promo-card { padding: 14px 16px; border: 1px dashed var(--primary); border-radius: 10px; background: rgba(200,30,43,.03); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .acc-search-wrap .material-symbols-outlined { position: absolute; left: 10px; color: var(--text-muted); font-size: 18px; pointer-events: none; }
+    .acc-search-wrap input { padding-left: 34px; }
   </style>
 </head>
 <body>
@@ -204,9 +236,11 @@
         { id: 'overview', icon: 'dashboard', label: 'Tổng quan' },
         { id: 'orders', icon: 'receipt_long', label: 'Lịch sử đơn hàng' },
         { id: 'warranty', icon: 'verified_user', label: 'Tra cứu bảo hành' },
-        { id: 'benefits', icon: 'workspace_premium', label: 'Quyền lợi & Tài khoản' }
+        { id: 'tiers', icon: 'workspace_premium', label: 'Quyền lợi hạng thành viên' },
+        { id: 'account', icon: 'manage_accounts', label: 'Thông tin & Địa chỉ mặc định' }
       ];
       let tab = (location.hash || '').replace('#', '');
+      if (tab === 'benefits') tab = 'tiers';
       if (!TABS.some(t => t.id === tab)) tab = 'overview';
       let orderFilter = 'all';
       let orderQuery = '';
@@ -250,7 +284,7 @@
         const data = await storeFetchProfile(custId);
         if (data && data.ok) {
           remoteProfile = data;
-          if (tab !== 'benefits' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) {
+          if (tab !== 'account' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) {
             render(true);
           }
         }
@@ -273,38 +307,54 @@
         const active = orders.filter(o => isActive(o.status)).length;
 
         root.innerHTML = `
+          <!-- Dark-Navy Member Hero Banner with 3 Integrated Stat Cards -->
           <section class="acc-hero">
-            <div style="display:flex;align-items:center;gap:14px;min-width:0;">
-              <div class="acc-avatar">${esc(initials(cust.name))}</div>
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h1 id="acc-name" class="font-display" style="margin:0;font-size:26px;">${esc(cust.name)}</h1>
-                  <span class="badge badge-warning">Hạng ${esc(tier)}</span>
+            <div class="acc-hero-left">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <div class="acc-avatar">${esc(initials(cust.name))}</div>
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h1 id="acc-name" class="font-display" style="margin:0;font-size:22px;line-height:28px;color:#fff;">${esc(cust.name)}</h1>
+                    <span class="badge badge-warning">Hạng ${esc(tier)}</span>
+                    <button id="acc-logout-btn" type="button" class="btn btn-ghost-dark btn-sm" style="margin-left:auto;">Đăng xuất</button>
+                  </div>
+                  <div style="color:#E2E8F0;font-size:12px;margin-top:3px;overflow-wrap:anywhere;">${esc(cust.phone)}${cust.email ? ' • ' + esc(cust.email) : ''} • Mã KH ${esc(cust.id)}</div>
                 </div>
-                <div style="opacity:.85;font-size:13px;overflow-wrap:anywhere;">${esc(cust.phone)}${cust.email ? ' • ' + esc(cust.email) : ''} • Mã KH ${esc(cust.id)}</div>
-                <button id="acc-logout-btn" type="button" class="btn btn-ghost-dark btn-sm" style="margin-top:8px;">Đăng xuất</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:#E2E8F0;font-variant-numeric:tabular-nums;">
+                  <span>${next ? `Tiến trình lên Hạng ${next} (${fmtVND(TIER_MIN_SPEND[next])})` : 'Bạn đang ở hạng cao nhất'}</span>
+                  <span style="color:#fff;">${pct}%</span>
+                </div>
+                <div class="acc-progress"><i style="width:${pct}%"></i></div>
               </div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;justify-content:space-between;font-size:13px;">
-                <span>${next ? `Tiến trình lên Hạng ${next} (${fmtVND(TIER_MIN_SPEND[next])})` : 'Bạn đang ở hạng cao nhất'}</span><strong>${pct}%</strong>
+
+            <div class="acc-hero-stats">
+              <div class="acc-hstat">
+                <span class="lbl">Tổng chi tiêu</span>
+                <span class="val">${fmtVND(spend)}</span>
+                <span class="sub pink">Tích lũy 2026</span>
               </div>
-              <div class="acc-progress"><i style="width:${pct}%"></i></div>
+              <div class="acc-hstat">
+                <span class="lbl">Đơn hàng đã mua</span>
+                <span class="val">${orders.length} đơn</span>
+                <span class="sub">${active} đơn đang giao</span>
+              </div>
+              <div class="acc-hstat">
+                <span class="lbl">Thiết bị bảo hành</span>
+                <span class="val">${serials.length} thiết bị</span>
+                <span class="sub">Còn hạn chính hãng</span>
+              </div>
             </div>
           </section>
 
-          <section class="acc-stats">
-            <div class="acc-stat"><div class="muted">Tổng chi tiêu</div><div class="v" style="color:var(--primary);">${fmtVND(spend)}</div><div class="muted" style="font-size:12px;">Tích lũy 2026</div></div>
-            <div class="acc-stat"><div class="muted">Đơn hàng đã mua</div><div class="v">${orders.length} đơn</div><div class="muted" style="font-size:12px;">${active} đơn đang xử lý</div></div>
-            <div class="acc-stat"><div class="muted">Thiết bị bảo hành</div><div class="v">${serials.length} thiết bị</div><div class="muted" style="font-size:12px;">Còn hạn chính hãng</div></div>
-          </section>
+          <!-- Horizontal Pill Navigation Bar -->
+          <nav class="acc-pillnav" aria-label="Phân mục hồ sơ khách hàng">
+            ${TABS.map(t => `<button type="button" data-tab="${t.id}" class="${t.id === tab ? 'active' : ''}"><span class="material-symbols-outlined" aria-hidden="true">${t.icon}</span><span>${t.label}</span></button>`).join('')}
+          </nav>
 
-          <div class="acc-layout">
-            <nav class="card acc-nav" aria-label="Menu tài khoản">
-              ${TABS.map(t => `<button type="button" data-tab="${t.id}" class="${t.id === tab ? 'active' : ''}"><span class="material-symbols-outlined">${t.icon}</span>${t.label}</button>`).join('')}
-            </nav>
-            <section id="acc-panel" class="card card-flush"></section>
-          </div>`;
+          <div id="acc-panel"></div>`;
 
         root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; profileSaved = false; history.replaceState(null, '', '#' + tab); render(true); });
         document.getElementById('acc-logout-btn').onclick = () => { storeLogout(); showStoreToast('Đã đăng xuất.'); render(true); };
@@ -312,31 +362,71 @@
         if (tab === 'overview') panelOverview(panel, cust, orders);
         else if (tab === 'orders') panelOrders(panel, orders);
         else if (tab === 'warranty') panelWarranty(panel, serials);
-        else panelBenefits(panel, cust, tier);
+        else if (tab === 'tiers') panelTiers(panel, cust, tier);
+        else panelAccount(panel, cust);
       }
 
-      function orderCard(o) {
+      function orderSummaryTitle(o) {
+        const items = o.items || [];
+        if (!items.length) return 'Đơn hàng #' + o.id;
+        return items.length === 1 ? items[0].name : `${items[0].name} + ${items.length - 1} sản phẩm khác`;
+      }
+      function recentOrderRow(o) {
         const firstSku = o.items?.[0]?.sku;
         const firstProd = firstSku ? findProduct(firstSku) : null;
         const thumb = firstProd?.image || 'assets/products/PC-WHITE.jpg';
+        const br = findBranch(o.branch);
+        const btnHtml = o.status === 'Hoàn thành'
+          ? `<button type="button" class="btn btn-sm" style="background:var(--brand-navy);color:#fff;" data-rebuy="${esc(o.id)}">Mua lại</button>`
+          : `<button type="button" class="btn btn-outline btn-sm" data-detail="${esc(o.id)}">Xem chi tiết</button>`;
         return `
-          <div class="acc-order">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="mono fw-600" style="color:var(--tertiary);">#${esc(o.id)} • Ngày đặt: ${esc(o.date || '')}</span>
+          <article class="acc-ord-row">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <img src="${esc(thumb)}" alt="" class="acc-ord-thumb" />
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="mono" style="font-size:12px;color:#0369A1;">#${esc(o.id)}</span>
+                  <span class="badge ${statusCls(o.status)}">${esc(o.status)}</span>
+                </div>
+                <div class="fw-600" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(orderSummaryTitle(o))}</div>
+                <span class="muted" style="font-size:12px;">${esc(o.date || '')} • Showroom ${esc(br.code)}</span>
+              </div>
+            </div>
+            <div class="acc-ord-right">
+              <span class="acc-ord-price">${fmtVND(o.total)}</span>
+              ${btnHtml}
+            </div>
+          </article>`;
+      }
+      function fullOrderCard(o) {
+        const firstSku = o.items?.[0]?.sku;
+        const firstProd = firstSku ? findProduct(firstSku) : null;
+        const thumb = firstProd?.image || 'assets/products/PC-WHITE.jpg';
+        const br = findBranch(o.branch);
+        const totalQty = (o.items || []).reduce((s, i) => s + Number(i.qty || 1), 0);
+        return `
+          <article class="acc-card customer-order-card">
+            <div class="acc-card-head bordered">
+              <span class="mono" style="font-size:12px;color:#0369A1;">#${esc(o.id)} • Ngày đặt: ${esc(o.date || '')}</span>
               <span class="badge ${statusCls(o.status)}">${esc(o.status)}</span>
             </div>
-            <div style="display:flex;gap:12px;align-items:center;">
-              <img src="${esc(thumb)}" alt="" class="acc-order-thumb" />
-              <div style="font-size:14px;flex:1;min-width:0;">${(o.items || []).map(i => `${esc(i.name)} <span class="muted">×${i.qty}</span>`).join('<br>')}</div>
+            <div class="acc-ord-row" style="border:0;padding:0;">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <img src="${esc(thumb)}" alt="" class="acc-ord-thumb" />
+                <div style="min-width:0;">
+                  <div class="fw-600" style="font-size:15px;">${(o.items || []).map(i => `${esc(i.name)} <span class="muted">×${i.qty}</span>`).join('<br>')}</div>
+                  <div class="muted" style="font-size:12px;margin-top:4px;">Số lượng: ${totalQty} • ${esc(o.paymentMethod || 'Thanh toán linh hoạt')} • Showroom ${esc(br.code)}</div>
+                </div>
+              </div>
+              <div class="acc-ord-right">
+                <span class="acc-ord-price">${fmtVND(o.total)}</span>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-outline btn-sm" data-detail="${esc(o.id)}">Xem chi tiết</button>
+                  <button type="button" class="btn btn-sm" style="background:var(--brand-navy);color:#fff;" data-rebuy="${esc(o.id)}">Mua lại</button>
+                </div>
+              </div>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong class="tabular" style="color:var(--primary);">${fmtVND(o.total)}</strong>
-              <span style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-outline btn-sm" data-detail="${esc(o.id)}">Xem chi tiết</button>
-                <button type="button" class="btn btn-primary btn-sm" data-rebuy="${esc(o.id)}">Mua lại</button>
-              </span>
-            </div>
-          </div>`;
+          </article>`;
       }
       function wireOrderButtons(scope, orders) {
         scope.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => {
@@ -361,54 +451,85 @@
 
       function panelOverview(panel, cust, orders) {
         panel.innerHTML = `
-          <div class="acc-sec">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <h2 class="font-display" style="margin:0;font-size:20px;">Địa chỉ giao hàng mặc định</h2>
-              <button type="button" id="ov-edit" class="btn btn-outline btn-sm">Chỉnh sửa</button>
+          <div class="acc-bento">
+            <!-- Left Bento Column: Default Address + Member Voucher -->
+            <div class="acc-bento-col">
+              <article class="acc-card">
+                <div class="acc-card-head">
+                  <h2 style="margin:0;font-size:15px;font-weight:600;">Địa chỉ giao hàng mặc định</h2>
+                  <button type="button" id="ov-edit" class="acc-link-btn">Chỉnh sửa</button>
+                </div>
+                <div class="acc-addr-box">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span class="fw-600" style="font-size:15px;">${esc(cust.name)}</span>
+                    <span class="acc-badge-default">Mặc định</span>
+                  </div>
+                  <span class="muted tabular" style="font-size:12px;">${esc(cust.phone)}</span>
+                  <p style="margin:2px 0 0;font-size:12.5px;line-height:1.45;">${cust.address ? esc(cust.address) + (cust.province ? ', ' + esc(cust.province) : '') : 'Chưa có địa chỉ. Hãy cập nhật để đặt hàng nhanh hơn.'}</p>
+                </div>
+              </article>
+
+              <article class="acc-card">
+                <h2 style="margin:0;font-size:15px;font-weight:600;">Ưu đãi dành riêng cho bạn</h2>
+                <div class="acc-voucher-box">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="acc-voucher-ico"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">cleaning_services</span></span>
+                    <p style="margin:0;font-size:14px;font-weight:600;line-height:1.35;">Miễn phí vệ sinh &amp; tra keo tản nhiệt PC tại Showroom</p>
+                  </div>
+                  <div class="acc-voucher-foot">
+                    <span class="muted tabular" style="font-size:12px;">HSD: 31/12/2026</span>
+                    <button type="button" id="ov-copy" class="btn btn-outline btn-sm mono" style="padding:3px 8px;font-size:12px;">
+                      <span id="voucher-code-text">TTY_VS_FREE</span>
+                      <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">content_copy</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);">
-              <div class="fw-600">${esc(cust.name)} <span class="badge badge-neutral">Mặc định</span></div>
-              <div>${esc(cust.phone)}</div>
-              <div class="muted">${cust.address ? esc(cust.address) + (cust.province ? ', ' + esc(cust.province) : '') : 'Chưa có địa chỉ. Hãy cập nhật để đặt hàng nhanh hơn.'}</div>
-            </div>
-            <div>
-              <h2 class="font-display" style="margin:0 0 10px;font-size:20px;">Ưu đãi dành riêng cho bạn</h2>
-              <div class="acc-promo-card">
-                <span><span class="material-symbols-outlined" style="vertical-align:middle;color:var(--primary);">cleaning_services</span> Miễn phí vệ sinh &amp; tra keo tản nhiệt PC tại Showroom <span class="muted">(HSD: 31/12/2026)</span></span>
-                <button type="button" id="ov-copy" class="btn btn-outline btn-sm mono"><span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;">content_copy</span> TTY_VS_FREE</button>
+
+            <!-- Right Bento Column: Recent Purchases -->
+            <div class="acc-card">
+              <div class="acc-card-head bordered">
+                <h2 style="margin:0;font-size:18px;font-weight:600;">Đơn hàng gần đây</h2>
+                <button type="button" id="ov-all" class="acc-link-btn" style="font-size:13.5px;">Xem toàn bộ lịch sử &gt;</button>
+              </div>
+              <div id="ov-orders" style="display:flex;flex-direction:column;gap:12px;">
+                ${orders.length ? orders.slice(0, 2).map(recentOrderRow).join('') : '<div class="muted" style="padding:20px;text-align:center;">Bạn chưa có đơn hàng nào. <a href="shop.html" style="color:var(--primary);font-weight:600;">Mua sắm ngay →</a></div>'}
               </div>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h2 class="font-display" style="margin:0;font-size:20px;">Đơn hàng gần đây</h2>
-              <button type="button" id="ov-all" class="btn btn-outline btn-sm">Xem toàn bộ lịch sử ›</button>
-            </div>
-            <div id="ov-orders" style="display:flex;flex-direction:column;gap:10px;">
-              ${orders.length ? orders.slice(0, 2).map(orderCard).join('') : '<div class="muted" style="padding:16px;text-align:center;">Bạn chưa có đơn hàng nào. <a href="shop.html" style="color:var(--primary);">Mua sắm ngay →</a></div>'}
-            </div>
           </div>`;
-        document.getElementById('ov-edit').onclick = () => { tab = 'benefits'; history.replaceState(null, '', '#benefits'); render(true); };
+        document.getElementById('ov-edit').onclick = () => { tab = 'account'; history.replaceState(null, '', '#account'); render(true); };
         document.getElementById('ov-all').onclick = () => { tab = 'orders'; history.replaceState(null, '', '#orders'); render(true); };
-        document.getElementById('ov-copy').onclick = () => { try { navigator.clipboard.writeText('TTY_VS_FREE'); } catch (_) {} showStoreToast('Đã sao chép mã TTY_VS_FREE'); };
+        document.getElementById('ov-copy').onclick = () => {
+          try { navigator.clipboard.writeText('TTY_VS_FREE'); } catch (_) {}
+          const el = document.getElementById('voucher-code-text');
+          if (el) { el.textContent = 'ĐÃ SAO CHÉP'; setTimeout(() => { el.textContent = 'TTY_VS_FREE'; }, 1500); }
+          showStoreToast('Đã sao chép mã TTY_VS_FREE');
+        };
         wireOrderButtons(panel, orders);
       }
 
       function panelOrders(panel, orders) {
         const counts = { all: orders.length, active: orders.filter(o => isActive(o.status)).length, done: orders.filter(o => o.status === 'Hoàn thành').length };
         panel.innerHTML = `
-          <div class="acc-sec">
-            <h2 class="font-display" style="margin:0;font-size:20px;">Lịch sử đơn hàng đã mua</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="acc-chip ${orderFilter === 'all' ? 'active' : ''}" data-f="all">Tất cả (${counts.all})</button>
-                <button type="button" class="acc-chip ${orderFilter === 'active' ? 'active' : ''}" data-f="active">Đang xử lý (${counts.active})</button>
-                <button type="button" class="acc-chip ${orderFilter === 'done' ? 'active' : ''}" data-f="done">Đã hoàn tất (${counts.done})</button>
-              </div>
-              <div class="acc-search-wrap" style="min-width:230px;flex:1 1 240px;max-width:340px;">
-                <span class="material-symbols-outlined">search</span>
-                <input id="ord-q" class="text-input" placeholder="Tìm mã đơn hoặc tên sản phẩm..." value="${esc(orderQuery)}" />
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="acc-card">
+              <div class="acc-card-head">
+                <h2 style="margin:0;font-size:18px;font-weight:600;">Lịch sử đơn hàng đã mua</h2>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="acc-chip ${orderFilter === 'all' ? 'active' : ''}" data-f="all">Tất cả (${counts.all})</button>
+                    <button type="button" class="acc-chip ${orderFilter === 'active' ? 'active' : ''}" data-f="active">Đang giao 2h / Xử lý (${counts.active})</button>
+                    <button type="button" class="acc-chip ${orderFilter === 'done' ? 'active' : ''}" data-f="done">Đã hoàn tất (${counts.done})</button>
+                  </div>
+                  <div class="acc-search-wrap" style="min-width:210px;">
+                    <span class="material-symbols-outlined">search</span>
+                    <input id="ord-q" class="text-input" placeholder="Tìm mã đơn hoặc sản phẩm..." value="${esc(orderQuery)}" />
+                  </div>
+                </div>
               </div>
             </div>
-            <div id="ord-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            <div id="ord-list" style="display:flex;flex-direction:column;gap:12px;"></div>
           </div>`;
         const drawOrders = () => {
           const kw = orderQuery.trim().toLowerCase();
@@ -418,7 +539,7 @@
             return matchTab && matchQ;
           });
           const box = document.getElementById('ord-list');
-          box.innerHTML = list.length ? list.map(orderCard).join('') : '<div class="muted" style="padding:20px;text-align:center;">Không có đơn hàng nào khớp bộ lọc.</div>';
+          box.innerHTML = list.length ? list.map(fullOrderCard).join('') : '<div class="acc-card muted" style="padding:24px;text-align:center;">Không có đơn hàng nào khớp bộ lọc.</div>';
           wireOrderButtons(box, orders);
         };
         panel.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { orderFilter = b.dataset.f; render(true); });
@@ -428,19 +549,22 @@
 
       function panelWarranty(panel, serials) {
         panel.innerHTML = `
-          <div class="acc-sec">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div>
-                <h2 class="font-display" style="margin:0;font-size:20px;">Tra cứu bảo hành điện tử</h2>
-                <p class="muted" style="margin:4px 0 0;">Bảo hành chính hãng tại Trung tâm TechToYou Hà Nội, TP.HCM &amp; Đà Nẵng.</p>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="acc-card">
+              <div class="acc-card-head">
+                <div>
+                  <h2 style="margin:0;font-size:18px;font-weight:600;">Tra cứu bảo hành điện tử</h2>
+                  <p class="muted" style="margin:4px 0 0;font-size:12.5px;">Nhập số Serial (S/N) hoặc tên linh kiện để kiểm tra thời hạn bảo hành chính hãng</p>
+                </div>
+                <div class="acc-search-wrap" style="min-width:250px;flex:0 1 320px;">
+                  <span class="material-symbols-outlined">search</span>
+                  <input id="war-q" type="search" class="text-input" placeholder="Nhập S/N hoặc tên thiết bị..." value="${esc(warrantyQuery)}" />
+                </div>
               </div>
-              <span class="badge badge-info">${serials.length} thiết bị đang bảo hành</span>
             </div>
-            <div class="acc-search-wrap">
-              <span class="material-symbols-outlined">qr_code_scanner</span>
-              <input id="war-q" class="text-input" placeholder="Nhập số Serial (S/N) hoặc tên linh kiện (VD: SN-NV4070S, RTX 4070)..." value="${esc(warrantyQuery)}" />
+            <div class="acc-card" style="padding:0;overflow:hidden;">
+              <div class="acc-table-wrap"><table class="acc-table"><thead><tr><th>Mã Serial (S/N)</th><th>Thiết bị / Linh kiện</th><th>Ngày mua</th><th>Hạn bảo hành</th><th>Trạng thái</th></tr></thead><tbody id="war-body"></tbody></table></div>
             </div>
-            <div class="acc-table-wrap"><table class="acc-table"><thead><tr><th>Mã Serial (S/N)</th><th>Thiết bị / Linh kiện</th><th>Ngày mua</th><th>Hạn bảo hành</th><th>Trạng thái</th></tr></thead><tbody id="war-body"></tbody></table></div>
           </div>`;
         const body = document.getElementById('war-body');
         const draw = () => {
@@ -450,42 +574,64 @@
             const end = parseDMY(s.warrantyEnd);
             const valid = end ? end >= new Date() : true;
             const state = s.status === 'BaoHanh' ? ['Đang bảo hành sửa chữa', 'badge-info'] : (valid ? ['Còn bảo hành', 'badge-success'] : ['Hết hạn', 'badge-error']);
-            return `<tr><td class="mono fw-600">${esc(s.serial)}</td><td class="wrap">${esc(findProduct(s.sku)?.name || s.sku)}</td><td>${esc(s.soldDate)}</td><td>${esc(s.warrantyEnd)}</td><td><span class="badge ${state[1]}">${state[0]}</span></td></tr>`;
-          }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center;padding:20px;white-space:normal;">${serials.length ? 'Không tìm thấy thiết bị khớp từ khóa.' : 'Chưa có thiết bị nào được cấp Serial. Serial được cấp khi đơn hàng được duyệt và xuất kho tại ERP.'}</td></tr>`;
+            return `<tr><td class="mono" style="color:#0369A1;">${esc(s.serial)}</td><td class="wrap fw-600">${esc(findProduct(s.sku)?.name || s.sku)}</td><td>${esc(s.soldDate)}</td><td>${esc(s.warrantyEnd)}</td><td><span class="badge ${state[1]}">${state[0]}</span></td></tr>`;
+          }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;white-space:normal;">${serials.length ? 'Không tìm thấy thiết bị khớp từ khóa.' : 'Chưa có thiết bị nào được cấp Serial. Serial được cấp khi đơn hàng được duyệt và xuất kho tại ERP.'}</td></tr>`;
         };
         document.getElementById('war-q').oninput = e => { warrantyQuery = e.target.value; draw(); };
         draw();
       }
 
-      function panelBenefits(panel, cust, tier) {
+      function panelTiers(panel, cust, tier) {
         const perks = {
-          'Bạc': ['Từ 15 triệu', 'Miễn phí giao hàng tiêu chuẩn và giảm 1% khi mua Gaming Gear.'],
-          'Vàng': ['Từ 50 triệu', 'Giảm thêm 3% linh kiện, giao nhanh 2h miễn phí, vệ sinh PC trọn đời & quà sinh nhật 500.000₫.'],
-          'Kim Cương': ['Từ 100 triệu', 'Giảm thêm 5% toàn bộ đơn hàng, ưu tiên đặt trước GPU mới và bảo hành tận nhà trong ngày.']
+          'Bạc': ['Từ 15 triệu', 'Miễn phí giao hàng tiêu chuẩn và giảm 1% khi mua Gaming Gear.', 'badge-neutral'],
+          'Vàng': ['Từ 50 triệu', 'Giảm thêm 3% linh kiện, giao nhanh 2h miễn phí, vệ sinh PC trọn đời & quà sinh nhật 500.000₫.', 'badge-warning'],
+          'Kim Cương': ['Từ 100 triệu', 'Giảm thêm 5% toàn bộ đơn hàng, ưu tiên đặt trước GPU mới và bảo hành tận nhà trong ngày.', 'badge-crimson']
         };
+        panel.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            ${!perks[tier] ? `<div class="acc-card" style="padding:12px 16px;flex-direction:row;align-items:center;justify-content:space-between;"><span class="fw-600">Hạng hiện tại: Thành viên</span><span class="muted" style="font-size:13px;">Tích lũy chi tiêu từ 15.000.000₫ để đạt Hạng Bạc</span></div>` : ''}
+            <div class="acc-tiers">
+              ${Object.entries(perks).map(([k, v]) => {
+                const isCur = k === tier;
+                const badge = isCur
+                  ? '<span style="padding:2px 8px;border-radius:9999px;background:#15803D;color:#fff;font-size:11px;font-weight:600;white-space:nowrap;">Hạng hiện tại</span>'
+                  : `<span class="badge ${v[2]}" style="white-space:nowrap;">${v[0]}</span>`;
+                return `
+                  <article class="acc-tier ${isCur ? 'current' : ''}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                      <span class="font-display" style="font-size:22px;font-weight:700;">Hạng ${k}</span>
+                      ${badge}
+                    </div>
+                    <p class="tier-desc" style="margin:0;font-size:13px;line-height:1.45;${isCur ? '' : 'color:var(--text-muted);'}">${v[1]}</p>
+                  </article>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }
+
+      function panelAccount(panel, cust) {
         const provinces = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng'];
         panel.innerHTML = `
-          <div class="acc-sec">
-            <h2 class="font-display" style="margin:0;font-size:20px;">Quyền lợi hạng thành viên</h2>
-            <div class="acc-tiers">
-              ${Object.entries(perks).map(([k, v]) => `<div class="acc-tier ${k === tier ? 'current' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span class="fw-600">Hạng ${k}</span>${k === tier ? '<span class="badge badge-success">Hạng hiện tại</span>' : ''}</div><div class="muted" style="font-size:12px;">${v[0]}</div><p style="margin:4px 0 0;font-size:13px;">${v[1]}</p></div>`).join('')}
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;">
-              <h2 class="font-display" style="margin:0;font-size:20px;">Cập nhật thông tin &amp; Địa chỉ giao hàng mặc định</h2>
+          <form id="profile-form" class="acc-card" style="padding:24px;gap:16px;">
+            <div class="acc-card-head bordered">
+              <h2 style="margin:0;font-size:18px;font-weight:600;">Thông tin cá nhân &amp; Địa chỉ giao hàng mặc định</h2>
               <span id="profile-save-toast" class="badge badge-success ${profileSaved ? '' : 'hidden'}">Đã lưu thay đổi</span>
             </div>
-            <form id="profile-form" style="display:flex;flex-direction:column;gap:12px;">
-              <div class="form-grid-2">
-                <label class="field-group"><span class="field-label">Họ và tên</span><input name="name" required class="text-input" value="${esc(cust.name)}" /></label>
-                <label class="field-group"><span class="field-label">Số điện thoại</span><input name="phone" required class="text-input" value="${esc(cust.phone)}" /></label>
-                <label class="field-group"><span class="field-label">Email nhận hóa đơn VAT</span><input name="email" type="email" class="text-input" value="${esc(cust.email || '')}" /></label>
-                <label class="field-group"><span class="field-label">Tỉnh / Thành phố mặc định</span>
-                  <select name="province" class="select-input"><option value="">— Chọn —</option>${provinces.map(p => `<option ${cust.province === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-              </div>
-              <label class="field-group"><span class="field-label">Địa chỉ giao hàng mặc định</span><input name="address" class="text-input" value="${esc(cust.address || '')}" /></label>
-              <div><button type="submit" class="btn btn-primary"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:middle;">save</span> Lưu thay đổi</button></div>
-            </form>
-          </div>`;
+            <div class="form-grid-2">
+              <label class="field-group"><span class="field-label">Họ và tên</span><input name="name" required class="text-input" value="${esc(cust.name)}" /></label>
+              <label class="field-group"><span class="field-label">Số điện thoại</span><input name="phone" required class="text-input tabular" value="${esc(cust.phone)}" /></label>
+              <label class="field-group"><span class="field-label">Email nhận hóa đơn VAT</span><input name="email" type="email" class="text-input" value="${esc(cust.email || '')}" /></label>
+              <label class="field-group"><span class="field-label">Tỉnh / Thành phố mặc định</span>
+                <select name="province" class="select-input"><option value="">— Chọn —</option>${provinces.map(p => `<option ${cust.province === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+            </div>
+            <label class="field-group"><span class="field-label">Địa chỉ giao hàng mặc định</span><input name="address" class="text-input" value="${esc(cust.address || '')}" /></label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary" style="padding:8px 20px;">
+                <span class="material-symbols-outlined" style="font-size:17px;vertical-align:middle;" aria-hidden="true">save</span>
+                <span>Lưu thay đổi</span>
+              </button>
+            </div>
+          </form>`;
         document.getElementById('profile-form').onsubmit = async e => {
           e.preventDefault();
           const fd = new FormData(e.target);
@@ -505,7 +651,7 @@
       }
 
       window.addEventListener('tty-auth-change', () => { remoteFetchedFor = null; render(); });
-      initStoreShell({ onHydrated: () => { if (tab !== 'benefits' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) render(true); } });
+      initStoreShell({ onHydrated: () => { if (tab !== 'account' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) render(true); } });
       render();
     })();
   </script>
