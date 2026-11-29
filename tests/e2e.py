@@ -275,8 +275,35 @@ def run_tests():
             page.locator('#transfer-form button[type="submit"]').click()
             check("Đã điều chuyển" in page.locator("#toast-msg").inner_text(), "Valid inter-branch transfer succeeds")
 
-            # PC Templates creator -> live preview -> publish -> verify on Storefront & search droplist -> delete
+            # Order Build PC photo upload -> verify badge in Orders table & Track Orders on Storefront
+            page.locator('.nav-btn[data-tab="orders"]').click()
+            page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
+            page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
+            page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
+            check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
+            page.locator("#modal-close").click()
+            check("1 ảnh" in page.locator("#view-container").inner_text(), "Orders table displays uploaded photo count badge")
+
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            page.locator(".open-track-trigger").first.click()
+            check("Ảnh lắp ráp thực tế" in page.locator("#track-results").inner_text(), "Build PC photo synced to Storefront Track Orders modal")
+            page.locator("#store-modal-close").click()
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+
+            # Inventory SKU image upload -> verify in modal gallery
+            page.locator('.nav-btn[data-tab="inventory"]').click()
+            page.locator('.view-stock-btn[data-sku="GPU-NV4070S"]').click()
+            page.locator("#sku-img-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/GPU-NV4070S.webp")
+            page.wait_for_timeout(400)
+            check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
+            page.locator("#modal-close").click()
+
+            # PC Templates creator -> upload real PC photo -> live preview -> publish -> verify on Storefront & product.html -> delete
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
+            page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
+            page.wait_for_timeout(400)
+            check(page.locator("#tpl-gallery-strip .img-thumb-item").count() == 2, "PC template gallery strip shows uploaded photo")
+            check("2 ảnh" in page.locator("#prev-photo-badge").inner_text(), "PC template preview badge updates to 2 ảnh")
             page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")
             page.locator("#tpl-cpu").fill("R9 9950X")
             page.locator("#tpl-vga").fill("RTX 5080")
@@ -290,7 +317,9 @@ def run_tests():
             check("PC Test RTX 5080 Phantom" in page.locator("#pc-grid").inner_text(), "Published PC template renders in shop.html #pc-grid")
             page.locator("#header-search-input").fill("5080 Phantom")
             check(page.locator("#search-dropdown .search-result-item").count() >= 1, "Published PC template searchable in #search-dropdown")
-            page.locator("#header-search-input").fill("")
+            page.locator("#search-dropdown .search-result-item").first.click()
+            page.wait_for_load_state("networkidle")
+            check(page.locator("#detail-thumbs .thumb-btn").count() == 2, "Published PC template gallery (2 photos) renders on product.html")
 
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
             page.locator('.nav-btn[data-tab="pc-templates"]').click()

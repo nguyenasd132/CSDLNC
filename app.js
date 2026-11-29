@@ -166,7 +166,8 @@ const state = {
     ssd: '1TB Gen4',
     oldPrice: 53990000,
     price: 48680000,
-    image: 'assets/products/PC-WHITE.jpg'
+    image: 'assets/products/PC-WHITE.jpg',
+    images: ['assets/products/PC-WHITE.jpg']
   }
 };
 
@@ -292,6 +293,40 @@ function advanceOrderStatus(oid, nextStatus) {
   } catch (_) {}
 }
 
+function compressImageFiles(fileList, maxCount = 6) {
+  const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/')).slice(0, maxCount);
+  return Promise.all(files.map(file => new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 720;
+          let w = img.width || maxDim;
+          let h = img.height || maxDim;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        } catch (_) {
+          resolve(rawUrl);
+        }
+      };
+      img.onerror = () => resolve(rawUrl);
+      img.src = rawUrl;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  }))).then(arr => arr.filter(Boolean));
+}
+
 // Sync bridge persistence
 const BRIDGE_KEY = 'techcore_web_bridge_v1';
 function pushToBridge(customProduct, deletedSku) {
@@ -302,9 +337,26 @@ function pushToBridge(customProduct, deletedSku) {
     br.customers = CUSTOMERS.map(c => ({ ...c }));
     br.customProducts = Array.isArray(br.customProducts) ? br.customProducts : [];
     br.deletedSkus = Array.isArray(br.deletedSkus) ? br.deletedSkus : [];
+    br.productMedia = br.productMedia && typeof br.productMedia === 'object' ? br.productMedia : {};
+    br.orderBuildPhotos = br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object' ? br.orderBuildPhotos : {};
     br.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
     br.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
     br.activeRole = state.activeRole;
+
+    PRODUCTS.forEach(p => {
+      if (Array.isArray(p.gallery) && p.gallery.length) {
+        br.productMedia[p.sku] = { image: p.image, gallery: p.gallery };
+      }
+    });
+    ORDERS.forEach(o => {
+      if (Array.isArray(o.buildPhotos) && o.buildPhotos.length) {
+        br.orderBuildPhotos[o.id] = o.buildPhotos;
+        const wo = br.webOrders?.find(x => x.id === o.id);
+        if (wo) wo.buildPhotos = o.buildPhotos;
+      } else if (br.orderBuildPhotos[o.id]) {
+        delete br.orderBuildPhotos[o.id];
+      }
+    });
 
     if (customProduct) {
       br.deletedSkus = br.deletedSkus.filter(s => s !== customProduct.sku);
@@ -314,6 +366,7 @@ function pushToBridge(customProduct, deletedSku) {
     }
     if (deletedSku) {
       delete br.inventory[deletedSku];
+      delete br.productMedia[deletedSku];
       br.customProducts = br.customProducts.filter(p => p.sku !== deletedSku);
       if (!br.deletedSkus.includes(deletedSku)) br.deletedSkus.push(deletedSku);
     }
@@ -347,6 +400,15 @@ function syncFromStorefront() {
         if (!deletedSet.has(p.sku) && !PRODUCTS.some(x => x.sku === p.sku)) PRODUCTS.unshift(p);
       });
     }
+    if (br.productMedia && typeof br.productMedia === 'object') {
+      PRODUCTS.forEach(p => {
+        const m = br.productMedia[p.sku];
+        if (m) {
+          if (m.image) p.image = m.image;
+          if (Array.isArray(m.gallery) && m.gallery.length) p.gallery = m.gallery;
+        }
+      });
+    }
     if (Array.isArray(br.customers)) {
       br.customers.forEach(c => {
         if (!CUSTOMERS.some(x => x.id === c.id)) CUSTOMERS.unshift(c);
@@ -359,8 +421,16 @@ function syncFromStorefront() {
             id: wo.id, branch: wo.branch, customerId: wo.customerId, staffId: null,
             channel: 'Website', orderType: 'Website', paymentMethod: wo.paymentMethod || 'COD',
             address: wo.address, date: wo.date, status: wo.status,
+            buildPhotos: Array.isArray(wo.buildPhotos) ? wo.buildPhotos : [],
             items: wo.items.map(i => ({ sku: i.sku, qty: i.qty, price: i.price }))
           });
+        }
+      });
+    }
+    if (br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object') {
+      ORDERS.forEach(o => {
+        if (Array.isArray(br.orderBuildPhotos[o.id]) && br.orderBuildPhotos[o.id].length) {
+          o.buildPhotos = br.orderBuildPhotos[o.id];
         }
       });
     }
@@ -787,6 +857,9 @@ function renderOrders() {
                 : (o.status === 'Đang lắp ráp' || o.status === 'Đang giao 2h')
                   ? `<button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm quick-complete-btn" style="border-color:var(--success);color:var(--success);">Hoàn tất</button>`
                   : '';
+              const photoBadge = Array.isArray(o.buildPhotos) && o.buildPhotos.length
+                ? `<span class="badge badge-info" style="margin-left:4px;">📷 ${o.buildPhotos.length} ảnh</span>`
+                : '';
               return `
                 <tr>
                   <td><div class="mono fw-600" style="color:var(--tertiary);">${o.id}</div><div class="muted">${o.date}</div></td>
@@ -795,7 +868,7 @@ function renderOrders() {
                   <td>${branchCode(o.branch)}</td>
                   <td>${o.items.reduce((s, i) => s + i.qty, 0)} SP</td>
                   <td class="text-right fw-600" style="color:var(--primary);">${fmtVND(orderTotal(o))}</td>
-                  <td><span class="badge ${getOrderBadge(o.status)}">${o.status}</span></td>
+                  <td><span class="badge ${getOrderBadge(o.status)}">${o.status}</span>${photoBadge}</td>
                   <td class="text-right">
                     <div style="display:inline-flex;align-items:center;gap:6px;">
                       ${actionBtn}
@@ -818,6 +891,7 @@ function renderPCTemplates() {
   const curP = Number(d.price) || 0;
   const discountPct = oldP > curP && oldP > 0 ? Math.round(((oldP - curP) / oldP) * 100) : 0;
   const pcList = PRODUCTS.filter(p => p.section === 'pc');
+  const imgs = Array.isArray(d.images) && d.images.length ? d.images : [d.image];
 
   return `
     <div class="grid-12">
@@ -841,13 +915,31 @@ function renderPCTemplates() {
               </select>
             </div>
             <div class="field">
-              <label for="tpl-img">Mẫu vỏ Case minh họa</label>
+              <label for="tpl-img">Mẫu vỏ Case mặc định</label>
               <select id="tpl-img" name="image" class="select-input">
                 <option value="assets/products/PC-WHITE.jpg" ${d.image === 'assets/products/PC-WHITE.jpg' ? 'selected' : ''}>Case Trắng Full ARGB (PC-WHITE)</option>
                 <option value="assets/products/PC-BLACK.jpg" ${d.image === 'assets/products/PC-BLACK.jpg' ? 'selected' : ''}>Case Đen Gaming TUF (PC-BLACK)</option>
               </select>
             </div>
           </div>
+
+          <div class="field">
+            <label>Hình ảnh thực tế PC vừa lắp (Tải lên nhiều ảnh để khách xem trên Storefront)</label>
+            <label id="tpl-upload-zone" class="img-upload-zone" for="tpl-upload-input">
+              <span class="material-symbols-outlined" style="font-size:22px;color:var(--primary);" aria-hidden="true">add_a_photo</span>
+              <span><strong>Nhấn chọn ảnh</strong> hoặc kéo thả ảnh PC, nội thất đi dây, test RGB (JPG/PNG/WebP)</span>
+              <input id="tpl-upload-input" type="file" accept="image/*" multiple class="hidden" />
+            </label>
+            <div id="tpl-gallery-strip" class="img-thumb-grid" style="margin-top:6px;">
+              ${imgs.map((src, idx) => `
+                <div class="img-thumb-item ${src === d.image ? 'is-cover' : ''}" data-tpl-thumb="${idx}" title="Nhấn để đặt làm ảnh đại diện">
+                  <img src="${escHtml(src)}" alt="Ảnh PC ${idx + 1}" />
+                  ${imgs.length > 1 ? `<button type="button" class="img-thumb-remove" data-tpl-del-img="${idx}" aria-label="Xóa ảnh">&times;</button>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
           <div class="form-grid-2">
             <div class="field">
               <label for="tpl-cpu">CPU (Chip xử lý)</label>
@@ -886,7 +978,10 @@ function renderPCTemplates() {
       <div class="card" style="display:flex;flex-direction:column;gap:14px;align-items:center;">
         <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <h2 style="margin:0;font-size:17px;font-weight:600;">Xem trước thẻ hiển thị (Live)</h2>
-          <span id="prev-segment" class="badge badge-crimson">${escHtml(d.segment)}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="prev-photo-badge" class="badge badge-info">${imgs.length} ảnh</span>
+            <span id="prev-segment" class="badge badge-crimson">${escHtml(d.segment)}</span>
+          </div>
         </div>
         <article class="preview-pc-card">
           <div class="preview-pc-thumb">
@@ -1549,6 +1644,7 @@ function openAddCustomerModal() {
 }
 
 function openAddProductModal() {
+  let uploadedGallery = [];
   openModal('Thêm bản ghi sản phẩm mới (SanPham)', `
     <form id="add-prod-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
@@ -1561,12 +1657,44 @@ function openAddProductModal() {
         <div class="field-group"><label class="field-label">Giá bán (VNĐ)</label><input name="price" type="number" required min="100000" step="10000" value="31990000" class="text-input tabular" /></div>
       </div>
       <div class="field-group"><label class="field-label">Số lượng tồn ban đầu (CN-HCM01)</label><input name="stock" type="number" required min="0" value="10" class="text-input tabular" /></div>
+      <div class="field-group">
+        <label class="field-label">Hình ảnh sản phẩm / linh kiện (tùy chọn)</label>
+        <label class="img-upload-zone" for="add-prod-img-input" style="padding:10px;">
+          <span class="material-symbols-outlined" style="font-size:20px;color:var(--primary);" aria-hidden="true">add_photo_alternate</span>
+          <span>Tải lên ảnh linh kiện / sản phẩm thực tế (chọn nhiều ảnh)</span>
+          <input id="add-prod-img-input" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+        <div id="add-prod-img-preview" class="img-thumb-grid"></div>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
         <button type="submit" class="btn btn-primary">Lưu vào Cơ sở dữ liệu</button>
       </div>
     </form>
   `);
+  const renderPreview = () => {
+    const wrap = document.getElementById('add-prod-img-preview');
+    if (!wrap) return;
+    wrap.innerHTML = uploadedGallery.map((src, idx) => `
+      <div class="img-thumb-item ${idx === 0 ? 'is-cover' : ''}">
+        <img src="${escHtml(src)}" alt="Ảnh sản phẩm ${idx + 1}" />
+        <button type="button" class="img-thumb-remove" data-rm-new-img="${idx}">&times;</button>
+      </div>
+    `).join('');
+    wrap.querySelectorAll('[data-rm-new-img]').forEach(btn => {
+      btn.onclick = () => { uploadedGallery.splice(Number(btn.dataset.rmNewImg), 1); renderPreview(); };
+    });
+  };
+  const fileInp = document.getElementById('add-prod-img-input');
+  if (fileInp) {
+    fileInp.onchange = async (e) => {
+      const imgs = await compressImageFiles(e.target.files, 6);
+      if (imgs.length) {
+        uploadedGallery = [...uploadedGallery, ...imgs].slice(0, 6);
+        renderPreview();
+      }
+    };
+  }
   document.getElementById('add-prod-form').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1576,6 +1704,7 @@ function openAddProductModal() {
       return;
     }
     const initQty = Math.max(0, Number(fd.get('stock')) || 0);
+    const mainImage = uploadedGallery[0] || 'assets/products/PC-BLACK.jpg';
     const prod = {
       sku,
       name: fd.get('name').trim(),
@@ -1584,7 +1713,8 @@ function openAddProductModal() {
       price: Number(fd.get('price')),
       warranty: 36,
       minStock: 4,
-      image: 'assets/products/PC-BLACK.jpg'
+      image: mainImage,
+      gallery: uploadedGallery.length ? [...uploadedGallery] : undefined
     };
     PRODUCTS.unshift(prod);
     INVENTORY[sku] = { HCM01: initQty, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
@@ -1597,8 +1727,28 @@ function openProductStockModal(sku) {
   const p = findProduct(sku);
   if (!p) return;
   const serialRows = SERIALS.filter(s => s.sku === sku && (state.branch === 'ALL' || s.branch === state.branch));
-  openModal(`Kho & Serial · ${p.sku}`, `
+  const gallery = (Array.isArray(p.gallery) && p.gallery.length) ? p.gallery : [p.image];
+
+  openModal(`Kho & Hình ảnh · ${p.sku}`, `
     <div><div class="fw-600" style="font-size:15px;">${p.name}</div><div class="muted">${p.category} · ${p.brand} · ${fmtVND(p.price)} · BH ${p.warranty} tháng</div></div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span class="fw-600" style="font-size:13px;">Hình ảnh thực tế sản phẩm / linh kiện (${gallery.length})</span>
+        <label class="btn btn-outline btn-sm" for="sku-img-upload" style="cursor:pointer;">
+          <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">add_a_photo</span>
+          Tải thêm ảnh
+          <input id="sku-img-upload" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+      </div>
+      <div id="sku-gallery-grid" class="img-thumb-grid">
+        ${gallery.map((src, idx) => `
+          <div class="img-thumb-item ${src === p.image ? 'is-cover' : ''}" data-sku-cover="${idx}" title="Nhấn để đặt làm ảnh chính">
+            <img src="${escHtml(src)}" alt="${escHtml(p.name)} ${idx + 1}" />
+            ${gallery.length > 1 ? `<button type="button" class="img-thumb-remove" data-sku-del="${idx}" aria-label="Xóa ảnh">&times;</button>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
     <div class="list-divide">
       ${BRANCHES.map(b => {
         const qty = getStock(sku, b.id);
@@ -1613,6 +1763,47 @@ function openProductStockModal(sku) {
       `).join('')}
     </div>
   `);
+
+  const skuUpload = document.getElementById('sku-img-upload');
+  if (skuUpload) {
+    skuUpload.onchange = async (e) => {
+      const imgs = await compressImageFiles(e.target.files, 6);
+      if (!imgs.length) return;
+      p.gallery = [...gallery, ...imgs].slice(0, 6);
+      p.image = imgs[0];
+      pushToBridge();
+      render();
+      openProductStockModal(sku);
+      showToast(`Đã cập nhật ${imgs.length} ảnh mới cho ${p.sku} lên Storefront!`);
+    };
+  }
+  document.querySelectorAll('[data-sku-cover]').forEach(el => {
+    el.onclick = (ev) => {
+      if (ev.target.closest('[data-sku-del]')) return;
+      const idx = Number(el.dataset.skuCover);
+      if (gallery[idx]) {
+        p.image = gallery[idx];
+        p.gallery = [...gallery];
+        pushToBridge();
+        render();
+        openProductStockModal(sku);
+      }
+    };
+  });
+  document.querySelectorAll('[data-sku-del]').forEach(btn => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      const idx = Number(btn.dataset.skuDel);
+      const next = gallery.filter((_, i) => i !== idx);
+      if (next.length) {
+        p.gallery = next;
+        if (!next.includes(p.image)) p.image = next[0];
+        pushToBridge();
+        render();
+        openProductStockModal(sku);
+      }
+    };
+  });
 }
 
 function openOrderDetailModal(oid) {
@@ -1621,6 +1812,8 @@ function openOrderDetailModal(oid) {
   const cust = findCustomer(o.customerId);
   const staff = findStaff(o.staffId);
   const orderSerials = SERIALS.filter(s => s.orderId === o.id);
+  const buildPhotos = Array.isArray(o.buildPhotos) ? o.buildPhotos : [];
+
   openModal(`Chi tiết đơn hàng ${o.id}`, `
     <div class="form-grid-2" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
       <div><span class="muted">Khách hàng:</span> <span class="fw-600">${cust ? cust.name : o.customerId}</span></div>
@@ -1643,6 +1836,29 @@ function openOrderDetailModal(oid) {
         </tbody>
       </table>
     </div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div>
+          <div class="fw-600" style="font-size:13px;">Hình ảnh lắp ráp / Build PC thực tế (${buildPhotos.length})</div>
+          <div class="muted" style="font-size:11.5px;">Kỹ thuật viên đăng ảnh máy hoàn thiện, đi dây, test benchmark để khách hàng theo dõi.</div>
+        </div>
+        <label class="btn btn-outline btn-sm" for="order-build-upload" style="cursor:pointer;">
+          <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">add_a_photo</span>
+          Đăng ảnh Build PC
+          <input id="order-build-upload" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+      </div>
+      ${buildPhotos.length ? `
+        <div id="order-build-gallery" class="img-thumb-grid">
+          ${buildPhotos.map((src, idx) => `
+            <div class="img-thumb-item">
+              <img src="${escHtml(src)}" alt="Ảnh build PC ${idx + 1}" />
+              <button type="button" class="img-thumb-remove" data-del-build-photo="${idx}" aria-label="Xóa ảnh">&times;</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : `<div class="muted" style="font-size:12px;">Chưa có ảnh chụp thực tế cho đơn hàng này.</div>`}
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <span class="muted">Tổng thanh toán (gồm VAT)</span>
       <span class="fw-600 tabular" style="font-size:18px;color:var(--primary);">${fmtVND(orderTotal(o))}</span>
@@ -1654,6 +1870,27 @@ function openOrderDetailModal(oid) {
       </div>
     ` : ''}
   `);
+  const buildUpload = document.getElementById('order-build-upload');
+  if (buildUpload) {
+    buildUpload.onchange = async (e) => {
+      const imgs = await compressImageFiles(e.target.files, 6);
+      if (!imgs.length) return;
+      o.buildPhotos = [...buildPhotos, ...imgs].slice(0, 6);
+      pushToBridge();
+      render();
+      openOrderDetailModal(oid);
+      showToast(`Đã lưu ${imgs.length} ảnh Build PC cho đơn ${o.id}!`);
+    };
+  }
+  document.querySelectorAll('[data-del-build-photo]').forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.delBuildPhoto);
+      o.buildPhotos = buildPhotos.filter((_, i) => i !== idx);
+      pushToBridge();
+      render();
+      openOrderDetailModal(oid);
+    };
+  });
   const shipBtn = document.getElementById('ship-web-order-btn');
   if (shipBtn) {
     shipBtn.onclick = () => {
@@ -1833,7 +2070,11 @@ function bindViewEvents() {
   const pcTplForm = document.getElementById('pc-tpl-form');
   if (pcTplForm) {
     const syncDraftPreview = () => {
+      const prevImages = Array.isArray(state.tplDraft.images) && state.tplDraft.images.length
+        ? state.tplDraft.images
+        : [state.tplDraft.image];
       state.tplDraft = {
+        ...state.tplDraft,
         name: document.getElementById('tpl-name').value.trim() || 'PC TechToYou Custom',
         segment: document.getElementById('tpl-cat').value,
         cpu: document.getElementById('tpl-cpu').value.trim() || 'CPU',
@@ -1842,7 +2083,7 @@ function bindViewEvents() {
         ssd: document.getElementById('tpl-ssd').value.trim() || 'SSD',
         oldPrice: Number(document.getElementById('tpl-old-price').value) || 0,
         price: Number(document.getElementById('tpl-price').value) || 0,
-        image: document.getElementById('tpl-img').value
+        images: prevImages
       };
       const d = state.tplDraft;
       const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -1855,18 +2096,72 @@ function bindViewEvents() {
       setTxt('prev-ram', d.ram);
       setTxt('prev-ssd', d.ssd);
       setTxt('prev-price', fmtVND(d.price));
+      setTxt('prev-photo-badge', `${d.images.length} ảnh`);
       const pct = d.oldPrice > d.price && d.oldPrice > 0 ? Math.round(((d.oldPrice - d.price) / d.oldPrice) * 100) : 0;
       const oldEl = document.getElementById('prev-old');
       const discEl = document.getElementById('prev-discount');
       if (oldEl) { oldEl.textContent = fmtVND(d.oldPrice); oldEl.style.display = pct > 0 ? '' : 'none'; }
       if (discEl) { discEl.textContent = `-${pct}%`; discEl.style.display = pct > 0 ? '' : 'none'; }
     };
-    ['tpl-name', 'tpl-cat', 'tpl-cpu', 'tpl-vga', 'tpl-ram', 'tpl-ssd', 'tpl-old-price', 'tpl-price', 'tpl-img'].forEach(id => {
+    ['tpl-name', 'tpl-cat', 'tpl-cpu', 'tpl-vga', 'tpl-ram', 'tpl-ssd', 'tpl-old-price', 'tpl-price'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.oninput = syncDraftPreview;
         el.onchange = syncDraftPreview;
       }
+    });
+    const tplImgSel = document.getElementById('tpl-img');
+    if (tplImgSel) {
+      tplImgSel.onchange = (e) => {
+        const val = e.target.value;
+        state.tplDraft.image = val;
+        if (!Array.isArray(state.tplDraft.images)) state.tplDraft.images = [];
+        if (!state.tplDraft.images.includes(val)) state.tplDraft.images.unshift(val);
+        render();
+      };
+    }
+    const handleTplFiles = async (files) => {
+      const imgs = await compressImageFiles(files, 6);
+      if (!imgs.length) return;
+      const existing = Array.isArray(state.tplDraft.images) ? state.tplDraft.images : [];
+      state.tplDraft.images = [...imgs, ...existing].slice(0, 6);
+      state.tplDraft.image = imgs[0];
+      render();
+      showToast(`Đã tải lên ${imgs.length} ảnh PC thực tế!`);
+    };
+    const tplUploadInp = document.getElementById('tpl-upload-input');
+    if (tplUploadInp) tplUploadInp.onchange = (e) => handleTplFiles(e.target.files);
+    const tplUploadZone = document.getElementById('tpl-upload-zone');
+    if (tplUploadZone) {
+      tplUploadZone.ondragover = (e) => { e.preventDefault(); tplUploadZone.classList.add('drag-over'); };
+      tplUploadZone.ondragleave = () => tplUploadZone.classList.remove('drag-over');
+      tplUploadZone.ondrop = (e) => {
+        e.preventDefault();
+        tplUploadZone.classList.remove('drag-over');
+        if (e.dataTransfer && e.dataTransfer.files) handleTplFiles(e.dataTransfer.files);
+      };
+    }
+    document.querySelectorAll('[data-tpl-thumb]').forEach(el => {
+      el.onclick = (ev) => {
+        if (ev.target.closest('[data-tpl-del-img]')) return;
+        const idx = Number(el.dataset.tplThumb);
+        if (state.tplDraft.images && state.tplDraft.images[idx]) {
+          state.tplDraft.image = state.tplDraft.images[idx];
+          render();
+        }
+      };
+    });
+    document.querySelectorAll('[data-tpl-del-img]').forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const idx = Number(btn.dataset.tplDelImg);
+        const next = (state.tplDraft.images || []).filter((_, i) => i !== idx);
+        if (next.length) {
+          state.tplDraft.images = next;
+          if (!next.includes(state.tplDraft.image)) state.tplDraft.image = next[0];
+          render();
+        }
+      };
     });
     pcTplForm.onsubmit = (e) => {
       e.preventDefault();
@@ -1890,6 +2185,7 @@ function bindViewEvents() {
         warranty: 36,
         minStock: 3,
         image: d.image,
+        gallery: Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image],
         chipSpecs: [d.cpu, d.vga, d.ram, d.ssd]
       };
       PRODUCTS.unshift(prod);

@@ -467,7 +467,9 @@ function loadBridge() {
         promoCode: parsed.promoCode !== undefined ? parsed.promoCode : 'TECHTOYOU500',
         savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : [],
         customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
-        deletedSkus: Array.isArray(parsed.deletedSkus) ? parsed.deletedSkus : []
+        deletedSkus: Array.isArray(parsed.deletedSkus) ? parsed.deletedSkus : [],
+        productMedia: parsed.productMedia && typeof parsed.productMedia === 'object' ? parsed.productMedia : {},
+        orderBuildPhotos: parsed.orderBuildPhotos && typeof parsed.orderBuildPhotos === 'object' ? parsed.orderBuildPhotos : {}
       };
     }
   } catch (_) {}
@@ -480,7 +482,9 @@ function loadBridge() {
     promoCode: 'TECHTOYOU500',
     savedBuilds: [],
     customProducts: [],
-    deletedSkus: []
+    deletedSkus: [],
+    productMedia: {},
+    orderBuildPhotos: {}
   };
 }
 
@@ -492,13 +496,23 @@ let bridge = loadBridge();
 
 function getAllProducts() {
   const deletedSet = new Set(bridge.deletedSkus || []);
-  const custom = (bridge.customProducts || []).filter(p => !deletedSet.has(p.sku)).map(p => ({
+  const mediaMap = bridge.productMedia || {};
+  const applyMedia = (p) => {
+    const m = mediaMap[p.sku];
+    if (!m) return p;
+    return {
+      ...p,
+      image: m.image || p.image,
+      gallery: Array.isArray(m.gallery) && m.gallery.length ? m.gallery : p.gallery
+    };
+  };
+  const custom = (bridge.customProducts || []).filter(p => !deletedSet.has(p.sku)).map(p => applyMedia({
     ...p,
     oldPrice: p.oldPrice || Math.round(p.price * 1.08),
     image: p.image || 'assets/products/PC-BLACK.jpg',
     specs: p.specs || [{ label: 'Hãng SX', val: p.brand || 'TechToYou' }]
   }));
-  return [...custom, ...PRODUCTS.filter(p => !deletedSet.has(p.sku))];
+  return [...custom, ...PRODUCTS.filter(p => !deletedSet.has(p.sku)).map(applyMedia)];
 }
 
 function findProduct(sku) {
@@ -583,7 +597,11 @@ function openTrackOrdersModal() {
     const list = bridge.webOrders.filter(o => !q || o.id.toLowerCase().includes(q) || (o.phone || '').replace(/\s+/g, '').includes(q));
     document.getElementById('track-results').innerHTML = list.length === 0
       ? `<div class="muted text-center" style="padding:20px;">Chưa có đơn hàng Website nào khớp từ khóa. Hãy đặt thử một đơn từ Giỏ hàng!</div>`
-      : list.map(o => `
+      : list.map(o => {
+        const photos = (Array.isArray(o.buildPhotos) && o.buildPhotos.length)
+          ? o.buildPhotos
+          : ((bridge.orderBuildPhotos && bridge.orderBuildPhotos[o.id]) || []);
+        return `
         <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="mono fw-600" style="color:var(--tertiary);">${o.id}</span>
@@ -594,8 +612,17 @@ function openTrackOrdersModal() {
             <span style="font-size:12px;">${(o.items || []).map(i => `${i.name} x${i.qty}`).join(', ')}</span>
             <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(o.total)}</span>
           </div>
+          ${photos.length ? `
+            <div style="margin-top:4px;padding-top:6px;border-top:1px dashed var(--border);">
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">Ảnh lắp ráp thực tế từ kỹ thuật viên (${photos.length} ảnh):</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${photos.map((src, idx) => `<img src="${src}" alt="Ảnh build PC ${idx + 1}" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);background:#fff;" />`).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
-      `).join('');
+      `;
+      }).join('');
   };
   document.getElementById('track-search-btn').onclick = run;
   document.getElementById('track-input').oninput = run;
