@@ -15,6 +15,8 @@ from playwright.sync_api import sync_playwright
 
 PORT = 8105
 BASE_URL = f"http://127.0.0.1:{PORT}"
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HEADLESS = os.environ.get("HEADLESS", "1") != "0"
 
 
 def wait_for_backend():
@@ -38,7 +40,7 @@ def wait_sync(page):
 def run_tests():
     srv = subprocess.Popen(
         [
-            "python3",
+            sys.executable,
             "-m",
             "uvicorn",
             "backend.main:app",
@@ -49,7 +51,7 @@ def run_tests():
             "--log-level",
             "warning",
         ],
-        cwd="/home/antigravity/nguyenasd132/CSDLNC",
+        cwd=REPO_DIR,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -67,7 +69,7 @@ def run_tests():
 
     try:
         with sync_playwright() as p:
-            browser = p.firefox.launch(headless=True, slow_mo=int(os.environ.get("SLOWMO", "0")))
+            browser = p.firefox.launch(headless=HEADLESS, slow_mo=int(os.environ.get("SLOWMO", "0")))
             context = browser.new_context(viewport={"width": 1366, "height": 900})
             page = context.new_page()
             page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
@@ -340,7 +342,7 @@ def run_tests():
             page.locator('.nav-btn[data-tab="inventory"]').click()
             page.locator('.view-stock-btn[data-sku="GPU-NV4070S"]').click()
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#sku-img-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/GPU-NV4070S.webp")
+                page.locator("#sku-img-upload").set_input_files(os.path.join(REPO_DIR, "assets", "products", "GPU-NV4070S.webp"))
             page.locator("#sku-gallery-grid .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
             page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
@@ -362,7 +364,7 @@ def run_tests():
             check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
             page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
+                page.locator("#order-build-upload").set_input_files(os.path.join(REPO_DIR, "assets", "products", "PC-WHITE.jpg"))
             page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
             check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
             page.locator("#ship-web-order-btn").click()
@@ -399,7 +401,7 @@ def run_tests():
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
             bom_before = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
+                page.locator("#tpl-upload-input").set_input_files(os.path.join(REPO_DIR, "assets", "products", "PC-BLACK.jpg"))
             page.locator("#tpl-gallery-strip .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#tpl-gallery-strip .img-thumb-item").count() == 2, "PC template gallery strip shows uploaded photo")
             page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")
@@ -573,7 +575,7 @@ def run_tests():
             browser.close()
 
             # Verify cross-browser persistence directly from PostgreSQL (fresh browser instance with empty localStorage)
-            browser2 = p.firefox.launch(headless=True, slow_mo=int(os.environ.get("SLOWMO", "0")))
+            browser2 = p.firefox.launch(headless=HEADLESS, slow_mo=int(os.environ.get("SLOWMO", "0")))
             fresh_ctx = browser2.new_context(viewport={"width": 1366, "height": 900})
             fresh_page = fresh_ctx.new_page()
             fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))
