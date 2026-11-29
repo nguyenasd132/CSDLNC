@@ -770,6 +770,16 @@ const ACCOUNTS_KEY = 'techtoyou_accounts';
 const TIER_ORDER = ['Thành viên', 'Bạc', 'Vàng', 'Kim Cương'];
 const TIER_MIN_SPEND = { 'Thành viên': 0, 'Bạc': 15000000, 'Vàng': 50000000, 'Kim Cương': 100000000 };
 
+function calcTierBySpend(spend, currentTier) {
+  const cur = currentTier || 'Thành viên';
+  if (cur === 'VIP / Doanh nghiệp') return cur;
+  let earned = 'Thành viên';
+  if (spend >= 100000000) earned = 'Kim Cương';
+  else if (spend >= 50000000) earned = 'Vàng';
+  else if (spend >= 15000000) earned = 'Bạc';
+  return TIER_ORDER.indexOf(earned) > TIER_ORDER.indexOf(cur) ? earned : cur;
+}
+
 function normPhone(v) { return String(v || '').replace(/\D+/g, ''); }
 function pwHash(v) { try { return btoa(unescape(encodeURIComponent('tty$' + v))); } catch (_) { return String(v); } }
 function loadAccounts() { try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {}; } catch (_) { return {}; } }
@@ -780,8 +790,16 @@ function getSessionCustomer() {
     const sess = JSON.parse(localStorage.getItem(SESSION_KEY));
     if (!sess || !sess.customerId) return null;
     const found = (bridge.customers || []).find(c => c.id === sess.customerId);
-    if (found) { sess.customer = { ...found }; localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); return found; }
-    return sess.customer || null;
+    const cust = found ? { ...found } : (sess.customer ? { ...sess.customer } : null);
+    if (!cust) return null;
+    const effTier = calcTierBySpend(customerSpend(customerOrders(cust)), cust.tier);
+    if (effTier !== cust.tier) {
+      cust.tier = effTier;
+      if (found) found.tier = effTier;
+      sess.customer = cust;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+    }
+    return found || cust;
   } catch (_) { return null; }
 }
 

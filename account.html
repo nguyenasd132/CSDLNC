@@ -301,9 +301,14 @@
           : customerOrders(cust);
         const spend = customerSpend(orders);
         const serials = mySerials(orders);
-        const tier = cust.tier || 'Thành viên';
+        const tier = calcTierBySpend(spend, cust.tier || 'Thành viên');
+        if (tier !== cust.tier) {
+          cust.tier = tier;
+          upsertCustomerInBridge(cust);
+          renderAuthState();
+        }
         const tIdx = Math.max(0, TIER_ORDER.indexOf(tier));
-        const next = TIER_ORDER[tIdx + 1];
+        const next = tier === 'VIP / Doanh nghiệp' ? null : TIER_ORDER[tIdx + 1];
         const pct = next ? Math.min(100, Math.round(spend / TIER_MIN_SPEND[next] * 100)) : 100;
         const active = orders.filter(o => isActive(o.status)).length;
 

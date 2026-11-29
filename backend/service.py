@@ -831,6 +831,9 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
         except Exception:
             offline_branches.append(bn.code_id)
 
+    if isinstance(payload.get("orders"), list) or isinstance(payload.get("webOrders"), list):
+        _sync_customer_tiers_from_shards()
+
     return {"ok": True, "offlineBranches": offline_branches}
 
 
@@ -842,6 +845,52 @@ def reset_cluster_data() -> Dict[str, Any]:
     except Exception as exc:
         print(f"[TechCore Reset Warning] Unstructured reset issue: {exc}")
     return {"ok": True, "message": "Đã đặt lại dữ liệu chuẩn trên 6 node PostgreSQL, MongoDB và MinIO"}
+
+
+TIER_RANK = {"Thành viên": 0, "Bạc": 1, "Vàng": 2, "Kim Cương": 3, "VIP / Doanh nghiệp": 4}
+
+
+def _calc_tier(spend: int, current_tier: str = "Thành viên") -> str:
+    cur = (current_tier or "Thành viên").strip()
+    if cur == "VIP / Doanh nghiệp":
+        return cur
+    if spend >= 100_000_000:
+        earned = "Kim Cương"
+    elif spend >= 50_000_000:
+        earned = "Vàng"
+    elif spend >= 15_000_000:
+        earned = "Bạc"
+    else:
+        earned = "Thành viên"
+    return earned if TIER_RANK.get(earned, 0) > TIER_RANK.get(cur, 0) else cur
+
+
+def _sync_customer_tiers_from_shards() -> None:
+    try:
+        with connect_hq() as hq:
+            custs = fetch_all(hq, "SELECT customer_id, phone, tier FROM customers")
+            if not custs:
+                return
+            by_id = {c["customer_id"]: 0 for c in custs}
+            phone_to_id = {_norm_phone(c.get("phone")): c["customer_id"] for c in custs if _norm_phone(c.get("phone"))}
+            for bn in BRANCH_NODES:
+                try:
+                    with connect_branch(bn.branch_id) as cn:
+                        for o in fetch_all(cn, "SELECT customer_id, phone, status, total FROM orders WHERE status <> 'Đã hủy'"):
+                            cid = o.get("customer_id")
+                            if cid not in by_id:
+                                cid = phone_to_id.get(_norm_phone(o.get("phone")))
+                            if cid in by_id:
+                                by_id[cid] += int(float(o.get("total") or 0))
+                except Exception:
+                    pass
+            for c in custs:
+                cid = c["customer_id"]
+                new_tier = _calc_tier(by_id.get(cid, 0), c.get("tier") or "Thành viên")
+                if new_tier != (c.get("tier") or "Thành viên"):
+                    execute(hq, "UPDATE customers SET tier = %s WHERE customer_id = %s", (new_tier, cid))
+    except Exception:
+        pass
 
 
 def _norm_phone(v: str) -> str:
@@ -1005,6 +1054,16 @@ def get_customer_profile(customer_id: str) -> Optional[Dict[str, Any]]:
                         "total": total_val,
                         "items": o_items,
                     })
+        except Exception:
+            pass
+
+    spend = sum(o["total"] for o in orders_out if o["status"] != "Đã hủy")
+    new_tier = _calc_tier(spend, cust.get("tier") or "Thành viên")
+    if new_tier != (cust.get("tier") or "Thành viên"):
+        try:
+            with connect_hq() as hq:
+                execute(hq, "UPDATE customers SET tier = %s WHERE customer_id = %s", (new_tier, customer_id))
+            cust["tier"] = new_tier
         except Exception:
             pass
 

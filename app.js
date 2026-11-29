@@ -1851,7 +1851,7 @@ function renderPartners() {
                     <td class="fw-600">${c.name}</td>
                     <td>${c.phone}</td>
                     <td class="muted">${c.email}</td>
-                    <td><span class="badge ${c.tier.includes('VIP') || c.tier === 'Vàng' ? 'badge-crimson' : 'badge-neutral'}">${c.tier}</span></td>
+                    <td><span class="badge ${c.tier.includes('VIP') || c.tier === 'Vàng' || c.tier === 'Kim Cương' ? 'badge-crimson' : 'badge-neutral'}">${c.tier}</span></td>
                     <td class="text-center fw-600">${cOrders.length}</td>
                     <td class="text-right fw-600" style="color:var(--primary);">${fmtVND(spent)}</td>
                     <td class="text-right">
@@ -2332,6 +2332,13 @@ function openPOSModal() {
       date: 'Vừa xong', status: 'Hoàn thành',
       items: orderItems
     });
+    const custObj = findCustomer(customerId);
+    if (custObj && custObj.tier !== 'VIP / Doanh nghiệp') {
+      const totalSpent = ORDERS.filter(o => o.customerId === customerId && o.status !== 'Đã hủy').reduce((s, o) => s + orderTotal(o), 0);
+      const rank = { 'Thành viên': 0, 'Bạc': 1, 'Vàng': 2, 'Kim Cương': 3 };
+      const earned = totalSpent >= 100000000 ? 'Kim Cương' : (totalSpent >= 50000000 ? 'Vàng' : (totalSpent >= 15000000 ? 'Bạc' : 'Thành viên'));
+      if ((rank[earned] || 0) > (rank[custObj.tier] || 0)) custObj.tier = earned;
+    }
     pushToBridge();
     closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} (${orderItems.length} dòng SP) cho ${custName}!`);
   };
@@ -2391,7 +2398,7 @@ function openAddCustomerModal() {
       </div>
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Email</label><input name="email" type="email" placeholder="email@domain.com" class="text-input" /></div>
-        <div class="field-group"><label class="field-label">Hạng thành viên</label><select name="tier" class="select-input"><option>Thành viên</option><option>Bạc</option><option>Vàng</option><option>VIP / Doanh nghiệp</option></select></div>
+        <div class="field-group"><label class="field-label">Hạng thành viên</label><select name="tier" class="select-input"><option>Thành viên</option><option>Bạc</option><option>Vàng</option><option>Kim Cương</option><option>VIP / Doanh nghiệp</option></select></div>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
@@ -2420,7 +2427,7 @@ function openEditCustomerModal(cid) {
       </div>
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Email</label><input name="email" type="email" value="${c.email === '-' ? '' : escHtml(c.email)}" class="text-input" /></div>
-        <div class="field-group"><label class="field-label">Hạng thành viên</label><select name="tier" class="select-input">${['Thành viên', 'Bạc', 'Vàng', 'VIP / Doanh nghiệp'].map(t => `<option ${c.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Hạng thành viên</label><select name="tier" class="select-input">${['Thành viên', 'Bạc', 'Vàng', 'Kim Cương', 'VIP / Doanh nghiệp'].map(t => `<option ${c.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>

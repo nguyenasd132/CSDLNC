@@ -595,10 +595,16 @@ def run_tests():
             fresh_page.locator('[data-tab="warranty"]').click()
             check(fresh_page.locator("#war-q").is_visible(), "Warranty lookup tab renders")
             fresh_page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
+            fresh_page.locator("#qty-plus").click()
+            fresh_page.locator("#qty-plus").click()
             fresh_page.locator("#buy-now-btn").click()
             fresh_page.locator("#co-name").wait_for(state="visible")
             check(fresh_page.locator("#co-name").input_value() == "Khách Test Hồ Sơ" and "12 Nguyễn Huệ" in fresh_page.locator("#co-address").input_value(), "Checkout prefilled from logged-in profile")
+            with fresh_page.expect_response(lambda r: "/api/bridge/sync" in r.url and r.status == 200):
+                fresh_page.locator('#checkout-form button[type="submit"]').click()
+            check("Hạng Kim Cương" in fresh_page.locator("#open-auth-btn").inner_text(), "Header auto-upgrades tier to Kim Cương after >= 100M order")
             fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
+            check("Hạng Kim Cương" in fresh_page.locator("#account-root").inner_text() and "Bạn đang ở hạng cao nhất" in fresh_page.locator("#account-root").inner_text(), "Profile banner shows auto-upgraded Hạng Kim Cương & 100% progress")
             fresh_page.locator("#acc-logout-btn").click()
             check(fresh_page.locator("#guest-login-btn").is_visible(), "Logout returns to guest state")
             # Clear localStorage completely to prove backend PostgreSQL auth + profile persistence
@@ -645,7 +651,7 @@ def run_tests():
 
             # Verify Build PC photo uploaded in Scenario 5 is served via MinIO /api/media/hash/<sha256> and save MongoDB log
             fresh_page.locator('.nav-btn[data-tab="orders"]').click()
-            fresh_page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
+            fresh_page.locator('tr:has-text("DH-WEB-"):has-text("1 ảnh") .view-order-btn').first.click()
             build_img_src = fresh_page.locator("#order-build-gallery img").first.get_attribute("src")
             check("/api/media/hash/" in (build_img_src or ""), f"Build PC photo served from MinIO SHA-256 endpoint ({build_img_src})")
             fresh_page.locator("#order-mongo-notes").fill("Đã test Cinebench 2024 đạt 18500 điểm, đi dây nguồn ATX 3.0 gọn")

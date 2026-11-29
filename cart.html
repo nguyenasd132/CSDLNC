@@ -465,6 +465,15 @@
               date: 'Vừa xong', status: 'Chờ xác nhận', total, items
             };
             bridge.webOrders.unshift(lastOrder);
+            const matchedCust = bridge.customers.find(c => c.id === pickedCustId);
+            if (matchedCust) {
+              matchedCust.tier = calcTierBySpend(customerSpend(customerOrders(matchedCust)), matchedCust.tier);
+              const curSess = getSessionCustomer();
+              if (curSess && curSess.id === matchedCust.id) {
+                localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: matchedCust.id, at: Date.now(), customer: { ...matchedCust } }));
+                renderAuthState();
+              }
+            }
             bridge.cart = [];
             saveBridge(bridge);
             step = 3;
