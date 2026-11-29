@@ -373,12 +373,20 @@
       let qty = 1;
       const qtyEl = document.getElementById('qty-val');
       document.getElementById('qty-minus').onclick = () => { if (qty > 1) { qty--; qtyEl.textContent = String(qty); } };
-      document.getElementById('qty-plus').onclick = () => { qty++; qtyEl.textContent = String(qty); };
+      document.getElementById('qty-plus').onclick = () => {
+        if (qty >= chainStock) {
+          showStoreToast(`"${product.name}" chỉ còn tối đa ${chainStock} sản phẩm trong kho!`, 'error');
+          return;
+        }
+        qty++;
+        qtyEl.textContent = String(qty);
+      };
 
       document.getElementById('add-detail-cart').onclick = () => addItemToCart(product.sku, qty);
       document.getElementById('buy-now-btn').onclick = () => {
-        addItemToCart(product.sku, qty);
-        window.location.href = 'cart.html';
+        if (addItemToCart(product.sku, qty)) {
+          window.location.href = 'cart.html';
+        }
       };
 
       initStoreShell({ onBranchChange: renderBranchStock });

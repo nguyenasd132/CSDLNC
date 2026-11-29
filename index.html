@@ -108,9 +108,9 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="db-status-pill">
+        <div class="db-status-pill" title="Chế độ Frontend tĩnh: dữ liệu chuẩn 3NF được lưu qua LocalStorage (chưa kết nối PostgreSQL server)">
           <span class="db-dot"></span>
-          <span>DB: PostgreSQL 16 • Online</span>
+          <span>CSDL Trình duyệt (3NF)</span>
         </div>
         <button id="theme-toggle-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">contrast</span>
@@ -165,6 +165,14 @@
           </div>
         </div>
       </header>
+
+      <div id="role-preview-banner" class="hidden" style="margin:14px 24px 0;padding:10px 14px;border-radius:10px;background:var(--surface-low);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
+          <span class="material-symbols-outlined" style="font-size:18px;color:var(--warning);" aria-hidden="true">verified_user</span>
+          <span id="role-preview-text" class="fw-600">Đang đăng nhập phiên vai trò hạn chế</span>
+        </div>
+        <button id="switch-admin-auth-btn" type="button" class="btn btn-outline btn-sm">Đăng nhập Quản trị viên</button>
+      </div>
 
       <div id="view-container" class="view-container"></div>
     </main>

@@ -388,12 +388,22 @@
 
           document.getElementById('checkout-form').onsubmit = (e) => {
             e.preventDefault();
+            bridge = loadBridge();
             const fd = new FormData(e.target);
             const branchId = fd.get('branch');
             const name = fd.get('name').trim();
             const phone = fd.get('phone').trim();
             const email = fd.get('email').trim() || '-';
             const address = `${fd.get('delivery')}: ${fd.get('address').trim()}`;
+
+            const resolvedItems = bridge.cart.map(resolveCartItem);
+            for (const c of resolvedItems) {
+              const avail = totalStock(c.sku);
+              if (c.qty > avail) {
+                showStoreToast(`"${c.name}" chỉ còn ${avail} sản phẩm trong kho (không đủ ${c.qty})!`, 'error');
+                return;
+              }
+            }
 
             if (!pickedCustId) {
               const ex = bridge.customers.find(c => (c.phone || '').replace(/\s+/g, '') === phone.replace(/\s+/g, ''));
@@ -404,13 +414,17 @@
               }
             }
 
-            const items = bridge.cart.map(rawItem => {
-              const c = resolveCartItem(rawItem);
+            const items = resolvedItems.map(c => {
               if (bridge.inventory[c.sku]) {
-                if ((bridge.inventory[c.sku][branchId] || 0) >= c.qty) bridge.inventory[c.sku][branchId] -= c.qty;
-                else {
-                  const fb = BRANCHES.find(b => (bridge.inventory[c.sku][b.id] || 0) >= c.qty);
-                  if (fb) bridge.inventory[c.sku][fb.id] -= c.qty;
+                let remaining = c.qty;
+                const branchOrder = [branchId, ...BRANCHES.map(b => b.id).filter(id => id !== branchId)];
+                for (const bid of branchOrder) {
+                  if (remaining <= 0) break;
+                  const take = Math.min(bridge.inventory[c.sku][bid] || 0, remaining);
+                  if (take > 0) {
+                    bridge.inventory[c.sku][bid] -= take;
+                    remaining -= take;
+                  }
                 }
               }
               return { sku: c.sku, name: c.name, qty: c.qty, price: c.price };
@@ -451,6 +465,13 @@
 
         panel.innerHTML = bridge.cart.map((rawItem, idx) => {
           const item = resolveCartItem(rawItem);
+          const avail = totalStock(item.sku);
+          const localAvail = getStock(item.sku, bridge.branch);
+          const overStock = item.qty > avail;
+          const stockColor = overStock ? 'var(--primary)' : (avail > 0 ? 'var(--success)' : 'var(--warning)');
+          const stockText = avail === 0
+            ? 'Tạm hết hàng toàn chuỗi'
+            : (overStock ? `Vượt tồn kho! Chỉ còn ${avail} SP` : `Còn ${avail} SP toàn chuỗi (${localAvail} tại ${findBranch(bridge.branch).code})`);
           return `
           <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
             <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 280px;">
@@ -458,14 +479,14 @@
               <div style="display:flex;flex-direction:column;gap:3px;min-width:0;">
                 <span class="mono muted">${item.sku}</span>
                 <a href="product.html?sku=${encodeURIComponent(item.sku)}" class="fw-600" style="font-size:14.5px;text-decoration:none;">${item.name}</a>
-                <span style="font-size:11.5px;font-weight:600;color:var(--success);">Còn hàng • Bảo hành chính hãng</span>
+                <span style="font-size:11.5px;font-weight:600;color:${stockColor};">${stockText}</span>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:16px;flex-shrink:0;">
               <div class="qty-stepper" style="height:34px;">
                 <button type="button" data-idx="${idx}" class="dec-btn" style="width:30px;height:34px;">-</button>
                 <span style="min-width:30px;font-size:13px;">${item.qty}</span>
-                <button type="button" data-idx="${idx}" class="inc-btn" style="width:30px;height:34px;">+</button>
+                <button type="button" data-idx="${idx}" class="inc-btn" style="width:30px;height:34px;" ${item.qty >= avail ? 'disabled' : ''}>+</button>
               </div>
               <span class="fw-600 tabular" style="font-size:16px;color:var(--primary);min-width:118px;text-align:right;">${fmtVND(item.price * item.qty)}</span>
               <button type="button" data-idx="${idx}" class="del-btn icon-btn" aria-label="Xóa sản phẩm" style="border-color:transparent;color:var(--outline);">
@@ -477,7 +498,14 @@
         }).join('');
 
         panel.querySelectorAll('.inc-btn').forEach(b => b.onclick = () => {
-          bridge.cart[Number(b.dataset.idx)].qty += 1;
+          const idx = Number(b.dataset.idx);
+          const item = bridge.cart[idx];
+          const avail = totalStock(item.sku);
+          if (item.qty + 1 > avail) {
+            showStoreToast(`"${item.name || item.sku}" chỉ còn tối đa ${avail} sản phẩm trong kho!`, 'error');
+            return;
+          }
+          item.qty += 1;
           saveBridge(bridge); renderLeftPanel();
         });
         panel.querySelectorAll('.dec-btn').forEach(b => b.onclick = () => {
@@ -513,6 +541,14 @@
       document.getElementById('checkout-btn').onclick = () => {
         if (step === 1) {
           if (bridge.cart.length === 0) return;
+          for (const rawItem of bridge.cart) {
+            const c = resolveCartItem(rawItem);
+            const avail = totalStock(c.sku);
+            if (c.qty > avail) {
+              showStoreToast(`"${c.name}" chỉ còn ${avail} sản phẩm trong kho! Vui lòng giảm số lượng.`, 'error');
+              return;
+            }
+          }
           step = 2;
           renderLeftPanel();
         } else if (step === 2) {

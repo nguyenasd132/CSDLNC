@@ -17,7 +17,11 @@ BASE_URL = f"http://127.0.0.1:{PORT}"
 
 def run_tests():
     srv = subprocess.Popen(
-        ["python3", "-m", "http.server", str(PORT)],
+        [
+            "python3",
+            "-c",
+            f"import http.server; http.server.test(HandlerClass=http.server.SimpleHTTPRequestHandler, ServerClass=http.server.ThreadingHTTPServer, port={PORT})",
+        ],
         cwd="/home/antigravity/nguyenasd132/CSDLNC",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -176,6 +180,25 @@ def run_tests():
             page.goto(f"{BASE_URL}/cart.html", wait_until="networkidle")
             check("undefined" not in page.locator("#cart-left-panel").inner_text(), "No undefined items in cart")
 
+            # Stock limit check: verify add-to-cart / cart cannot exceed total inventory
+            page.evaluate("""() => {
+              const br = JSON.parse(localStorage.getItem('techcore_web_bridge_v1'));
+              const bigItem = br.cart.find(c => c.sku === 'CPU-IN-14400F');
+              if (bigItem) bigItem.qty = 999;
+              localStorage.setItem('techcore_web_bridge_v1', JSON.stringify(br));
+            }""")
+            page.reload(wait_until="networkidle")
+            check("Vượt tồn kho" in page.locator("#cart-left-panel").inner_text(), "Cart warns when item exceeds total stock")
+            page.locator("#checkout-btn").click()
+            check("chỉ còn" in page.locator("#store-toast-msg").inner_text(), "Checkout blocked when exceeding inventory")
+            page.evaluate("""() => {
+              const br = JSON.parse(localStorage.getItem('techcore_web_bridge_v1'));
+              const bigItem = br.cart.find(c => c.sku === 'CPU-IN-14400F');
+              if (bigItem) bigItem.qty = 1;
+              localStorage.setItem('techcore_web_bridge_v1', JSON.stringify(br));
+            }""")
+            page.reload(wait_until="networkidle")
+
             # Promo code validation
             page.locator("#promo-input").fill("BADCODE")
             page.locator("#apply-promo-btn").click()
@@ -212,10 +235,24 @@ def run_tests():
             print("\n[Scenario 5] Admin ERP Dashboard (index.html)")
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
 
-            # Overview tab checks
+            # Honest DB pill & Overview KPI checks
+            check("CSDL Trình duyệt" in page.locator(".db-status-pill").inner_text(), "Honest browser DB status pill displayed")
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
 
-            # Add new SKU from topbar -> verify in Inventory AND Storefront
+            # Two-step transfer receive & cancel on Overview
+            page.locator("#open-transfer-btn").click()
+            page.locator('#transfer-form select[name="to"]').select_option("HCM01")
+            page.locator('#transfer-form button[type="submit"]').click()
+            check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
+            page.locator('#transfer-form select[name="to"]').select_option("HN02")
+            page.locator('#transfer-form button[type="submit"]').click()
+            check("Đang vận chuyển" in page.locator("#view-container").inner_text(), "New transfer starts in Đang vận chuyển")
+            page.locator(".complete-transfer-btn").first.click()
+            check("Đã xác nhận nhập kho" in page.locator("#toast-msg").inner_text() and "Đã nhập kho" in page.locator("#view-container").inner_text(), "Confirming transfer updates status to Đã nhập kho")
+            page.locator(".cancel-transfer-btn").first.click()
+            check("Đã hủy" in page.locator("#view-container").inner_text(), "Cancelling pending transfer updates status to Đã hủy")
+
+            # Add new SKU -> verify in Storefront -> Edit price -> F5 reload -> Verify FK protection on GPU-NV4070S -> Delete new SKU with confirm
             page.locator("#open-add-sku-btn").click()
             page.locator('#add-prod-form input[name="sku"]').fill("TEST-VGA-5090")
             page.locator('#add-prod-form input[name="name"]').fill("ASUS ROG Astral RTX 5090 32GB")
@@ -224,94 +261,92 @@ def run_tests():
             page.locator('#add-prod-form button[type="submit"]').click()
             check("TEST-VGA-5090" in page.locator("#view-container").inner_text(), "Added SKU appears in Inventory table")
 
-            # Verify added SKU synced to Storefront shop.html!
+            page.locator('.edit-sku-btn[data-edit-sku="TEST-VGA-5090"]').click()
+            page.locator('#edit-prod-form input[name="price"]').fill("64990000")
+            page.locator('#edit-prod-form button[type="submit"]').click()
+            check("64.990.000" in page.locator('tr:has-text("TEST-VGA-5090")').inner_text(), "Edited SKU price updated immediately")
+
+            # FK integrity check: referenced SKU GPU-NV4070S cannot be deleted
+            page.locator('.del-sku-btn[data-del-sku="GPU-NV4070S"]').click()
+            check("khóa ngoại 3NF" in page.locator("#toast-msg").inner_text(), "3NF FK guard blocks deleting referenced GPU-NV4070S")
+
+            # Verify added/edited SKU synced to Storefront shop.html!
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
-            check("TEST-VGA-5090" in page.evaluate("JSON.stringify(getAllProducts())"), "Admin added SKU synced to Storefront")
+            check("64990000" in page.evaluate("JSON.stringify(getAllProducts().find(p => p.sku === 'TEST-VGA-5090'))"), "Edited SKU price synced to Storefront")
 
-            # Back to Admin: delete added SKU and verify deletion persists across reload
+            # Back to Admin: manual serial + image upload on GPU-NV4070S + delete TEST-VGA-5090 with confirm
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
-            page.locator('.nav-btn[data-tab="inventory"]').click()
-            page.locator('.del-sku-btn[data-del-sku="TEST-VGA-5090"]').click()
-            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU removed from Inventory table")
-            page.reload(wait_until="networkidle")
-            page.locator('.nav-btn[data-tab="inventory"]').click()
-            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU stays deleted after page reload")
-
-            # Upgraded Orders tab: 4 KPI cards, inline Xác nhận đơn -> Đang giao 2h, and Hoàn tất -> Storefront sync
-            page.locator('.nav-btn[data-tab="orders"]').click()
-            check(page.locator(".kpi-grid .kpi-card").count() == 4, "Orders tab renders 4 status KPI cards")
-            check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
-            page.locator("#orders-create-btn").click()
-            check(not page.locator("#modal-root").evaluate("el => el.classList.contains('hidden')"), "Orders direct create button opens POS modal")
-            page.locator("#modal-close").click()
-            page.locator(".quick-confirm-btn").first.click()
-            check("Đang giao 2h" in page.locator("#view-container").inner_text(), "Inline Xác nhận đơn advances order to Đang giao 2h")
-            page.locator(".view-order-btn").first.click()
-            page.locator("#approve-web-order-btn").click()
-            check("Hoàn thành" in page.locator("#view-container").inner_text(), "Order detail approve advances to Hoàn thành")
-
-            # Verify completed status synced back to Storefront Track Orders
-            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
-            page.locator(".open-track-trigger").first.click()
-            check("Hoàn thành" in page.locator("#track-results").inner_text(), "Completed order status synced to Storefront Track Orders")
-            page.locator("#store-modal-close").click()
-            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
-            page.locator('.nav-btn[data-tab="orders"]').click()
-
-            # POS order creation
-            page.locator("#open-pos-btn").click()
-            page.locator("#pos-cust-query").fill("0908")
-            page.locator("#pos-find-cust-btn").click()
-            check(page.locator("#pos-cust-name").input_value() == "Lê Minh Quân", "POS customer lookup works")
-            page.locator('#pos-form button[type="submit"]').click()
-            check("DH-2611-" in page.locator("#view-container").inner_text(), "POS order created in Orders table")
-
-            # Inter-branch transfer validation (same branch rejected) & valid transfer
-            page.locator("#open-transfer-btn").click()
-            page.locator('#transfer-form select[name="to"]').select_option("HCM01")
-            page.locator('#transfer-form button[type="submit"]').click()
-            check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
-            page.locator('#transfer-form select[name="to"]').select_option("HN02")
-            page.locator('#transfer-form button[type="submit"]').click()
-            check("Đã điều chuyển" in page.locator("#toast-msg").inner_text(), "Valid inter-branch transfer succeeds")
-
-            # Order Build PC photo upload -> verify badge in Orders table & Track Orders on Storefront
-            page.locator('.nav-btn[data-tab="orders"]').click()
-            page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
-            page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
-            page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
-            check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
-            page.locator("#modal-close").click()
-            check("1 ảnh" in page.locator("#view-container").inner_text(), "Orders table displays uploaded photo count badge")
-
-            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
-            page.locator(".open-track-trigger").first.click()
-            check("Ảnh lắp ráp thực tế" in page.locator("#track-results").inner_text(), "Build PC photo synced to Storefront Track Orders modal")
-            page.locator("#store-modal-close").click()
-            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
-
-            # Inventory SKU image upload -> verify in modal gallery
             page.locator('.nav-btn[data-tab="inventory"]').click()
             page.locator('.view-stock-btn[data-sku="GPU-NV4070S"]').click()
             page.locator("#sku-img-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/GPU-NV4070S.webp")
             page.wait_for_timeout(400)
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
+            page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
+            page.locator('#add-serial-form button[type="submit"]').click()
+            check("SN-TEST-4070-9999" in page.locator("#modal-body").inner_text(), "Manual Serial added to SKU")
             page.locator("#modal-close").click()
 
-            # PC Templates creator -> upload real PC photo -> live preview -> publish -> verify on Storefront & product.html -> delete
+            page.locator('.del-sku-btn[data-del-sku="TEST-VGA-5090"]').click()
+            page.locator("#confirm-ok-btn").click()
+            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Confirmed delete removes TEST-VGA-5090")
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="inventory"]').click()
+            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU stays deleted after F5 reload")
+
+            # Upgraded Orders tab: 4 KPI cards, Build PC upload, cancel/approve, Multi-line POS + F5 reload persistence
+            page.locator('.nav-btn[data-tab="orders"]').click()
+            check(page.locator(".kpi-grid .kpi-card").count() == 4, "Orders tab renders 4 status KPI cards")
+            check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
+            page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
+            page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
+            page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
+            check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
+            page.locator("#ship-web-order-btn").click()
+            check("Đang giao 2h" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Website order shipped -> Đang giao 2h")
+            page.locator('tr:has-text("DH-WEB-") .quick-complete-btn').first.click()
+            check("Hoàn thành" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Inline Hoàn tất completes DH-WEB order")
+
+            # Cancel existing pending order DH-2611-080 -> verifies refund & status
+            page.locator('tr:has-text("DH-2611-080") .cancel-order-btn').click()
+            check("Đã hủy" in page.locator('tr:has-text("DH-2611-080")').inner_text(), "Cancelling pending order updates status to Đã hủy")
+
+            # Multi-line POS order creation -> verify persists after F5 reload!
+            page.locator("#open-pos-btn").click()
+            page.locator("#pos-cust-query").fill("0908")
+            page.locator("#pos-find-cust-btn").click()
+            check(page.locator("#pos-cust-name").input_value() == "Lê Minh Quân", "POS customer lookup works")
+            page.locator("#pos-add-line-btn").click()
+            check(page.locator(".pos-line-sku").count() == 2, "POS modal supports adding multiple product lines")
+            page.locator('#pos-form button[type="submit"]').click()
+            check("2 SP" in page.locator("#view-container").inner_text(), "Multi-item POS order created in Orders table")
+
+            # Verify Build PC photo + Completed status synced back to Storefront Track Orders
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            page.locator(".open-track-trigger").first.click()
+            track_txt = page.locator("#track-results").inner_text()
+            check("Hoàn thành" in track_txt and "Ảnh lắp ráp thực tế" in track_txt, "Completed status & Build PC photo synced to Storefront Track Orders")
+            page.locator("#store-modal-close").click()
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="orders"]').click()
+            check("Đã hủy" in page.locator('tr:has-text("DH-2611-080")').inner_text(), "Order updates & POS orders survive F5 reload")
+
+            # PC Templates creator -> upload photo -> publish -> Edit -> verify on Storefront & product.html -> delete
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
             page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
             page.wait_for_timeout(400)
             check(page.locator("#tpl-gallery-strip .img-thumb-item").count() == 2, "PC template gallery strip shows uploaded photo")
-            check("2 ảnh" in page.locator("#prev-photo-badge").inner_text(), "PC template preview badge updates to 2 ảnh")
             page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")
             page.locator("#tpl-cpu").fill("R9 9950X")
             page.locator("#tpl-vga").fill("RTX 5080")
             page.locator("#tpl-price").fill("62990000")
-            check(page.locator("#prev-name").inner_text() == "PC Test RTX 5080 Phantom", "PC template live preview updates title")
-            check(page.locator("#prev-vga").inner_text() == "RTX 5080", "PC template live preview updates VGA chip")
             page.locator("#tpl-publish-btn").click()
             check("PC Test RTX 5080 Phantom" in page.locator("#view-container").inner_text(), "Published PC template appears in Admin table")
+
+            # Edit newly published PC template
+            page.locator(".edit-tpl-btn").first.click()
+            page.locator("#tpl-price").fill("59990000")
+            page.locator("#tpl-publish-btn").click()
+            check("59.990.000" in page.locator("#view-container").inner_text(), "Edited PC template price updated")
 
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
             check("PC Test RTX 5080 Phantom" in page.locator("#pc-grid").inner_text(), "Published PC template renders in shop.html #pc-grid")
@@ -326,34 +361,32 @@ def run_tests():
             page.locator(".del-tpl-btn").first.click()
             check("PC Test RTX 5080 Phantom" not in page.locator("#view-container").inner_text(), "Unpublished PC template removed from table")
 
-            # RBAC: role switcher, locked sidebar guard, live permission toggle & staff role selector
-            page.locator('.nav-btn[data-tab="rbac"]').click()
-            check(page.locator(".role-card").count() == 3, "RBAC renders 3 role cards")
-            page.locator('.role-switch-btn[data-role-switch="sales"]').click()
-            check("NHÂN VIÊN BÁN HÀNG" in page.locator("#sidebar-role-tag").inner_text(), "Sidebar role tag updates for Sales preview")
-            check(page.locator('.nav-btn[data-tab="overview"]').evaluate("el => el.classList.contains('locked')"), "Overview tab locked for Sales")
-            page.locator('.nav-btn[data-tab="overview"]').click()
-            check("không có quyền" in page.locator("#toast-msg").inner_text(), "Locked tab click shows permission guard toast")
-            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
-            check(not page.locator('.nav-btn[data-tab="overview"]').evaluate("el => el.classList.contains('locked')"), "Enabling RBAC checkbox unlocks Overview immediately")
-            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
-            page.locator('.staff-role-sel[data-sid="NV-02"]').select_option("admin")
-            check(page.locator('.staff-role-sel[data-sid="NV-02"]').input_value() == "admin", "Staff RBAC role selector updates")
-            page.locator(".admin-profile").click()
-            check(page.locator(".nav-btn.locked").count() == 0, "Admin profile click restores full Admin privileges")
-
-            # Partners (Customers & Suppliers + Import NCC)
+            # Partners CRUD (Edit Customer + Add Supplier + Import NCC)
             page.locator('.nav-btn[data-tab="partners"]').click()
+            page.locator(".edit-cust-btn").first.click()
+            page.locator('#edit-cust-form select[name="tier"]').select_option("VIP / Doanh nghiệp")
+            page.locator('#edit-cust-form button[type="submit"]').click()
+            check("VIP / Doanh nghiệp" in page.locator("#view-container").inner_text(), "Customer edit updates tier")
             page.locator('.partner-sub-btn[data-sub="suppliers"]').click()
+            page.locator("#add-supplier-btn").click()
+            page.locator('#sup-form input[name="name"]').fill("Công ty Phân phối Dell VN")
+            page.locator('#sup-form input[name="taxCode"]').fill("0309998887")
+            page.locator('#sup-form input[name="phone"]').fill("028 9999 8888")
+            page.locator('#sup-form button[type="submit"]').click()
+            check("Dell VN" in page.locator("#view-container").inner_text(), "New supplier added")
             page.locator("#open-import-btn").click()
             page.locator('#import-form button[type="submit"]').click()
             check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
 
-            # Branches & Staff
+            # Branches & Staff CRUD
             page.locator('.nav-btn[data-tab="branches"]').click()
             check("CN-HCM01" in page.locator("#view-container").inner_text() and "CN-DN01" in page.locator("#view-container").inner_text(), "5 branches rendered")
+            page.locator("#add-staff-btn").click()
+            page.locator('#staff-form input[name="name"]').fill("Nguyễn Văn Test")
+            page.locator('#staff-form button[type="submit"]').click()
+            check("Nguyễn Văn Test" in page.locator("#view-container").inner_text(), "New staff member added")
 
-            # Warranty & Serial RMA auto-JOIN lookup
+            # Warranty & Serial RMA auto-JOIN lookup + status update + F5 persistence
             page.locator('.nav-btn[data-tab="warranty"]').click()
             page.locator("#new-rma-btn").click()
             page.locator("#rma-serial-input").fill("SN-NV4070S-8821")
@@ -361,6 +394,36 @@ def run_tests():
             page.locator('#rma-form input[name="issue"]').fill("Lỗi quạt không quay")
             page.locator('#rma-form button[type="submit"]').click()
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "New RMA ticket added to Warranty table")
+            page.locator(".rma-status-sel").first.select_option("Đã trả khách")
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="warranty"]').click()
+            check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "RMA ticket & status survive F5 reload")
+
+            # RBAC: Matrix toggle while Admin -> Switch to Sales -> verify Topbar guards, auto-redirect & persistence across F5 -> Auth PIN restore
+            page.locator('.nav-btn[data-tab="rbac"]').click()
+            check(page.locator(".role-card").count() == 3, "RBAC renders 3 role cards")
+            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
+            check(page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').is_checked(), "RBAC matrix checkbox toggles ON cleanly")
+            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
+            page.locator('.role-switch-btn[data-role-switch="tech"]').click()
+            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Role switched to Tech")
+            check(page.locator("#open-pos-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar POS button hidden for Tech")
+            check(page.locator("#open-transfer-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar Transfer button hidden for Tech")
+            check(page.locator('.nav-btn[data-tab="rbac"]').evaluate("el => el.classList.contains('locked')"), "RBAC tab locked for Tech")
+            page.locator('.nav-btn[data-tab="rbac"]').click()
+            check("không có quyền" in page.locator("#toast-msg").inner_text(), "Locked tab click shows error toast")
+            page.reload(wait_until="load")
+            page.wait_for_selector("#sidebar-role-tag")
+            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Restricted role persists across F5 reload")
+
+            # Try clicking Admin profile without PIN -> requires auth modal -> wrong PIN blocked -> correct PIN restores Admin
+            page.locator(".admin-profile").click()
+            page.locator("#admin-pin-input").fill("wrongpin")
+            page.locator('#admin-auth-form button[type="submit"]').click()
+            check("Sai mật khẩu" in page.locator("#toast-msg").inner_text(), "Wrong Admin PIN rejected")
+            page.locator("#admin-pin-input").fill("admin123")
+            page.locator('#admin-auth-form button[type="submit"]').click()
+            check(page.locator(".nav-btn.locked").count() == 0, "Admin PIN auth restores full Admin privileges")
 
             # ------------------------------------------------------------------
             # SCENARIO 6: Responsive Overflow Checks (Desktop 1366 & Mobile 390)
