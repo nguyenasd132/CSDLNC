@@ -220,8 +220,11 @@ def run_tests():
             check(page.locator("#checkout-form").is_visible(), "Mua ngay opens shipping form (Step 2) directly")
             lst = page.locator("#co-product-list")
             check(lst.is_visible() and "TTY-PC-7800X3D" in lst.inner_text(), "Step 2 shows ordered product list")
-            y_list = lst.bounding_box()["y"]
-            y_head = page.locator("#cart-left-panel h2", has_text="Thông tin giao hàng").bounding_box()["y"]
+            head = page.locator("#cart-left-panel h2", has_text="Thông tin giao hàng").first
+            head.wait_for(state="visible")
+            page.wait_for_timeout(500)  # let post-hydration re-render settle
+            y_list = page.locator("#co-product-list").bounding_box()["y"]
+            y_head = head.bounding_box()["y"]
             check(y_list < y_head, "Product list is above 'Thông tin giao hàng & Khách hàng (3NF)'")
             page.evaluate("(s) => localStorage.setItem('techcore_web_bridge_v1', s)", saved_bridge)
 
@@ -507,7 +510,7 @@ def run_tests():
                 page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
                 page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {page.url}: {msg.text}") if msg.type == "error" else None)
                 page.set_viewport_size(vp)
-                for path in ["shop.html", "product.html?sku=TTY-PC-7800X3D", "build-pc.html", "cart.html", "index.html"]:
+                for path in ["shop.html", "product.html?sku=TTY-PC-7800X3D", "build-pc.html", "cart.html", "account.html", "index.html"]:
                     page.goto(f"{BASE_URL}/{path}", wait_until="networkidle")
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on {path} (diff={overflow}px)")
@@ -558,6 +561,50 @@ def run_tests():
             check("DH-WEB-" in fresh_orders_txt and "Đã hủy" in fresh_orders_txt, "Fresh browser with empty localStorage loads persisted DH-WEB & cancelled order from PostgreSQL")
             fresh_page.locator('.nav-btn[data-tab="warranty"]').click()
             check("Lỗi quạt không quay" in fresh_page.locator("#view-container").inner_text(), "Fresh browser loads persisted RMA ticket from PostgreSQL shard")
+
+            # Customer account: register -> header shows name -> profile page -> logout/login
+            fresh_page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            fresh_page.locator("#open-auth-btn").click()
+            fresh_page.locator("#tab-register").click()
+            reg_inputs = fresh_page.locator("#form-register input")
+            reg_inputs.nth(0).fill("Khách Test Hồ Sơ")
+            reg_inputs.nth(1).fill("0977111222")
+            reg_inputs.nth(2).fill("matkhau123")
+            fresh_page.locator('#form-register button[type="submit"]').click()
+            check(fresh_page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Register closes the auth modal")
+            check("Khách Test Hồ Sơ" in fresh_page.locator("#open-auth-btn").inner_text(), "Header shows customer name after register")
+            check("Đăng nhập" not in fresh_page.locator("#open-auth-btn").inner_text(), "Header no longer shows 'Đăng nhập / Đăng ký'")
+            fresh_page.locator("#open-auth-btn").click()
+            fresh_page.wait_for_url("**/account.html*")
+            fresh_page.locator("#acc-name").wait_for(state="visible")
+            check("Khách Test Hồ Sơ" in fresh_page.locator("#acc-name").inner_text(), "account.html shows customer profile")
+            fresh_page.locator('[data-tab="benefits"]').click()
+            fresh_page.locator('#profile-form input[name="address"]').fill("12 Nguyễn Huệ, Q.1")
+            fresh_page.locator('#profile-form button[type="submit"]').click()
+            fresh_page.locator('[data-tab="overview"]').click()
+            check("12 Nguyễn Huệ" in fresh_page.locator("#acc-panel").inner_text(), "Profile edit saves default address")
+            fresh_page.locator('[data-tab="orders"]').click()
+            fresh_page.locator('[data-tab="warranty"]').click()
+            check(fresh_page.locator("#war-q").is_visible(), "Warranty lookup tab renders")
+            fresh_page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
+            fresh_page.locator("#buy-now-btn").click()
+            fresh_page.locator("#co-name").wait_for(state="visible")
+            check(fresh_page.locator("#co-name").input_value() == "Khách Test Hồ Sơ" and "12 Nguyễn Huệ" in fresh_page.locator("#co-address").input_value(), "Checkout prefilled from logged-in profile")
+            fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
+            fresh_page.locator("#acc-logout-btn").click()
+            check(fresh_page.locator("#guest-login-btn").is_visible(), "Logout returns to guest state")
+            fresh_page.locator("#open-auth-btn").click()
+            li = fresh_page.locator("#form-login input")
+            li.nth(0).fill("0977 111 222")
+            li.nth(1).fill("saimatkhau")
+            fresh_page.locator('#form-login button[type="submit"]').click()
+            check(not fresh_page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Wrong password keeps modal open")
+            li.nth(1).fill("matkhau123")
+            fresh_page.locator('#form-login button[type="submit"]').click()
+            fresh_page.locator("#acc-name").wait_for(state="visible")
+            check("Khách Test Hồ Sơ" in fresh_page.locator("#open-auth-btn").inner_text(), "Login with correct password updates header and profile in place")
+
+            fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
 
             # ------------------------------------------------------------------
             # SCENARIO 8: Polyglot Unified Management (PostgreSQL + MongoDB + MinIO + SHA-256)

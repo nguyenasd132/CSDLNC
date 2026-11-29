@@ -207,6 +207,7 @@ ALLOWED_STATIC = {
     "product.html",
     "build-pc.html",
     "cart.html",
+    "account.html",
     "index.html",
     "styles.css",
     "shop.css",

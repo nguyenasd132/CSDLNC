@@ -575,10 +575,14 @@ function hydrateStoreFromBackend(forceRefresh = false) {
     .then(remote => {
       if (!remote || remote.clusterMode !== 'postgres_distributed') return false;
       window.__techcoreBackendOnline = true;
+      let sessId = null;
+      try { sessId = (JSON.parse(localStorage.getItem('techtoyou_session')) || {}).customerId || null; } catch (_) {}
       const merged = {
         ...bridge,
         inventory: remote.inventory && Object.keys(remote.inventory).length ? remote.inventory : bridge.inventory,
-        customers: Array.isArray(remote.customers) && remote.customers.length ? remote.customers : bridge.customers,
+        customers: Array.isArray(remote.customers) && remote.customers.length
+          ? [...bridge.customers.filter(lc => !remote.customers.some(rc => rc.id === lc.id)), ...remote.customers.map(rc => (sessId && rc.id === sessId && bridge.customers.find(lc => lc.id === sessId)) || rc)]
+          : bridge.customers,
         webOrders: Array.isArray(remote.webOrders) ? remote.webOrders : bridge.webOrders,
         customProducts: Array.isArray(remote.customProducts) ? remote.customProducts : bridge.customProducts,
         deletedSkus: Array.isArray(remote.deletedSkus) ? remote.deletedSkus : bridge.deletedSkus,
@@ -758,6 +762,100 @@ function openTrackOrdersModal() {
   });
 }
 
+/* ==========================================================================
+   Customer account session (demo auth stored in localStorage)
+   ========================================================================== */
+const SESSION_KEY = 'techtoyou_session';
+const ACCOUNTS_KEY = 'techtoyou_accounts';
+const TIER_ORDER = ['Thành viên', 'Bạc', 'Vàng', 'Kim Cương'];
+const TIER_MIN_SPEND = { 'Thành viên': 0, 'Bạc': 15000000, 'Vàng': 50000000, 'Kim Cương': 100000000 };
+
+function normPhone(v) { return String(v || '').replace(/\D+/g, ''); }
+function pwHash(v) { try { return btoa(unescape(encodeURIComponent('tty$' + v))); } catch (_) { return String(v); } }
+function loadAccounts() { try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {}; } catch (_) { return {}; } }
+function saveAccounts(a) { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(a)); }
+
+function getSessionCustomer() {
+  try {
+    const sess = JSON.parse(localStorage.getItem(SESSION_KEY));
+    if (!sess || !sess.customerId) return null;
+    const found = (bridge.customers || []).find(c => c.id === sess.customerId);
+    if (found) { sess.customer = { ...found }; localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); return found; }
+    return sess.customer || null;
+  } catch (_) { return null; }
+}
+
+async function storeLogin(identifier, password) {
+  try { await hydrateStoreFromBackend(); } catch (_) {}
+  bridge = loadBridge();
+  const raw = String(identifier || '').trim();
+  const phone = normPhone(raw);
+  const email = raw.toLowerCase();
+  const cust = bridge.customers.find(c => (phone.length >= 8 && normPhone(c.phone) === phone) || (raw.includes('@') && String(c.email || '').toLowerCase() === email));
+  if (!cust) return { ok: false, message: 'Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới.' };
+  const acc = loadAccounts()[cust.id];
+  // Registered accounts verify the password; seeded ERP customers (no password yet) accept any password in this demo.
+  if (acc && acc.pw !== pwHash(password)) return { ok: false, message: 'Mật khẩu không đúng.' };
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
+  return { ok: true, customer: cust };
+}
+
+async function storeRegister(name, phoneRaw, password) {
+  try { await hydrateStoreFromBackend(); } catch (_) {}
+  bridge = loadBridge();
+  name = String(name || '').trim();
+  const phone = normPhone(phoneRaw);
+  if (!name) return { ok: false, message: 'Vui lòng nhập họ và tên.' };
+  if (phone.length < 9 || phone.length > 11) return { ok: false, message: 'Số điện thoại không hợp lệ.' };
+  if (String(password || '').length < 6) return { ok: false, message: 'Mật khẩu tối thiểu 6 ký tự.' };
+  const accounts = loadAccounts();
+  let cust = bridge.customers.find(c => normPhone(c.phone) === phone);
+  if (cust && accounts[cust.id]) return { ok: false, message: 'Số điện thoại này đã có tài khoản. Vui lòng đăng nhập.' };
+  if (!cust) {
+    cust = { id: 'KH-' + String(Date.now()).slice(-6), name, phone: phoneRaw.trim(), email: '', address: '', tier: 'Thành viên' };
+    bridge.customers.unshift(cust);
+    saveBridge(bridge);
+  }
+  accounts[cust.id] = { pw: pwHash(password) };
+  saveAccounts(accounts);
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
+  return { ok: true, customer: cust };
+}
+
+function storeLogout() { localStorage.removeItem(SESSION_KEY); renderAuthState(); }
+
+function renderAuthState() {
+  const btn = document.getElementById('open-auth-btn');
+  if (!btn) return;
+  const cust = getSessionCustomer();
+  const label = btn.querySelector('span:not(.material-symbols-outlined)');
+  const icon = btn.querySelector('.material-symbols-outlined');
+  if (cust) {
+    if (label) label.textContent = `${cust.name} • Hạng ${cust.tier || 'Thành viên'}`;
+    if (icon) icon.style.fontVariationSettings = "'FILL' 1";
+    btn.title = 'Mở hồ sơ khách hàng';
+    btn.classList.add('highlight');
+    btn.dataset.loggedIn = '1';
+  } else {
+    if (label) label.textContent = 'Đăng nhập / Đăng ký';
+    if (icon) icon.style.fontVariationSettings = '';
+    btn.title = '';
+    btn.classList.remove('highlight');
+    delete btn.dataset.loggedIn;
+  }
+}
+
+function customerOrders(cust) {
+  if (!cust) return [];
+  const ph = normPhone(cust.phone);
+  return (bridge.webOrders || []).filter(o => o.customerId === cust.id || (ph && normPhone(o.phone) === ph));
+}
+
+function customerSpend(orders) {
+  return orders.filter(o => o.status !== 'Đã hủy').reduce((s, o) => s + Number(o.total || 0), 0);
+}
+
+
 function initStoreShell(options = {}) {
   updateHeaderCartCount();
   if (typeof options.onHydrated === 'function') {
@@ -796,7 +894,10 @@ function initStoreShell(options = {}) {
   const authModal = document.getElementById('auth-modal');
   const openAuthBtn = document.getElementById('open-auth-btn');
   const closeAuthBtn = document.getElementById('close-auth-btn');
-  if (openAuthBtn && authModal) openAuthBtn.onclick = () => authModal.classList.remove('hidden');
+  if (openAuthBtn && authModal) openAuthBtn.onclick = () => {
+    if (getSessionCustomer()) window.location.href = 'account.html';
+    else authModal.classList.remove('hidden');
+  };
   if (closeAuthBtn && authModal) closeAuthBtn.onclick = () => authModal.classList.add('hidden');
   if (authModal) authModal.onclick = (e) => { if (e.target === authModal) authModal.classList.add('hidden'); };
 
@@ -819,19 +920,33 @@ function initStoreShell(options = {}) {
     };
   }
   if (formLogin) {
-    formLogin.onsubmit = (e) => {
+    formLogin.onsubmit = async (e) => {
       e.preventDefault();
+      const [idInput, pwInput] = formLogin.querySelectorAll('input');
+      const res = await storeLogin(idInput.value, pwInput.value);
+      if (!res.ok) { showStoreToast(res.message, 'error'); return; }
+      formLogin.reset();
       if (authModal) authModal.classList.add('hidden');
-      showStoreToast('Đăng nhập tài khoản TechToYou thành công!');
+      renderAuthState();
+      window.dispatchEvent(new Event('tty-auth-change'));
+      showStoreToast(`Xin chào ${res.customer.name}, đăng nhập thành công!`);
     };
   }
   if (formReg) {
-    formReg.onsubmit = (e) => {
+    formReg.onsubmit = async (e) => {
       e.preventDefault();
+      const [nameInput, phoneInput, pwInput] = formReg.querySelectorAll('input');
+      const res = await storeRegister(nameInput.value, phoneInput.value, pwInput.value);
+      if (!res.ok) { showStoreToast(res.message, 'error'); return; }
+      formReg.reset();
       if (authModal) authModal.classList.add('hidden');
-      showStoreToast('Tạo tài khoản TechToYou thành công!');
+      renderAuthState();
+      window.dispatchEvent(new Event('tty-auth-change'));
+      showStoreToast(`Tạo tài khoản thành công! Xin chào ${res.customer.name}.`);
     };
   }
+  renderAuthState();
+  onBridgeHydrated(renderAuthState);
 
   // Generic modal close
   const modalRoot = document.getElementById('store-modal-root');

@@ -400,6 +400,19 @@
             b.className = 'badge badge-success';
           };
 
+          // Logged-in customer: prefill recipient info from the account profile
+          const sessCust = getSessionCustomer();
+          if (sessCust) {
+            pickedCustId = sessCust.id;
+            document.getElementById('co-name').value = sessCust.name;
+            document.getElementById('co-phone').value = sessCust.phone;
+            document.getElementById('co-email').value = sessCust.email || '';
+            if (sessCust.address) document.getElementById('co-address').value = sessCust.address;
+            const b = document.getElementById('co-cust-badge');
+            b.textContent = `Khách cũ · ${sessCust.id}`;
+            b.className = 'badge badge-success';
+          }
+
           document.getElementById('checkout-form').onsubmit = (e) => {
             e.preventDefault();
             bridge = loadBridge();

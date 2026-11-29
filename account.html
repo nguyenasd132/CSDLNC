@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Hồ sơ khách hàng TechToYou — Lịch sử đơn hàng, tra cứu bảo hành điện tử, quyền lợi hạng thành viên." />
+  <title>Hồ sơ khách hàng — TechToYou</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shop.css" />
+  <style>
+    .acc-hero { background: var(--brand-navy); color: #fff; border-radius: var(--radius-lg); padding: 24px; display: grid; gap: 22px; grid-template-columns: 1fr; align-items: center; }
+    @media (min-width: 900px) { .acc-hero { grid-template-columns: 6fr 6fr; } }
+    .acc-avatar { width: 64px; height: 64px; border-radius: 12px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex-shrink: 0; }
+    .acc-progress { height: 8px; border-radius: 9999px; background: rgba(255,255,255,.2); overflow: hidden; }
+    .acc-progress > i { display: block; height: 100%; background: #FBBF24; border-radius: 9999px; }
+    .acc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .acc-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px; min-width: 0; }
+    .acc-stat .v { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+    .acc-layout { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
+    @media (min-width: 900px) { .acc-layout { grid-template-columns: 260px 1fr; } }
+    .acc-nav { display: flex; flex-direction: column; gap: 4px; padding: 10px; }
+    .acc-nav button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font: inherit; color: var(--text); text-align: left; }
+    .acc-nav button.active { background: var(--primary-container, #FDE8EA); color: var(--primary); font-weight: 600; }
+    .acc-nav button:hover:not(.active) { background: var(--surface-low); }
+    @media (max-width: 899px) { .acc-nav { flex-direction: row; overflow-x: auto; } .acc-nav button { white-space: nowrap; } }
+    .acc-order { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-low); display: flex; flex-direction: column; gap: 8px; }
+    .acc-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 9999px; background: var(--surface); cursor: pointer; font: inherit; font-size: 13px; }
+    .acc-chip.active { background: var(--brand-navy); color: #fff; border-color: var(--brand-navy); }
+    .acc-table-wrap { overflow-x: auto; }
+    .acc-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .acc-table th, .acc-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .acc-table td.wrap { white-space: normal; }
+    .acc-tiers { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    @media (min-width: 700px) { .acc-tiers { grid-template-columns: repeat(3, 1fr); } }
+    .acc-tier { border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: var(--surface); }
+    .acc-tier.current { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(200,30,43,.14); }
+    .acc-sec { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  </style>
+</head>
+<body>
+  <div class="store-shell">
+    <!-- Top Utility Bar -->
+    <div class="utility-bar">
+      <div class="store-container utility-inner">
+        <div class="utility-links">
+          <a href="shop.html#showroom" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+            <span>Hệ thống Showroom</span>
+          </a>
+          <a href="build-pc.html" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">build</span>
+            <span>Tư vấn Build PC</span>
+          </a>
+          <button type="button" class="utility-link open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+            <span>Tra cứu đơn hàng</span>
+          </button>
+          <a href="index.html" class="utility-link highlight">
+            <span class="material-symbols-outlined" aria-hidden="true">database</span>
+            <span>Quản trị ERP / CSDL</span>
+          </a>
+        </div>
+        <div class="utility-links">
+          <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
+            <option value="HCM01">CN-HCM01 · Q.1, TP.HCM</option>
+            <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM</option>
+            <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội</option>
+            <option value="HN02">CN-HN02 · Hai Bà Trưng, HN</option>
+            <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng</option>
+          </select>
+          <span class="utility-link tabular" style="cursor:default;">
+            <span class="material-symbols-outlined" aria-hidden="true">support_agent</span>
+            <span>Hotline: 1900.6868</span>
+          </span>
+          <button type="button" id="theme-toggle-btn" class="utility-link" aria-label="Đổi giao diện Sáng / Tối">
+            <span class="material-symbols-outlined" aria-hidden="true">contrast</span>
+          </button>
+          <button type="button" id="open-auth-btn" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+            <span>Đăng nhập / Đăng ký</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Sticky Header -->
+    <header class="store-header">
+      <div class="store-container store-header-inner">
+        <a href="shop.html" class="store-logo">
+          <div class="store-logo-mark" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill" style="font-size:24px;">memory</span>
+          </div>
+          <div>
+            <div class="store-logo-name">TechToYou</div>
+            <div class="store-logo-sub">TECHTOYOU.VN</div>
+          </div>
+        </a>
+
+        <div class="store-search-wrap">
+          <form id="header-search-form" class="store-search-form">
+            <input id="header-search-input" type="search" autocomplete="off" class="store-search-input" placeholder="Tìm thêm linh kiện, màn hình, gaming gear..." />
+            <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
+
+          <div id="search-dropdown" class="search-dropdown hidden">
+            <div class="search-chips-bar">
+              <span class="muted fw-600">Tìm nhanh:</span>
+              <button type="button" class="search-chip" data-q="RTX 5070">RTX 5070</button>
+              <button type="button" class="search-chip" data-q="DDR5">RAM DDR5</button>
+            </div>
+            <div id="search-results-list" class="search-results-list"></div>
+          </div>
+        </div>
+
+        <div class="store-actions">
+          <a href="build-pc.html" class="header-action-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">desktop_windows</span>
+            <div>
+              <div class="header-action-sub">Xây dựng</div>
+              <div class="header-action-title">Cấu hình PC</div>
+            </div>
+          </a>
+          <a href="cart.html" id="cart-button" class="cart-btn">
+            <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span>
+            <span>Giỏ hàng</span>
+            <span id="cart-count" class="cart-count-pill" role="status">0</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="account" class="store-container store-main">
+      <div id="account-root"></div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="store-footer">
+      <div class="footer-bottom">
+        © 2026 Công ty TNHH Công nghệ TechToYou. Bản quyền được bảo hộ.
+      </div>
+    </footer>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h2 class="modal-title"><span class="material-symbols-outlined" style="color:var(--inverse-primary);">person</span><span>Tài khoản TechToYou</span></h2>
+        <button id="close-auth-btn" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="auth-tab active">Đăng nhập</button>
+          <button type="button" id="tab-register" class="auth-tab">Đăng ký</button>
+        </div>
+        <form id="form-login" class="field-group" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Email hoặc SĐT</span><input type="text" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Nhập mật khẩu" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Đăng nhập ngay</button>
+        </form>
+        <form id="form-register" class="field-group hidden" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Họ và tên</span><input type="text" required placeholder="Nguyễn Minh Quân" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Số điện thoại</span><input type="tel" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Tối thiểu 6 ký tự" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Tạo tài khoản</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal -->
+  <div id="store-modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="store-modal-title" class="modal-title"></h2>
+        <button id="store-modal-close" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div id="store-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="store-toast" class="toast hidden">
+    <span class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+    <span id="store-toast-msg">Đã cập nhật giỏ hàng!</span>
+  </div>
+
+  <script src="store-data.js"></script>
+  <script>
+    (function () {
+      const TABS = [
+        { id: 'overview', icon: 'dashboard', label: 'Tổng quan' },
+        { id: 'orders', icon: 'receipt_long', label: 'Lịch sử đơn hàng' },
+        { id: 'warranty', icon: 'verified_user', label: 'Tra cứu bảo hành' },
+        { id: 'benefits', icon: 'workspace_premium', label: 'Quyền lợi & Tài khoản' }
+      ];
+      let tab = (location.hash || '').replace('#', '');
+      if (!TABS.some(t => t.id === tab)) tab = 'overview';
+      let orderFilter = 'all';
+      let warrantyQuery = '';
+      const root = document.getElementById('account-root');
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      const initials = n => String(n || '?').trim().split(/\s+/).slice(-2).map(w => w[0]).join('').toUpperCase();
+      const statusCls = st => st === 'Hoàn thành' ? 'badge-success' : (st === 'Đã hủy' ? 'badge-error' : (st === 'Đang giao 2h' || st === 'Đang lắp ráp' ? 'badge-info' : 'badge-warning'));
+      const isActive = st => st !== 'Hoàn thành' && st !== 'Đã hủy';
+
+      function mySerials(orders) {
+        let all = [];
+        try { all = (JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}).serials || []; } catch (_) {}
+        const ids = new Set(orders.map(o => o.id));
+        return all.filter(s => ids.has(s.orderId) && (s.status === 'DaBan' || s.status === 'BaoHanh'));
+      }
+      function parseDMY(s) { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
+
+      function renderGuest() {
+        root.innerHTML = `
+          <section class="card" style="text-align:center;padding:40px 20px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+            <span class="material-symbols-outlined" style="font-size:48px;color:var(--primary);">account_circle</span>
+            <h1 class="font-display" style="margin:0;font-size:26px;">Hồ sơ khách hàng</h1>
+            <p class="muted" style="margin:0;max-width:440px;">Đăng nhập để xem lịch sử đơn hàng, tra cứu bảo hành điện tử và quản lý thông tin giao hàng mặc định.</p>
+            <button id="guest-login-btn" type="button" class="btn btn-primary btn-lg">Đăng nhập / Đăng ký</button>
+          </section>`;
+        document.getElementById('guest-login-btn').onclick = () => document.getElementById('auth-modal').classList.remove('hidden');
+      }
+
+      function render() {
+        bridge = loadBridge();
+        const cust = getSessionCustomer();
+        if (!cust) return renderGuest();
+        const orders = customerOrders(cust);
+        const spend = customerSpend(orders);
+        const serials = mySerials(orders);
+        const tier = cust.tier || 'Thành viên';
+        const tIdx = Math.max(0, TIER_ORDER.indexOf(tier));
+        const next = TIER_ORDER[tIdx + 1];
+        const pct = next ? Math.min(100, Math.round(spend / TIER_MIN_SPEND[next] * 100)) : 100;
+        const active = orders.filter(o => isActive(o.status)).length;
+
+        root.innerHTML = `
+          <section class="acc-hero">
+            <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+              <div class="acc-avatar">${esc(initials(cust.name))}</div>
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h1 id="acc-name" class="font-display" style="margin:0;font-size:26px;">${esc(cust.name)}</h1>
+                  <span class="badge badge-warning">Hạng ${esc(tier)}</span>
+                </div>
+                <div style="opacity:.85;font-size:13px;overflow-wrap:anywhere;">${esc(cust.phone)}${cust.email ? ' • ' + esc(cust.email) : ''} • Mã KH ${esc(cust.id)}</div>
+                <button id="acc-logout-btn" type="button" class="btn btn-ghost-dark btn-sm" style="margin-top:8px;">Đăng xuất</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;font-size:13px;">
+                <span>${next ? `Tiến trình lên Hạng ${next} (${fmtVND(TIER_MIN_SPEND[next])})` : 'Bạn đang ở hạng cao nhất'}</span><strong>${pct}%</strong>
+              </div>
+              <div class="acc-progress"><i style="width:${pct}%"></i></div>
+            </div>
+          </section>
+
+          <section class="acc-stats">
+            <div class="acc-stat"><div class="muted">Tổng chi tiêu</div><div class="v" style="color:var(--primary);">${fmtVND(spend)}</div></div>
+            <div class="acc-stat"><div class="muted">Đơn hàng đã đặt</div><div class="v">${orders.length} đơn</div><div class="muted" style="font-size:12px;">${active} đơn đang xử lý</div></div>
+            <div class="acc-stat"><div class="muted">Thiết bị bảo hành</div><div class="v">${serials.length} thiết bị</div></div>
+          </section>
+
+          <div class="acc-layout">
+            <nav class="card acc-nav" aria-label="Menu tài khoản">
+              ${TABS.map(t => `<button type="button" data-tab="${t.id}" class="${t.id === tab ? 'active' : ''}"><span class="material-symbols-outlined">${t.icon}</span>${t.label}</button>`).join('')}
+            </nav>
+            <section id="acc-panel" class="card card-flush"></section>
+          </div>`;
+
+        root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, '', '#' + tab); render(); });
+        document.getElementById('acc-logout-btn').onclick = () => { storeLogout(); showStoreToast('Đã đăng xuất.'); render(); };
+        const panel = document.getElementById('acc-panel');
+        if (tab === 'overview') panelOverview(panel, cust, orders);
+        else if (tab === 'orders') panelOrders(panel, orders);
+        else if (tab === 'warranty') panelWarranty(panel, serials);
+        else panelBenefits(panel, cust, tier);
+      }
+
+      function orderCard(o) {
+        return `
+          <div class="acc-order">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mono fw-600" style="color:var(--tertiary);">#${esc(o.id)} • ${esc(o.date || '')}</span>
+              <span class="badge ${statusCls(o.status)}">${esc(o.status)}</span>
+            </div>
+            <div style="font-size:14px;">${(o.items || []).map(i => `${esc(i.name)} <span class="muted">×${i.qty}</span>`).join('<br>')}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong class="tabular" style="color:var(--primary);">${fmtVND(o.total)}</strong>
+              <span style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-outline btn-sm" data-detail="${esc(o.id)}">Xem chi tiết</button>
+                <button type="button" class="btn btn-primary btn-sm" data-rebuy="${esc(o.id)}">Mua lại</button>
+              </span>
+            </div>
+          </div>`;
+      }
+      function wireOrderButtons(scope, orders) {
+        scope.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => {
+          const o = orders.find(x => x.id === b.dataset.detail); if (!o) return;
+          const br = findBranch(o.branch);
+          openStoreModal('Chi tiết đơn ' + o.id, `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div><span class="badge ${statusCls(o.status)}">${esc(o.status)}</span> <span class="muted">${esc(o.date || '')} · Chi nhánh ${esc(br.code)}</span></div>
+              <div class="muted">${esc(o.customerName)} (${esc(o.phone)}) · ${esc(o.address)}</div>
+              <div class="muted">Thanh toán: ${esc(o.paymentMethod || '—')}</div>
+              ${(o.items || []).map(i => `<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--border);padding-top:8px;"><span>${esc(i.name)} <span class="muted">×${i.qty}</span></span><strong class="tabular">${fmtVND(i.price * i.qty)}</strong></div>`).join('')}
+              <div style="display:flex;justify-content:space-between;border-top:2px solid var(--border);padding-top:8px;"><strong>Tổng thanh toán</strong><strong style="color:var(--primary);">${fmtVND(o.total)}</strong></div>
+            </div>`);
+        });
+        scope.querySelectorAll('[data-rebuy]').forEach(b => b.onclick = () => {
+          const o = orders.find(x => x.id === b.dataset.rebuy); if (!o) return;
+          let ok = true;
+          (o.items || []).forEach(i => { if (!addItemToCart(i.sku, i.qty)) ok = false; });
+          if (ok) window.location.href = 'cart.html';
+        });
+      }
+
+      function panelOverview(panel, cust, orders) {
+        panel.innerHTML = `
+          <div class="acc-sec">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h2 class="font-display" style="margin:0;font-size:20px;">Địa chỉ giao hàng mặc định</h2>
+              <button type="button" id="ov-edit" class="btn btn-outline btn-sm">Chỉnh sửa</button>
+            </div>
+            <div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);">
+              <div class="fw-600">${esc(cust.name)} <span class="badge badge-neutral">Mặc định</span></div>
+              <div>${esc(cust.phone)}</div>
+              <div class="muted">${cust.address ? esc(cust.address) + (cust.province ? ', ' + esc(cust.province) : '') : 'Chưa có địa chỉ. Hãy cập nhật để đặt hàng nhanh hơn.'}</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2 class="font-display" style="margin:0;font-size:20px;">Đơn hàng gần đây</h2>
+              <button type="button" id="ov-all" class="btn btn-outline btn-sm">Xem toàn bộ lịch sử ›</button>
+            </div>
+            <div id="ov-orders" style="display:flex;flex-direction:column;gap:10px;">
+              ${orders.length ? orders.slice(0, 2).map(orderCard).join('') : '<div class="muted" style="padding:16px;text-align:center;">Bạn chưa có đơn hàng nào. <a href="shop.html" style="color:var(--primary);">Mua sắm ngay →</a></div>'}
+            </div>
+            <div style="padding:14px;border:1px dashed var(--primary);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span><span class="material-symbols-outlined" style="vertical-align:middle;color:var(--primary);">cleaning_services</span> Ưu đãi riêng: Miễn phí vệ sinh &amp; tra keo tản nhiệt PC tại Showroom (HSD 31/12/2026)</span>
+              <button type="button" id="ov-copy" class="btn btn-outline btn-sm mono">TTY_VS_FREE</button>
+            </div>
+          </div>`;
+        document.getElementById('ov-edit').onclick = () => { tab = 'benefits'; history.replaceState(null, '', '#benefits'); render(); };
+        document.getElementById('ov-all').onclick = () => { tab = 'orders'; history.replaceState(null, '', '#orders'); render(); };
+        document.getElementById('ov-copy').onclick = () => { try { navigator.clipboard.writeText('TTY_VS_FREE'); } catch (_) {} showStoreToast('Đã sao chép mã TTY_VS_FREE'); };
+        wireOrderButtons(panel, orders);
+      }
+
+      function panelOrders(panel, orders) {
+        const counts = { all: orders.length, active: orders.filter(o => isActive(o.status)).length, done: orders.filter(o => o.status === 'Hoàn thành').length };
+        const list = orders.filter(o => orderFilter === 'all' || (orderFilter === 'active' && isActive(o.status)) || (orderFilter === 'done' && o.status === 'Hoàn thành'));
+        panel.innerHTML = `
+          <div class="acc-sec">
+            <h2 class="font-display" style="margin:0;font-size:20px;">Lịch sử đơn hàng đã mua</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="acc-chip ${orderFilter === 'all' ? 'active' : ''}" data-f="all">Tất cả (${counts.all})</button>
+              <button type="button" class="acc-chip ${orderFilter === 'active' ? 'active' : ''}" data-f="active">Đang xử lý (${counts.active})</button>
+              <button type="button" class="acc-chip ${orderFilter === 'done' ? 'active' : ''}" data-f="done">Đã hoàn tất (${counts.done})</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              ${list.length ? list.map(orderCard).join('') : '<div class="muted" style="padding:20px;text-align:center;">Không có đơn hàng nào trong mục này.</div>'}
+            </div>
+          </div>`;
+        panel.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { orderFilter = b.dataset.f; render(); });
+        wireOrderButtons(panel, orders);
+      }
+
+      function panelWarranty(panel, serials) {
+        panel.innerHTML = `
+          <div class="acc-sec">
+            <h2 class="font-display" style="margin:0;font-size:20px;">Tra cứu bảo hành điện tử</h2>
+            <p class="muted" style="margin:0;">Nhập số Serial (S/N) hoặc tên linh kiện để kiểm tra thời hạn bảo hành chính hãng.</p>
+            <input id="war-q" class="text-input" placeholder="VD: SN-NV4070S hoặc RTX 4070..." value="${esc(warrantyQuery)}" />
+            <div class="acc-table-wrap"><table class="acc-table"><thead><tr><th>Mã Serial (S/N)</th><th>Thiết bị / Linh kiện</th><th>Ngày mua</th><th>Hạn bảo hành</th><th>Trạng thái</th></tr></thead><tbody id="war-body"></tbody></table></div>
+          </div>`;
+        const body = document.getElementById('war-body');
+        const draw = () => {
+          const q = warrantyQuery.trim().toLowerCase();
+          const rows = serials.filter(s => !q || s.serial.toLowerCase().includes(q) || (findProduct(s.sku)?.name || s.sku).toLowerCase().includes(q));
+          body.innerHTML = rows.length ? rows.map(s => {
+            const end = parseDMY(s.warrantyEnd);
+            const valid = end ? end >= new Date() : true;
+            const state = s.status === 'BaoHanh' ? ['Đang bảo hành sửa chữa', 'badge-info'] : (valid ? ['Còn bảo hành', 'badge-success'] : ['Hết hạn', 'badge-error']);
+            return `<tr><td class="mono fw-600">${esc(s.serial)}</td><td class="wrap">${esc(findProduct(s.sku)?.name || s.sku)}</td><td>${esc(s.soldDate)}</td><td>${esc(s.warrantyEnd)}</td><td><span class="badge ${state[1]}">${state[0]}</span></td></tr>`;
+          }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center;padding:20px;white-space:normal;">${serials.length ? 'Không tìm thấy thiết bị khớp từ khóa.' : 'Chưa có thiết bị nào được cấp Serial. Serial được cấp khi đơn hàng được duyệt và xuất kho tại ERP.'}</td></tr>`;
+        };
+        document.getElementById('war-q').oninput = e => { warrantyQuery = e.target.value; draw(); };
+        draw();
+      }
+
+      function panelBenefits(panel, cust, tier) {
+        const perks = {
+          'Bạc': ['Từ 15 triệu', 'Miễn phí giao hàng tiêu chuẩn và giảm 1% khi mua Gaming Gear.'],
+          'Vàng': ['Từ 50 triệu', 'Giảm thêm 3% linh kiện, giao nhanh 2h miễn phí, vệ sinh PC trọn đời & quà sinh nhật 500.000₫.'],
+          'Kim Cương': ['Từ 100 triệu', 'Giảm thêm 5% toàn bộ đơn hàng, ưu tiên đặt trước GPU mới và bảo hành tận nhà trong ngày.']
+        };
+        const provinces = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng'];
+        panel.innerHTML = `
+          <div class="acc-sec">
+            <h2 class="font-display" style="margin:0;font-size:20px;">Quyền lợi hạng thành viên</h2>
+            <div class="acc-tiers">
+              ${Object.entries(perks).map(([k, v]) => `<div class="acc-tier ${k === tier ? 'current' : ''}"><div class="fw-600">Hạng ${k} ${k === tier ? '<span class="badge badge-crimson">Hạng hiện tại</span>' : ''}</div><div class="muted" style="font-size:12px;">${v[0]}</div><p style="margin:6px 0 0;font-size:13px;">${v[1]}</p></div>`).join('')}
+            </div>
+            <h2 class="font-display" style="margin:8px 0 0;font-size:20px;">Thông tin cá nhân &amp; Địa chỉ giao hàng mặc định</h2>
+            <form id="profile-form" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="form-grid-2">
+                <label class="field-group"><span class="field-label">Họ và tên</span><input name="name" required class="text-input" value="${esc(cust.name)}" /></label>
+                <label class="field-group"><span class="field-label">Số điện thoại</span><input name="phone" required class="text-input" value="${esc(cust.phone)}" /></label>
+                <label class="field-group"><span class="field-label">Email nhận hóa đơn VAT</span><input name="email" type="email" class="text-input" value="${esc(cust.email || '')}" /></label>
+                <label class="field-group"><span class="field-label">Tỉnh / Thành phố mặc định</span>
+                  <select name="province" class="select-input"><option value="">— Chọn —</option>${provinces.map(p => `<option ${cust.province === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+              </div>
+              <label class="field-group"><span class="field-label">Địa chỉ giao hàng mặc định</span><input name="address" class="text-input" value="${esc(cust.address || '')}" /></label>
+              <div><button type="submit" class="btn btn-primary"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:middle;">save</span> Lưu thay đổi</button></div>
+            </form>
+          </div>`;
+        document.getElementById('profile-form').onsubmit = e => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const phone = String(fd.get('phone')).trim();
+          const dup = bridge.customers.find(c => c.id !== cust.id && normPhone(c.phone) === normPhone(phone));
+          if (normPhone(phone).length < 9) return showStoreToast('Số điện thoại không hợp lệ.', 'error');
+          if (dup) return showStoreToast('Số điện thoại đã thuộc về khách hàng khác.', 'error');
+          const target = bridge.customers.find(c => c.id === cust.id);
+          Object.assign(target, { name: String(fd.get('name')).trim(), phone, email: String(fd.get('email')).trim(), province: String(fd.get('province')), address: String(fd.get('address')).trim() });
+          saveBridge(bridge);
+          renderAuthState();
+          showStoreToast('Đã lưu thay đổi thông tin cá nhân!');
+          render();
+        };
+      }
+
+      window.addEventListener('tty-auth-change', render);
+      initStoreShell({ onHydrated: render });
+      render();
+    })();
+  </script>
+</body>
+</html>
