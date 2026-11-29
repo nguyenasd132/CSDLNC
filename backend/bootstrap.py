@@ -67,10 +67,27 @@ CREATE TABLE IF NOT EXISTS rbac_perms (
 
 CREATE INDEX IF NOT EXISTS idx_products_specs_gin ON products USING gin (specifications jsonb_path_ops);
 CREATE INDEX IF NOT EXISTS idx_products_cat_price ON products (category, price);
+CREATE INDEX IF NOT EXISTS idx_products_fts_gin ON products USING gin (to_tsvector('simple', coalesce(name, '') || ' ' || coalesce(brand, '') || ' ' || coalesce(category, '')));
 CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (phone);
 """
 
 HQ_COORDINATOR_SQL = """
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING gin (name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_products_sku_trgm ON products USING gin (sku gin_trgm_ops);
+
+CREATE TABLE IF NOT EXISTS media_registry (
+    sha256      VARCHAR(64) PRIMARY KEY,
+    object_key  TEXT NOT NULL UNIQUE,
+    mime_type   TEXT NOT NULL,
+    size_bytes  BIGINT NOT NULL DEFAULT 0,
+    ref_count   INT NOT NULL DEFAULT 1,
+    entity_hint TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_media_sha256_hash ON media_registry USING HASH (sha256);
+
 CREATE TABLE IF NOT EXISTS transfers (
     transfer_id     VARCHAR(30) PRIMARY KEY,
     from_branch_id  INT NOT NULL,

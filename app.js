@@ -184,6 +184,7 @@ const RBAC_PERMS = [
   { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
   { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
   { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
+  { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, sales: true, tech: true },
   { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
   { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (6 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
 ];
@@ -200,6 +201,10 @@ const state = {
   partnerSubTab: 'customers',
   searchPartner: '',
   searchWarranty: '',
+  unifiedQuery: '',
+  unifiedEntityType: 'ALL',
+  unifiedResults: null,
+  unifiedLoading: false,
   backendOnline: false,
   clusterStatus: null,
   clusterDemoResult: null,
@@ -445,6 +450,70 @@ function compressImageFiles(fileList, maxCount = 6) {
     reader.onerror = () => resolve(null);
     reader.readAsDataURL(file);
   }))).then(arr => arr.filter(Boolean));
+}
+
+async function uploadMediaToMinio(fileList, meta = {}) {
+  const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/')).slice(0, 6);
+  const dataUrls = await compressImageFiles(files, 6);
+  if (!dataUrls.length) return { urls: [], items: [], dedupCount: 0 };
+
+  if (!state.backendOnline || !window.location || !window.location.protocol.startsWith('http')) {
+    return { urls: dataUrls, items: [], dedupCount: 0 };
+  }
+
+  const urls = [];
+  const items = [];
+  let dedupCount = 0;
+  for (let i = 0; i < dataUrls.length; i++) {
+    const dataUrl = dataUrls[i];
+    const fname = (files[i] && files[i].name) || `upload-${Date.now()}-${i}.jpg`;
+    try {
+      const res = await fetch('/api/media/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dataUrl,
+          filename: fname,
+          entityType: meta.entityType || 'general',
+          entityId: meta.entityId || 'UNASSIGNED',
+          branch: meta.branch || 'HCM01',
+          tags: Array.isArray(meta.tags) ? meta.tags : [],
+          caption: meta.caption || fname
+        })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        urls.push(d.url);
+        items.push(d);
+        if (d.deduplicated) dedupCount++;
+      } else {
+        urls.push(dataUrl);
+      }
+    } catch (_) {
+      urls.push(dataUrl);
+    }
+  }
+  state.unifiedResults = null;
+  return { urls, items, dedupCount };
+}
+
+async function runUnifiedSearch() {
+  if (!window.location || !window.location.protocol.startsWith('http')) return;
+  state.unifiedLoading = true;
+  if (state.tab === 'unified') render();
+  try {
+    const params = new URLSearchParams({
+      q: state.unifiedQuery || '',
+      branch: state.branch || 'ALL',
+      entity_type: state.unifiedEntityType || 'ALL'
+    });
+    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store' });
+    if (res.ok) {
+      state.unifiedResults = await res.json();
+    }
+  } catch (_) {}
+  state.unifiedLoading = false;
+  if (state.tab === 'unified') render();
 }
 
 function replaceArray(target, next) {
@@ -729,8 +798,9 @@ function render() {
     partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
     branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 5 Showroom (ChiNhanh) và đội ngũ NhanVien'],
     warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
+    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 6 node PostgreSQL'],
     rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
-    cluster: ['Giám sát Cụm CSDL Phân tán (6 Nodes)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding & postgres_fdw Partition Pruning']
+    cluster: ['Giám sát Cụm CSDL Phân tán (6 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -743,6 +813,7 @@ function render() {
   else if (state.tab === 'partners') container.innerHTML = renderPartners();
   else if (state.tab === 'branches') container.innerHTML = renderBranches();
   else if (state.tab === 'warranty') container.innerHTML = renderWarranty();
+  else if (state.tab === 'unified') container.innerHTML = renderUnified();
   else if (state.tab === 'rbac') container.innerHTML = renderRBAC();
   else if (state.tab === 'cluster') container.innerHTML = renderCluster();
 
@@ -1579,6 +1650,162 @@ function renderCluster() {
         </table>
       </div>
     </div>
+
+    ${(() => {
+      const pg = cs.polyglot || {};
+      const mg = pg.mongodb || {};
+      const mn = pg.minio || {};
+      const dd = pg.dedup || {};
+      return `
+        <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h3 style="margin:0;font-size:15.5px;">Tầng Dữ liệu Phi cấu trúc &amp; Hợp nhất (MongoDB 7 + MinIO S3 + SHA-256)</h3>
+            <span class="badge ${mg.online && mn.online ? 'badge-success' : 'badge-warning'}">${mg.online && mn.online ? 'Polyglot Hợp nhất Sẵn sàng' : 'Chưa đầy đủ'}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+            <div class="polyglot-card" data-engine="mongodb" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);border-left:4px solid ${mg.online ? 'var(--success)' : 'var(--error)'};">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span class="mono fw-700">MongoDB 7 · :27017</span>
+                <span class="badge ${mg.online ? 'badge-success' : 'badge-crimson'}">${mg.online ? 'ONLINE' : 'OFFLINE'}</span>
+              </div>
+              <div class="muted" style="font-size:12px;">DB: <strong>${escHtml(mg.database || 'techcore_docs')}</strong> · Hồ sơ nhật ký: <strong>${mg.recordCount ?? 0}</strong> · Media Meta: <strong>${mg.mediaAssetCount ?? 0}</strong></div>
+              <div class="mono muted" style="font-size:11px;margin-top:4px;">Indexes: ${escHtml((mg.indexes || []).filter(x => x !== '_id_').slice(0, 6).join(', ') || 'unstructured_fts_idx')}</div>
+            </div>
+            <div class="polyglot-card" data-engine="minio" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);border-left:4px solid ${mn.online ? 'var(--success)' : 'var(--error)'};">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span class="mono fw-700">MinIO S3 · :9000</span>
+                <span class="badge ${mn.online ? 'badge-success' : 'badge-crimson'}">${mn.online ? 'ONLINE' : 'OFFLINE'}</span>
+              </div>
+              <div class="muted" style="font-size:12px;">Bucket: <strong>${escHtml(mn.bucket || 'techcore-media')}</strong> · Objects: <strong>${mn.objectCount ?? 0}</strong> · Dung lượng: <strong>${Math.round((mn.totalBytes || 0) / 1024)} KB</strong></div>
+              <div class="mono muted" style="font-size:11px;margin-top:4px;">Console UI: :${mn.consolePort || 9001} · Hash Index: media_registry(sha256)</div>
+            </div>
+            <div class="polyglot-card" data-engine="hashing" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);border-left:4px solid var(--brand-navy);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span class="mono fw-700">SHA-256 Content Deduplication</span>
+                <span class="badge badge-info">HASH INDEX</span>
+              </div>
+              <div class="muted" style="font-size:12px;">File vật lý duy nhất: <strong>${dd.uniqueObjects ?? 0}</strong> · Tổng liên kết: <strong>${dd.totalReferences ?? 0}</strong></div>
+              <div class="muted" style="font-size:11.5px;margin-top:4px;">Đã chống lưu trùng: <strong>${dd.savedDuplicates ?? 0}</strong> lượt upload trùng nội dung</div>
+            </div>
+          </div>
+        </div>
+      `;
+    })()}
+  `;
+}
+
+function renderUnified() {
+  const data = state.unifiedResults;
+  const rows = (data && Array.isArray(data.results)) ? data.results : [];
+  const chips = ['FurMark', 'rè quạt', '3d-vcache', 'di-day-trang', 'ram-b2', 'RTX 5070'];
+
+  return `
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:17px;">Tra cứu Hợp nhất Dữ liệu Cấu trúc &amp; Phi cấu trúc</h2>
+          <div class="muted" style="font-size:12.5px;">
+            Gõ từ khóa tự do trong nhật ký Build PC / chẩn đoán RMA, <strong>tag kỹ thuật</strong>, tên/SKU sản phẩm hoặc mã <strong>SHA-256</strong> của ảnh để truy vấn đồng thời <strong>MongoDB ($text)</strong> + <strong>MinIO (S3)</strong> + <strong>PostgreSQL (6 nodes)</strong>.
+          </div>
+        </div>
+        <span class="badge badge-info">Federated Polyglot Search</span>
+      </div>
+
+      <form id="unified-search-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="unified-search-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.unifiedQuery)}" placeholder="VD: FurMark, rè quạt, đi dây trắng, ram-b2, hoặc prefix SHA-256..." />
+        <select id="unified-type-sel" class="select-input" style="width:auto;">
+          <option value="ALL" ${state.unifiedEntityType === 'ALL' ? 'selected' : ''}>Tất cả đối tượng</option>
+          <option value="order" ${state.unifiedEntityType === 'order' ? 'selected' : ''}>Đơn hàng &amp; Build PC</option>
+          <option value="warranty" ${state.unifiedEntityType === 'warranty' ? 'selected' : ''}>Bảo hành RMA</option>
+          <option value="product" ${state.unifiedEntityType === 'product' ? 'selected' : ''}>Sản phẩm / Linh kiện</option>
+        </select>
+        <button id="unified-search-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu hợp nhất</button>
+      </form>
+
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span class="muted" style="font-size:12px;">Gợi ý nhanh:</span>
+        ${chips.map(c => `<button type="button" data-uq="${escHtml(c)}" class="btn btn-outline btn-sm unified-chip" style="padding:3px 10px;font-size:12px;">${escHtml(c)}</button>`).join('')}
+        <button type="button" data-uq="" class="btn btn-outline btn-sm unified-chip" style="padding:3px 10px;font-size:12px;">Tất cả hồ sơ</button>
+      </div>
+    </div>
+
+    ${state.unifiedLoading ? `
+      <div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL 6 nodes, MongoDB và MinIO...</div>
+    ` : !data ? `
+      <div class="card muted text-center" style="padding:28px;">Đang tải dữ liệu hợp nhất từ Backend...</div>
+    ` : rows.length === 0 ? `
+      <div class="card muted text-center" style="padding:28px;">Không tìm thấy hồ sơ cấu trúc/phi cấu trúc nào khớp từ khóa "${escHtml(state.unifiedQuery)}".</div>
+    ` : `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${rows.map(r => {
+          const st = r.structured || {};
+          const un = r.unstructured;
+          const media = Array.isArray(r.media) ? r.media : [];
+          const typeLabel = r.entityType === 'order' ? 'Đơn hàng' : (r.entityType === 'warranty' ? 'Bảo hành RMA' : 'Sản phẩm');
+          const typeBadge = r.entityType === 'order' ? 'badge-navy' : (r.entityType === 'warranty' ? 'badge-warning' : 'badge-crimson');
+          return `
+            <article class="card unified-result-card" data-eid="${escHtml(r.entityId)}" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="badge ${typeBadge}">${typeLabel}</span>
+                    <span class="mono fw-700" style="color:var(--tertiary);">${escHtml(r.entityId)}</span>
+                    <span class="badge badge-neutral">${branchCode(r.branch)}</span>
+                  </div>
+                  <h3 style="margin:6px 0 0;font-size:15.5px;">${escHtml(r.title)}</h3>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${escHtml(src)}</span>`).join('')}
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
+                  <div class="fw-600" style="margin-bottom:4px;color:var(--brand-navy);">Dữ liệu Có cấu trúc (PostgreSQL 3NF)</div>
+                  ${r.entityType === 'order' ? `
+                    <div>Khách: <strong>${escHtml(st.customerName || '-')}</strong> · Loại: ${escHtml(st.orderType || '-')}</div>
+                    <div>Trạng thái: <span class="badge badge-info">${escHtml(st.status || '-')}</span> · Tổng: <strong style="color:var(--primary);">${fmtVND(st.total || 0)}</strong></div>
+                    ${st.shardNode ? `<div class="mono muted" style="font-size:11px;margin-top:4px;">Shard: ${escHtml(st.shardNode)}</div>` : ''}
+                  ` : r.entityType === 'warranty' ? `
+                    <div>Serial: <span class="mono fw-600">${escHtml(st.serial || '-')}</span> · Khách: <strong>${escHtml(st.customerName || '-')}</strong></div>
+                    <div>Lỗi: ${escHtml(st.issue || '-')} · <span class="badge badge-warning">${escHtml(st.status || '-')}</span></div>
+                  ` : `
+                    <div>SKU: <span class="mono fw-600">${escHtml(st.sku || r.entityId)}</span> · Hãng: ${escHtml(st.brand || '-')}</div>
+                    <div>Giá: <strong style="color:var(--primary);">${fmtVND(st.price || 0)}</strong> · Tồn toàn chuỗi: <strong>${st.totalStock ?? 0} SP</strong></div>
+                  `}
+                </div>
+
+                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
+                  <div class="fw-600" style="margin-bottom:4px;color:var(--success);">Tài liệu &amp; Nhật ký Phi cấu trúc (MongoDB)</div>
+                  ${un ? `
+                    <div><strong>${escHtml(un.summary || '')}</strong></div>
+                    ${un.notes ? `<div class="muted" style="margin-top:3px;line-height:1.4;">${escHtml(un.notes)}</div>` : ''}
+                    ${(un.tags && un.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${un.tags.map(t => `<span class="badge badge-neutral mono" style="font-size:10.5px;">#${escHtml(t)}</span>`).join('')}</div>` : ''}
+                  ` : `<div class="muted">Chưa có ghi chú MongoDB cho bản ghi này.</div>`}
+                </div>
+              </div>
+
+              ${media.length ? `
+                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px dashed var(--border);">
+                  <div class="fw-600" style="font-size:12px;margin-bottom:6px;">Đối tượng Nhị phân MinIO S3 (${media.length} tệp · SHA-256)</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                    ${media.map(m => `
+                      <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-card);">
+                        <img src="${escHtml(m.url)}" alt="${escHtml(m.caption || m.objectKey)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />
+                        <div style="font-size:11px;">
+                          <div class="fw-600">${escHtml(m.caption || m.filename || 'Media Object')}</div>
+                          <div class="mono muted">SHA256: ${escHtml((m.sha256 || '').slice(0, 16))}…</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `}
   `;
 }
 
@@ -2553,14 +2780,20 @@ function openProductStockModal(sku) {
   const skuUpload = document.getElementById('sku-img-upload');
   if (skuUpload) {
     skuUpload.onchange = async (e) => {
-      const imgs = await compressImageFiles(e.target.files, 6);
-      if (!imgs.length) return;
-      p.gallery = [...gallery, ...imgs].slice(0, 6);
-      p.image = imgs[0];
+      const uploaded = await uploadMediaToMinio(e.target.files, {
+        entityType: 'product',
+        entityId: p.sku,
+        branch: state.branch === 'ALL' ? 'HCM01' : state.branch,
+        tags: [p.category.toLowerCase(), p.brand.toLowerCase(), 'linh-kien'],
+        caption: p.name
+      });
+      if (!uploaded.urls.length) return;
+      p.gallery = [...gallery, ...uploaded.urls].slice(0, 6);
+      p.image = uploaded.urls[0];
       pushToBridge();
       render();
       openProductStockModal(sku);
-      showToast(`Đã cập nhật ${imgs.length} ảnh mới cho ${p.sku} lên Storefront!`);
+      showToast(`Đã lưu ${uploaded.urls.length} ảnh lên MinIO S3 cho ${p.sku}!`);
     };
   }
   if (canEditMedia) {
@@ -2651,6 +2884,19 @@ function openOrderDetailModal(oid) {
         </div>
       ` : `<div class="muted" style="font-size:12px;">Chưa có ảnh chụp thực tế cho đơn hàng này.</div>`}
     </div>
+    ${canUploadBuild ? `
+      <form id="order-unstructured-form" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="fw-600" style="font-size:13px;">Nhật ký kỹ thuật &amp; Tags phi cấu trúc (MongoDB)</span>
+          <span class="mono muted" style="font-size:11px;">$text Full-Text Index</span>
+        </div>
+        <textarea id="order-mongo-notes" name="notes" rows="2" class="text-input" placeholder="VD: Đã stress test FurMark 68°C, đi dây gọn, pass MemTest DDR5..."></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="order-mongo-tags" name="tags" class="text-input mono" style="flex:1 1 200px;" placeholder="Tags (cách nhau dấu phẩy): build-pc, furmark, di-day-trang" />
+          <button type="submit" class="btn btn-outline btn-sm">Lưu nhật ký MongoDB</button>
+        </div>
+      </form>
+    ` : ''}
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <span class="muted">Tổng thanh toán (gồm VAT)</span>
       <span class="fw-600 tabular" style="font-size:18px;color:var(--primary);">${fmtVND(orderTotal(o))}</span>
@@ -2663,16 +2909,64 @@ function openOrderDetailModal(oid) {
       </div>
     ` : ''}
   `);
+  if (state.backendOnline) {
+    fetch(`/api/unstructured/record/order/${encodeURIComponent(o.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d && d.found && d.record) {
+          const nEl = document.getElementById('order-mongo-notes');
+          const tEl = document.getElementById('order-mongo-tags');
+          if (nEl) nEl.value = d.record.notes || '';
+          if (tEl) tEl.value = (d.record.tags || []).join(', ');
+        }
+      }).catch(() => {});
+  }
+  const mongoForm = document.getElementById('order-unstructured-form');
+  if (mongoForm) {
+    mongoForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const notes = (document.getElementById('order-mongo-notes')?.value || '').trim();
+      const tags = (document.getElementById('order-mongo-tags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (state.backendOnline) {
+        await fetch('/api/unstructured/record', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            entityType: 'order',
+            entityId: o.id,
+            branch: o.branch,
+            title: `Đơn ${o.orderType} · ${o.id}`,
+            summary: notes.slice(0, 120) || `Ghi chú kỹ thuật đơn ${o.id}`,
+            notes,
+            tags,
+            author: o.staffId || 'NV-02'
+          })
+        });
+        state.unifiedResults = null;
+        showToast(`Đã lưu nhật ký kỹ thuật đơn ${o.id} vào MongoDB!`);
+      } else {
+        showToast('Đang ở chế độ ngoại tuyến (cần Backend MongoDB)', 'warning');
+      }
+    };
+  }
   const buildUpload = document.getElementById('order-build-upload');
   if (buildUpload) {
     buildUpload.onchange = async (e) => {
-      const imgs = await compressImageFiles(e.target.files, 6);
-      if (!imgs.length) return;
-      o.buildPhotos = [...buildPhotos, ...imgs].slice(0, 6);
+      const uploaded = await uploadMediaToMinio(e.target.files, {
+        entityType: 'order',
+        entityId: o.id,
+        branch: o.branch,
+        tags: ['build-pc', 'ban-giao'],
+        caption: `Ảnh Build PC đơn ${o.id}`
+      });
+      if (!uploaded.urls.length) return;
+      o.buildPhotos = [...buildPhotos, ...uploaded.urls].slice(0, 6);
       pushToBridge();
       render();
       openOrderDetailModal(oid);
-      showToast(`Đã lưu ${imgs.length} ảnh Build PC cho đơn ${o.id}!`);
+      showToast(uploaded.dedupCount > 0
+        ? `Đã gắn ${uploaded.urls.length} ảnh Build PC (SHA-256 chống trùng lặp ${uploaded.dedupCount} ảnh trên MinIO)!`
+        : `Đã lưu ${uploaded.urls.length} ảnh Build PC lên MinIO S3 cho đơn ${o.id}!`);
     };
   }
   document.querySelectorAll('[data-del-build-photo]').forEach(btn => {
@@ -3032,13 +3326,21 @@ function bindViewEvents() {
       };
     }
     const handleTplFiles = async (files) => {
-      const imgs = await compressImageFiles(files, 6);
-      if (!imgs.length) return;
+      const uploaded = await uploadMediaToMinio(files, {
+        entityType: 'product',
+        entityId: state.editingTplSku || 'PC-TEMPLATE',
+        branch: state.branch === 'ALL' ? 'HCM01' : state.branch,
+        tags: ['pc-template', 'build-pc'],
+        caption: state.tplDraft.name || 'Cấu hình PC mẫu'
+      });
+      if (!uploaded.urls.length) return;
       const existing = Array.isArray(state.tplDraft.images) ? state.tplDraft.images : [];
-      state.tplDraft.images = [...imgs, ...existing].slice(0, 6);
-      state.tplDraft.image = imgs[0];
+      state.tplDraft.images = [...uploaded.urls, ...existing].slice(0, 6);
+      state.tplDraft.image = uploaded.urls[0];
       render();
-      showToast(`Đã tải lên ${imgs.length} ảnh PC thực tế!`);
+      showToast(uploaded.dedupCount > 0
+        ? `Đã tải lên ${uploaded.urls.length} ảnh (chống trùng lặp SHA-256: ${uploaded.dedupCount} ảnh tái dùng trên MinIO)!`
+        : `Đã lưu ${uploaded.urls.length} ảnh lên MinIO S3!`);
     };
     const tplUploadInp = document.getElementById('tpl-upload-input');
     if (tplUploadInp) tplUploadInp.onchange = (e) => handleTplFiles(e.target.files);
@@ -3326,7 +3628,7 @@ function bindViewEvents() {
   if (refreshClusterBtn) {
     refreshClusterBtn.onclick = async () => {
       const res = await refreshClusterStatus();
-      showToast(res ? `Đã cập nhật trạng thái ${res.onlineNodes}/${res.totalNodes} nodes PostgreSQL` : 'Không kết nối được Backend cụm DB', res ? 'success' : 'error');
+      showToast(res ? `Đã cập nhật trạng thái ${res.onlineNodes}/${res.totalNodes} nodes PostgreSQL & MongoDB/MinIO` : 'Không kết nối được Backend cụm DB', res ? 'success' : 'error');
     };
   }
   const branchPick = document.getElementById('cluster-demo-branch');
@@ -3354,6 +3656,30 @@ function bindViewEvents() {
       }
     };
   });
+
+  const uniForm = document.getElementById('unified-search-form');
+  if (uniForm) {
+    uniForm.onsubmit = (e) => {
+      e.preventDefault();
+      state.unifiedQuery = (document.getElementById('unified-search-input')?.value || '').trim();
+      state.unifiedEntityType = document.getElementById('unified-type-sel')?.value || 'ALL';
+      runUnifiedSearch();
+    };
+  }
+  const uniTypeSel = document.getElementById('unified-type-sel');
+  if (uniTypeSel) {
+    uniTypeSel.onchange = (e) => {
+      state.unifiedEntityType = e.target.value;
+      state.unifiedQuery = (document.getElementById('unified-search-input')?.value || '').trim();
+      runUnifiedSearch();
+    };
+  }
+  document.querySelectorAll('.unified-chip').forEach(btn => {
+    btn.onclick = () => {
+      state.unifiedQuery = btn.dataset.uq || '';
+      runUnifiedSearch();
+    };
+  });
 }
 
 const sidebar = document.getElementById('sidebar');
@@ -3377,6 +3703,11 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     state.tab = targetTab;
     toggleSidebar(false);
     render();
+    if (targetTab === 'unified' && state.unifiedResults === null) {
+      runUnifiedSearch();
+    } else if (targetTab === 'cluster' && !state.clusterStatus) {
+      refreshClusterStatus();
+    }
   };
 });
 

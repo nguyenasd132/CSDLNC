@@ -6,6 +6,14 @@ PG_USER = os.environ.get("PG_USER", "postgres")
 PG_PASS = os.environ.get("PG_PASS", "techcore_pass")
 PG_DB = os.environ.get("PG_DB", "techcore")
 
+MONGO_URI = os.environ.get("MONGO_URI", "mongodb://mongodb:27017" if IN_DOCKER else "mongodb://127.0.0.1:27017")
+MONGO_DB = os.environ.get("MONGO_DB", "techcore_docs")
+
+MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "minio:9000" if IN_DOCKER else "127.0.0.1:9000")
+MINIO_ACCESS_KEY = os.environ.get("MINIO_ACCESS_KEY", "techcore_minio")
+MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "techcore_minio_pass")
+MINIO_BUCKET = os.environ.get("MINIO_BUCKET", "techcore-media")
+
 
 @dataclass(frozen=True)
 class BranchNode:

@@ -66,16 +66,7 @@ def run_tests():
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                headless=True,
-                args=[
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu",
-                    "--disable-features=BackForwardCache,Translate,OptimizationHints",
-                    "--single-process",
-                ],
-            )
+            browser = p.firefox.launch(headless=True)
             context = browser.new_context(viewport={"width": 1366, "height": 900})
             page = context.new_page()
             page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
@@ -142,7 +133,16 @@ def run_tests():
             check(page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark", "Dark theme persisted after reload")
             page.locator("#theme-toggle-btn").click()
 
-            # Broken images check
+            # Broken images check (force eager load & await decode for below-the-fold lazy images on Firefox)
+            page.evaluate("""() => Promise.all(Array.from(document.images).map(img => {
+              img.loading = 'eager';
+              if (img.complete) return Promise.resolve();
+              return new Promise(res => {
+                img.addEventListener('load', res, { once: true });
+                img.addEventListener('error', res, { once: true });
+                setTimeout(res, 4000);
+              });
+            }))""")
             broken = page.evaluate("Array.from(document.images).filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)")
             check(len(broken) == 0, f"All images loaded on shop.html (broken={broken})")
 
@@ -316,8 +316,9 @@ def run_tests():
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
             page.locator('.nav-btn[data-tab="inventory"]').click()
             page.locator('.view-stock-btn[data-sku="GPU-NV4070S"]').click()
-            page.locator("#sku-img-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/GPU-NV4070S.webp")
-            page.wait_for_timeout(400)
+            with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
+                page.locator("#sku-img-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/GPU-NV4070S.webp")
+            page.locator("#sku-gallery-grid .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
             page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
             page.locator('#add-serial-form button[type="submit"]').click()
@@ -337,7 +338,8 @@ def run_tests():
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Orders tab renders 4 status KPI cards")
             check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
             page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
-            page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
+            with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
+                page.locator("#order-build-upload").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-WHITE.jpg")
             page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
             check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
             page.locator("#ship-web-order-btn").click()
@@ -372,8 +374,9 @@ def run_tests():
 
             # PC Templates creator -> upload photo -> publish -> Edit -> verify on Storefront & product.html -> delete
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
-            page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
-            page.wait_for_timeout(400)
+            with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
+                page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
+            page.locator("#tpl-gallery-strip .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#tpl-gallery-strip .img-thumb-item").count() == 2, "PC template gallery strip shows uploaded photo")
             page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")
             page.locator("#tpl-cpu").fill("R9 9950X")
@@ -482,7 +485,7 @@ def run_tests():
                     page.goto(f"{BASE_URL}/{path}", wait_until="networkidle")
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on {path} (diff={overflow}px)")
-                for tab in ["orders", "pc-templates", "rbac", "cluster"]:
+                for tab in ["orders", "pc-templates", "unified", "rbac", "cluster"]:
                     if vp["width"] < 1024:
                         page.locator("#mobile-menu-btn").click()
                     page.locator(f'.nav-btn[data-tab="{tab}"]').click()
@@ -506,26 +509,19 @@ def run_tests():
 
             with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
                 page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
+            page.locator("#view-container").get_by_text("Foreign Scan on orders_cn3").wait_for(state="visible", timeout=5000)
             check("Foreign Scan on orders_cn3" in page.locator("#view-container").inner_text(), "EXPLAIN proves postgres_fdw Partition Pruning scans only orders_cn3")
 
             with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
                 page.locator('.cluster-demo-btn[data-mode="logical_replication"]').click()
+            page.locator("#view-container").get_by_text("Replica tại pg-cn3").wait_for(state="visible", timeout=5000)
             rep_txt = page.locator("#view-container").inner_text()
             check("Replica tại pg-cn3:" in rep_txt and "33 SKU" in rep_txt, "Logical Replication syncs catalog from pg-hq to pg-cn3")
 
             browser.close()
 
             # Verify cross-browser persistence directly from PostgreSQL (fresh browser instance with empty localStorage)
-            browser2 = p.chromium.launch(
-                headless=True,
-                args=[
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu",
-                    "--disable-features=BackForwardCache,Translate,OptimizationHints",
-                    "--single-process",
-                ],
-            )
+            browser2 = p.firefox.launch(headless=True)
             fresh_ctx = browser2.new_context(viewport={"width": 1366, "height": 900})
             fresh_page = fresh_ctx.new_page()
             fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))
@@ -536,6 +532,51 @@ def run_tests():
             check("DH-WEB-" in fresh_orders_txt and "Đã hủy" in fresh_orders_txt, "Fresh browser with empty localStorage loads persisted DH-WEB & cancelled order from PostgreSQL")
             fresh_page.locator('.nav-btn[data-tab="warranty"]').click()
             check("Lỗi quạt không quay" in fresh_page.locator("#view-container").inner_text(), "Fresh browser loads persisted RMA ticket from PostgreSQL shard")
+
+            # ------------------------------------------------------------------
+            # SCENARIO 8: Polyglot Unified Management (PostgreSQL + MongoDB + MinIO + SHA-256)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 8] Polyglot Unified Search, MongoDB & MinIO SHA-256 Verification")
+            fresh_page.locator('.nav-btn[data-tab="cluster"]').click()
+            cluster_txt = fresh_page.locator("#view-container").inner_text()
+            check("MongoDB 7" in cluster_txt and "MinIO S3" in cluster_txt, "Cluster tab displays MongoDB 7 & MinIO S3 cards")
+            check("Polyglot Hợp nhất Sẵn sàng" in cluster_txt, "Both MongoDB 7 and MinIO S3 report ONLINE")
+
+            # Verify Build PC photo uploaded in Scenario 5 is served via MinIO /api/media/hash/<sha256> and save MongoDB log
+            fresh_page.locator('.nav-btn[data-tab="orders"]').click()
+            fresh_page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
+            build_img_src = fresh_page.locator("#order-build-gallery img").first.get_attribute("src")
+            check("/api/media/hash/" in (build_img_src or ""), f"Build PC photo served from MinIO SHA-256 endpoint ({build_img_src})")
+            fresh_page.locator("#order-mongo-notes").fill("Đã test Cinebench 2024 đạt 18500 điểm, đi dây nguồn ATX 3.0 gọn")
+            fresh_page.locator("#order-mongo-tags").fill("cinebench-2024, atx3, build-pc")
+            with fresh_page.expect_response(lambda r: "/api/unstructured/record" in r.url and r.status == 200):
+                fresh_page.locator('#order-unstructured-form button[type="submit"]').click()
+            check("MongoDB" in fresh_page.locator("#toast-msg").inner_text(), "Unstructured Build PC log saved to MongoDB")
+            fresh_page.locator("#modal-close").click()
+
+            # Unified Federated Search across PostgreSQL + MongoDB + MinIO
+            with fresh_page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
+                fresh_page.locator('.nav-btn[data-tab="unified"]').click()
+            fresh_page.locator("#unified-search-input").fill("Cinebench")
+            with fresh_page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
+                fresh_page.locator("#unified-search-btn").click()
+            uni_txt1 = fresh_page.locator("#view-container").inner_text()
+            check("DH-WEB-" in uni_txt1 and "MongoDB" in uni_txt1 and "PostgreSQL" in uni_txt1, "Unified Search finds DH-WEB order via MongoDB technical note & joins PG + MinIO")
+
+            fresh_page.locator('.unified-chip[data-uq="rè quạt"]').click()
+            fresh_page.locator('.unified-result-card[data-eid="RMA-2611-12"]').wait_for(state="visible", timeout=5000)
+            uni_txt2 = fresh_page.locator("#view-container").inner_text()
+            check("RMA-2611-12" in uni_txt2 and "SN-NV4070S-7120" in uni_txt2 and "SHA256:" in uni_txt2, "Unified Search finds RMA-2611-12 by unstructured symptom with PG serial & MinIO SHA-256")
+
+            # Verify SHA-256 Content Deduplication on repeated upload
+            dedup_res = fresh_page.evaluate("""async () => {
+              const b64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+              const r1 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel1.png', entityType:'product', entityId:'GPU-NV4070S', tags:['pixel'] }) }).then(r=>r.json());
+              const r2 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel2.png', entityType:'product', entityId:'CPU-AMD7800X3D', tags:['pixel'] }) }).then(r=>r.json());
+              return { sameHash: r1.sha256 === r2.sha256, d1: r1.deduplicated, d2: r2.deduplicated, ref2: r2.refCount };
+            }""")
+            check(dedup_res["sameHash"] and dedup_res["d2"] and dedup_res["ref2"] >= 2, f"SHA-256 deduplicates identical uploads on MinIO ({dedup_res})")
+
             browser2.close()
     finally:
         srv.terminate()

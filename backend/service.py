@@ -114,13 +114,23 @@ def get_cluster_status() -> Dict[str, Any]:
                 "error": str(exc),
             })
 
+    try:
+        from backend.unstructured import get_unstructured_cluster_stats
+        polyglot = get_unstructured_cluster_stats()
+    except Exception:
+        polyglot = {"mongodb": {"online": False}, "minio": {"online": False}, "dedup": {"uniqueObjects": 0, "totalReferences": 0, "savedDuplicates": 0}}
+
+    extra_on = (1 if polyglot.get("mongodb", {}).get("online") else 0) + (1 if polyglot.get("minio", {}).get("online") else 0)
     return {
         "totalNodes": 6,
         "onlineNodes": online_count,
+        "allEnginesTotal": 8,
+        "allEnginesOnline": online_count + extra_on,
         "nodes": nodes,
         "replication": replication,
         "fdwPartitionsCount": len(fdw_partitions),
         "fdwPartitions": fdw_partitions,
+        "polyglot": polyglot,
     }
 
 
@@ -819,4 +829,9 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 def reset_cluster_data() -> Dict[str, Any]:
     bootstrap_cluster(force_reseed=True)
-    return {"ok": True, "message": "Đã đặt lại dữ liệu chuẩn trên 6 node PostgreSQL"}
+    try:
+        from backend.unstructured import ensure_unstructured_ready
+        ensure_unstructured_ready(force_reseed=True)
+    except Exception as exc:
+        print(f"[TechCore Reset Warning] Unstructured reset issue: {exc}")
+    return {"ok": True, "message": "Đã đặt lại dữ liệu chuẩn trên 6 node PostgreSQL, MongoDB và MinIO"}

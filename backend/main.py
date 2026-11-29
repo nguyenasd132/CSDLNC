@@ -1,20 +1,28 @@
 import os
 import threading
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.bootstrap import bootstrap_cluster
 from backend.service import get_cluster_status, get_bridge_state, reset_cluster_data, run_query_demo, sync_bridge_state
+from backend.unstructured import (
+    ensure_unstructured_ready,
+    get_media_stream,
+    get_unstructured_record,
+    unified_search,
+    upload_media_object,
+    upsert_unstructured_record,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-app = FastAPI(title="TechToYou Distributed PostgreSQL & Web API", version="1.0.0")
+app = FastAPI(title="TechToYou Distributed Polyglot DB & Web API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,11 +36,19 @@ _cluster_ready = threading.Event()
 _sync_lock = threading.Lock()
 
 
+def _ensure_ready():
+    if not _cluster_ready.is_set():
+        with _sync_lock:
+            if not _cluster_ready.is_set():
+                bootstrap_cluster(force_reseed=False)
+                ensure_unstructured_ready(force_reseed=False)
+                _cluster_ready.set()
+
+
 @app.on_event("startup")
 def on_startup():
     try:
-        bootstrap_cluster(force_reseed=False)
-        _cluster_ready.set()
+        _ensure_ready()
     except Exception as exc:
         print(f"[TechCore Startup Warning] Cluster bootstrap deferred: {exc}")
 
@@ -40,6 +56,28 @@ def on_startup():
 class QueryDemoReq(BaseModel):
     mode: str = "partition_pruning"
     branch_id: int = 3
+
+
+class MediaUploadReq(BaseModel):
+    dataUrl: str
+    filename: str = "upload.jpg"
+    entityType: str = "general"
+    entityId: str = "UNASSIGNED"
+    branch: str = "HCM01"
+    tags: List[str] = []
+    caption: str = ""
+
+
+class UnstructuredRecordReq(BaseModel):
+    entityType: str
+    entityId: str
+    branch: str = "HCM01"
+    title: Optional[str] = None
+    summary: str = ""
+    notes: str = ""
+    tags: List[str] = []
+    author: Optional[str] = None
+    diagnostics: Optional[Dict[str, Any]] = None
 
 
 @app.get("/api/health")
@@ -70,11 +108,7 @@ def api_cluster_reset():
 
 @app.get("/api/bridge/state")
 def api_bridge_state():
-    if not _cluster_ready.is_set():
-        with _sync_lock:
-            if not _cluster_ready.is_set():
-                bootstrap_cluster(force_reseed=False)
-                _cluster_ready.set()
+    _ensure_ready()
     return get_bridge_state()
 
 
@@ -83,8 +117,85 @@ def api_bridge_sync(payload: Dict[str, Any]):
     with _sync_lock:
         if not _cluster_ready.is_set():
             bootstrap_cluster(force_reseed=False)
+            ensure_unstructured_ready(force_reseed=False)
             _cluster_ready.set()
         return sync_bridge_state(payload)
+
+
+@app.post("/api/media/upload")
+def api_media_upload(req: MediaUploadReq):
+    _ensure_ready()
+    try:
+        return upload_media_object(
+            data_url=req.dataUrl,
+            filename=req.filename,
+            entity_type=req.entityType,
+            entity_id=req.entityId,
+            branch_code=req.branch,
+            tags=req.tags,
+            caption=req.caption,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/media/upload-file")
+async def api_media_upload_file(
+    file: UploadFile = File(...),
+    entityType: str = Form("general"),
+    entityId: str = Form("UNASSIGNED"),
+    branch: str = Form("HCM01"),
+    tags: str = Form(""),
+    caption: str = Form(""),
+):
+    _ensure_ready()
+    raw = await file.read()
+    tag_list = [t.strip() for t in tags.split(",") if t.strip()]
+    return upload_media_object(
+        raw_bytes=raw,
+        filename=file.filename or "upload.bin",
+        entity_type=entityType,
+        entity_id=entityId,
+        branch_code=branch,
+        tags=tag_list,
+        caption=caption or (file.filename or ""),
+    )
+
+
+@app.get("/api/media/hash/{sha256}")
+def api_media_get_by_hash(sha256: str):
+    res = get_media_stream(sha256)
+    if not res:
+        raise HTTPException(status_code=404, detail="Media object not found")
+    data, mime = res
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "ETag": f'"{sha256}"',
+            "Cache-Control": "public, max-age=86400",
+        },
+    )
+
+
+@app.post("/api/unstructured/record")
+def api_unstructured_upsert(req: UnstructuredRecordReq):
+    _ensure_ready()
+    return upsert_unstructured_record(req.model_dump())
+
+
+@app.get("/api/unstructured/record/{entity_type}/{entity_id}")
+def api_unstructured_get(entity_type: str, entity_id: str):
+    _ensure_ready()
+    doc = get_unstructured_record(entity_type, entity_id)
+    return {"found": doc is not None, "record": doc}
+
+
+@app.get("/api/unified/search")
+def api_unified_search(q: str = "", branch: str = "ALL", entity_type: str = "ALL"):
+    _ensure_ready()
+    bridge = get_bridge_state()
+    return unified_search(q=q, branch_code=branch, entity_type=entity_type, bridge_state=bridge)
 
 
 # Serve static files cleanly (assets + HTML/CSS/JS)
