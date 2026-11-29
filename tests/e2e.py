@@ -6,6 +6,7 @@ Admin ERP (Overview, Inventory CRUD, POS, Transfers, Partners, Branches, RMA),
 Cross-Page localStorage Sync, and Responsive Viewport Overflow Checks.
 """
 
+import os
 import subprocess
 import sys
 import time
@@ -66,7 +67,7 @@ def run_tests():
 
     try:
         with sync_playwright() as p:
-            browser = p.firefox.launch(headless=True)
+            browser = p.firefox.launch(headless=True, slow_mo=int(os.environ.get("SLOWMO", "0")))
             context = browser.new_context(viewport={"width": 1366, "height": 900})
             page = context.new_page()
             page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
@@ -436,6 +437,15 @@ def run_tests():
             page.locator('#sup-form button[type="submit"]').click()
             check("Dell VN" in page.locator("#view-container").inner_text(), "New supplier added")
             page.locator("#open-import-btn").click()
+            # Searchable combobox: type accent-free keyword, pick from filtered dropdown
+            combo = page.locator('#import-form .combo').nth(1)
+            combo.locator("input").click()
+            n_all = page.locator('#import-form .combo-opt:visible').count()
+            combo.locator("input").fill("4070 super")
+            n_f = page.locator('#import-form .combo-opt:visible').count()
+            check(0 < n_f < n_all, f"Combobox filters components while typing ({n_all} -> {n_f})")
+            combo.locator("input").press("Enter")
+            check(page.locator('#import-form select[name="sku"]').input_value() == "GPU-NV4070S", "Combobox Enter selects filtered component")
             page.locator('#import-form button[type="submit"]').click()
             check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
 
@@ -537,7 +547,7 @@ def run_tests():
             browser.close()
 
             # Verify cross-browser persistence directly from PostgreSQL (fresh browser instance with empty localStorage)
-            browser2 = p.firefox.launch(headless=True)
+            browser2 = p.firefox.launch(headless=True, slow_mo=int(os.environ.get("SLOWMO", "0")))
             fresh_ctx = browser2.new_context(viewport={"width": 1366, "height": 900})
             fresh_page = fresh_ctx.new_page()
             fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))

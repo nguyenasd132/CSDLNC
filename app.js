@@ -2072,7 +2072,7 @@ function openTransferModal() {
         <div class="field-group"><label class="field-label">Chi nhánh nhận hàng</label><select name="to" class="select-input">${BRANCHES.map((b, i) => `<option value="${b.id}" ${i === 3 ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
       </div>
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Linh kiện điều chuyển</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Linh kiện điều chuyển</label><select name="sku" class="select-input" data-search="Gõ mã SKU hoặc tên linh kiện để tìm...">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="50" value="2" class="text-input" /></div>
       </div>
       <div class="field-group">
@@ -2183,7 +2183,7 @@ function openPOSModal() {
       const avail = getStock(ln.sku, brId);
       return `
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <select data-pos-sku="${idx}" class="select-input pos-line-sku" style="flex:1 1 220px;">
+          <select data-pos-sku="${idx}" class="select-input pos-line-sku" data-search="Gõ tên sản phẩm để tìm..." style="flex:1 1 220px;">
             ${PRODUCTS.map(p => `<option value="${p.sku}" ${p.sku === ln.sku ? 'selected' : ''}>${p.name} (${fmtVND(p.price)} · Tồn ${getStock(p.sku, brId)})</option>`).join('')}
           </select>
           <input data-pos-qty="${idx}" type="number" min="1" max="${Math.max(1, avail)}" value="${ln.qty}" class="text-input tabular pos-line-qty" style="width:72px;" />
@@ -2347,9 +2347,9 @@ function openImportModal() {
     <form id="import-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Chi nhánh nhập</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
-        <div class="field-group"><label class="field-label">Nhà cung cấp</label><select name="supplierId" class="select-input">${SUPPLIERS.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Nhà cung cấp</label><select name="supplierId" class="select-input" data-search="Gõ tên nhà cung cấp để tìm...">${SUPPLIERS.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></div>
       </div>
-      <div class="field-group"><label class="field-label">Linh kiện nhập</label><select name="sku" class="select-input">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+      <div class="field-group"><label class="field-label">Linh kiện nhập</label><select name="sku" class="select-input" data-search="Gõ mã SKU hoặc tên linh kiện để tìm...">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Số lượng nhập</label><input name="qty" type="number" min="1" max="50" value="5" class="text-input" /></div>
         <div class="field-group"><label class="field-label">Đơn giá nhập (VNĐ)</label><input name="cost" type="number" min="100000" step="10000" value="15500000" class="text-input" /></div>
@@ -3763,3 +3763,82 @@ document.getElementById('theme-toggle-btn').onclick = () => {
 syncFromStorefront();
 render();
 hydrateAdminFromBackend();
+
+/* ---- UX: searchable combobox (type-to-filter dropdown) for long <select data-search> lists ---- */
+(function () {
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  function enhance(sel) {
+    if (sel.dataset.enhanced) return;
+    sel.dataset.enhanced = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'combo';
+    wrap.style.cssText = sel.getAttribute('style') || '';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'text-input combo-input';
+    input.autocomplete = 'off';
+    input.placeholder = sel.dataset.search || 'Gõ để tìm...';
+    input.setAttribute('role', 'combobox');
+    const list = document.createElement('ul');
+    list.className = 'combo-list hidden';
+    list.setAttribute('role', 'listbox');
+    sel.style.display = 'none';
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.append(input, list, sel);
+    let active = -1, shown = [];
+    const label = () => sel.options[sel.selectedIndex]?.textContent.trim() || '';
+    const place = () => {
+      const r = input.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom;
+      list.style.left = r.left + 'px';
+      list.style.width = r.width + 'px';
+      if (below < 200 && r.top > below) { list.style.top = 'auto'; list.style.bottom = (window.innerHeight - r.top + 2) + 'px'; }
+      else { list.style.bottom = 'auto'; list.style.top = (r.bottom + 2) + 'px'; }
+    };
+    const render = q => {
+      const toks = norm(q).split(/\s+/).filter(Boolean);
+      shown = [...sel.options].filter(o => { const t = norm(o.textContent + ' ' + o.value); return toks.every(k => t.includes(k)); });
+      active = Math.max(0, shown.findIndex(o => o.value === sel.value));
+      list.innerHTML = shown.length
+        ? shown.slice(0, 80).map((o, i) => `<li role="option" data-i="${i}" class="combo-opt${i === active ? ' active' : ''}${o.value === sel.value ? ' selected' : ''}">${o.textContent}</li>`).join('') + (shown.length > 80 ? `<li class="combo-empty">… còn ${shown.length - 80} kết quả, gõ thêm để lọc</li>` : '')
+        : '<li class="combo-empty">Không tìm thấy kết quả phù hợp</li>';
+    };
+    const open = filter => { render(filter); place(); list.classList.remove('hidden'); list.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); };
+    const close = () => { list.classList.add('hidden'); input.value = label(); };
+    const choose = o => {
+      if (!o) return;
+      const changed = sel.value !== o.value;
+      sel.value = o.value;
+      input.value = label();
+      list.classList.add('hidden');
+      if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    input.value = label();
+    input.addEventListener('focus', () => { input.select(); open(''); });
+    input.addEventListener('click', () => { if (list.classList.contains('hidden')) { input.select(); open(''); } });
+    input.addEventListener('input', () => open(input.value));
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (list.classList.contains('hidden')) return open('');
+        active = Math.min(Math.max(active + (e.key === 'ArrowDown' ? 1 : -1), 0), Math.min(shown.length, 80) - 1);
+        list.querySelectorAll('.combo-opt').forEach((li, i) => li.classList.toggle('active', i === active));
+        list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        if (!list.classList.contains('hidden')) { e.preventDefault(); choose(shown[active]); }
+      } else if (e.key === 'Escape') {
+        if (!list.classList.contains('hidden')) { e.stopPropagation(); close(); }
+      } else if (e.key === 'Tab') close();
+    });
+    list.addEventListener('mousedown', e => {
+      e.preventDefault();
+      const li = e.target.closest('.combo-opt');
+      if (li) choose(shown[Number(li.dataset.i)]);
+    });
+    input.addEventListener('blur', () => setTimeout(close, 120));
+    window.addEventListener('scroll', () => { if (!list.classList.contains('hidden')) place(); }, true);
+  }
+  const scan = () => document.querySelectorAll('select[data-search]:not([data-enhanced])').forEach(enhance);
+  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  scan();
+})();

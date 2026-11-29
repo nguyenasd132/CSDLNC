@@ -1153,3 +1153,17 @@ tbody tr:hover {
 @media (min-width: 1280px) {
   .kpi-grid { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* Searchable combobox */
+.combo { position: relative; min-width: 0; }
+.combo-list {
+  position: fixed; z-index: 10000; margin: 0; padding: 4px; list-style: none;
+  max-height: 260px; overflow-y: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); font-size: 13px;
+}
+.combo-list.hidden { display: none; }
+.combo-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.combo-opt.active { background: var(--surface-low, #f3f4f6); }
+.combo-opt.selected { font-weight: 600; color: var(--brand-crimson); }
+.combo-empty { padding: 8px 10px; color: var(--text-muted); font-style: italic; }
