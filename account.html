@@ -282,6 +282,7 @@
         if (!custId || remoteFetchedFor === custId) return;
         remoteFetchedFor = custId;
         const data = await storeFetchProfile(custId);
+        if (getSessionCustomer()?.id !== custId) return;
         if (data && data.ok) {
           remoteProfile = data;
           if (tab !== 'account' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) {

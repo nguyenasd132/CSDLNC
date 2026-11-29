@@ -948,62 +948,66 @@ def get_customer_profile(customer_id: str) -> Optional[Dict[str, Any]]:
         cust = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
         if not cust:
             return None
-        ph = _norm_phone(cust.get("phone"))
-        all_orders = fetch_all(hq, "SELECT * FROM orders ORDER BY created_at DESC, order_id")
-        my_orders = [
-            o for o in all_orders
-            if o.get("customer_id") == customer_id or (ph and _norm_phone(o.get("customer_phone")) == ph)
-        ]
-        order_ids = [o["order_id"] for o in my_orders]
-        items_by_order: Dict[str, List[Dict[str, Any]]] = {}
-        serials_list: List[Dict[str, Any]] = []
-        if order_ids:
-            items = fetch_all(hq, "SELECT * FROM order_items WHERE order_id = ANY(%s) ORDER BY id", (order_ids,))
-            for it in items:
-                items_by_order.setdefault(it["order_id"], []).append({
-                    "sku": it["sku"],
-                    "name": it["product_name"],
-                    "qty": int(it["qty"]),
-                    "price": int(it["unit_price"]),
-                })
-            # Gather serials linked to these orders across shards
-            for bn in BRANCH_NODES:
-                try:
-                    with connect_branch(bn) as cn:
-                        s_rows = fetch_all(
-                            cn,
-                            "SELECT * FROM serials WHERE order_id = ANY(%s) AND status IN ('DaBan', 'BaoHanh')",
-                            (order_ids,),
-                        )
-                        for sr in s_rows:
-                            serials_list.append({
-                                "serial": sr["serial_number"],
-                                "sku": sr["sku"],
-                                "branch": bn.code_id,
-                                "status": sr["status"],
-                                "orderId": sr.get("order_id") or "",
-                                "soldDate": sr.get("sold_date") or "",
-                                "warrantyEnd": sr.get("warranty_end") or "",
-                            })
-                except Exception:
-                    pass
+        prod_rows = fetch_all(hq, "SELECT sku, name FROM products")
+        sku_names = {r["sku"]: r["name"] for r in prod_rows}
 
-        orders_out = [
-            {
-                "id": o["order_id"],
-                "branch": BRANCH_ID_TO_CODE.get(o["branch_id"], "HCM01"),
-                "date": o.get("order_date") or "",
-                "customerId": o.get("customer_id") or customer_id,
-                "customerName": o.get("customer_name") or cust["name"],
-                "phone": o.get("customer_phone") or cust["phone"],
-                "address": o.get("delivery_address") or "",
-                "paymentMethod": o.get("payment_method") or "",
-                "status": o["status"],
-                "total": int(o.get("total_amount") or 0),
-                "items": items_by_order.get(o["order_id"], []),
-            }
-            for o in my_orders
-        ]
+    ph = _norm_phone(cust.get("phone"))
+    orders_out: List[Dict[str, Any]] = []
+    serials_list: List[Dict[str, Any]] = []
+
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                b_orders = fetch_all(cn, "SELECT * FROM orders ORDER BY created_at DESC, order_id DESC")
+                my_orders = [
+                    o for o in b_orders
+                    if o.get("customer_id") == customer_id or (ph and _norm_phone(o.get("phone")) == ph)
+                ]
+                if not my_orders:
+                    continue
+                order_ids = [o["order_id"] for o in my_orders]
+                items_by_order: Dict[str, List[Dict[str, Any]]] = {}
+                for it in fetch_all(cn, "SELECT * FROM order_items WHERE order_id = ANY(%s)", (order_ids,)):
+                    snap = _safe_json(it.get("item_snapshot"), {})
+                    items_by_order.setdefault(it["order_id"], []).append({
+                        "sku": it["sku"],
+                        "name": snap.get("name") or sku_names.get(it["sku"], it["sku"]),
+                        "qty": int(it["qty"]),
+                        "price": int(float(it["unit_price"])),
+                    })
+                for sr in fetch_all(
+                    cn,
+                    "SELECT * FROM serials WHERE order_id = ANY(%s) AND status IN ('DaBan', 'BaoHanh')",
+                    (order_ids,),
+                ):
+                    serials_list.append({
+                        "serial": sr["serial_number"],
+                        "sku": sr["sku"],
+                        "branch": bn.code_id,
+                        "status": sr["status"],
+                        "orderId": sr.get("order_id") or "",
+                        "soldDate": sr.get("sold_date") or "",
+                        "warrantyEnd": sr.get("warranty_end") or "",
+                    })
+                for o in my_orders:
+                    o_items = items_by_order.get(o["order_id"], [])
+                    total_val = int(float(o.get("total") or 0)) or sum(i["price"] * i["qty"] for i in o_items)
+                    orders_out.append({
+                        "id": o["order_id"],
+                        "branch": bn.code_id,
+                        "date": o.get("order_date_label") or "",
+                        "customerId": o.get("customer_id") or customer_id,
+                        "customerName": o.get("customer_name") or cust["name"],
+                        "phone": o.get("phone") or cust["phone"],
+                        "address": o.get("address") or cust.get("address") or "",
+                        "paymentMethod": o.get("payment_method") or "",
+                        "status": o["status"],
+                        "total": total_val,
+                        "items": o_items,
+                    })
+        except Exception:
+            pass
+
     return {"ok": True, "customer": _cust_dict(cust), "orders": orders_out, "serials": serials_list}
 
 

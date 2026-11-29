@@ -617,6 +617,20 @@ def run_tests():
             fresh_page.locator("#acc-name").wait_for(state="visible")
             check("Khách Test Hồ Sơ" in fresh_page.locator("#open-auth-btn").inner_text(), "Login with correct password updates header and profile in place")
             check("12 Nguyễn Huệ" in fresh_page.locator("#acc-panel").inner_text(), "Backend PostgreSQL persists customer password & address across fresh localStorage")
+            fresh_page.locator("#acc-logout-btn").click()
+            fresh_page.locator("#guest-login-btn").wait_for(state="visible")
+            fresh_page.locator("#open-auth-btn").click()
+            li2 = fresh_page.locator("#form-login input")
+            li2.nth(0).fill("0908 412 889")
+            li2.nth(1).fill("123456")
+            with fresh_page.expect_response(lambda r: "/api/customer/KH-001/profile" in r.url and r.status == 200):
+                fresh_page.locator('#form-login button[type="submit"]').click()
+            fresh_page.locator("#ov-orders .acc-ord-row").first.wait_for(state="visible")
+            check("3 đơn" in fresh_page.locator("#account-root").inner_text(), "Seeded KH-001 hero stat shows real shard order count from PostgreSQL")
+            fresh_page.locator('[data-tab="orders"]').click()
+            check("DH-2611-084" in fresh_page.locator("#acc-panel").inner_text(), "Orders tab displays seeded KH-001 order DH-2611-084")
+            fresh_page.locator('[data-tab="warranty"]').click()
+            check("SN-NV4070S-8821" in fresh_page.locator("#acc-panel").inner_text(), "Warranty tab displays KH-001 shard serial SN-NV4070S-8821")
 
             fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
 

@@ -864,7 +864,10 @@ async function storeFetchProfile(customerId) {
     const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`);
     if (!r.ok) return null;
     const data = await r.json();
-    if (data && data.ok && data.customer) upsertCustomerInBridge(data.customer);
+    const activeSess = getSessionCustomer();
+    if (data && data.ok && data.customer && activeSess && activeSess.id === customerId) {
+      upsertCustomerInBridge(data.customer);
+    }
     return data;
   } catch (_) { return null; }
 }
