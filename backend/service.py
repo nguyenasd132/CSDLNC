@@ -1,4 +1,9 @@
+import hashlib
+import hmac
 import json
+import os
+import re
+import time
 from typing import Any, Dict, List, Optional
 from backend.config import BRANCH_NODES, BRANCH_ID_TO_CODE, CODE_TO_BRANCH_ID
 from backend.db import connect_hq, connect_branch, fetch_all, fetch_one, execute
@@ -257,6 +262,7 @@ def get_bridge_state() -> Dict[str, Any]:
             "name": r["name"],
             "phone": r["phone"],
             "email": r.get("email") or "",
+            "province": r.get("province") or "",
             "address": r.get("address") or "",
             "tier": r["tier"],
         }
@@ -517,14 +523,15 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
                 execute(
                     hq,
                     """
-                    INSERT INTO customers (customer_id, name, phone, email, address, tier)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO customers (customer_id, name, phone, email, province, address, tier)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (customer_id) DO UPDATE SET
                       name = EXCLUDED.name, phone = EXCLUDED.phone, email = EXCLUDED.email,
+                      province = CASE WHEN COALESCE(EXCLUDED.province, '') <> '' THEN EXCLUDED.province ELSE customers.province END,
                       address = CASE WHEN COALESCE(EXCLUDED.address, '') <> '' THEN EXCLUDED.address ELSE customers.address END,
                       tier = EXCLUDED.tier
                     """,
-                    (c["id"], c["name"], c["phone"], c.get("email", ""), c.get("address", ""), c.get("tier", "Thành viên")),
+                    (c["id"], c["name"], c["phone"], c.get("email", ""), c.get("province", ""), c.get("address", ""), c.get("tier", "Thành viên")),
                 )
             # Only delete removed customers when payload comes from full Admin sync (has 'orders' key too)
             if isinstance(payload.get("orders"), list) and keep_ids:
@@ -835,3 +842,195 @@ def reset_cluster_data() -> Dict[str, Any]:
     except Exception as exc:
         print(f"[TechCore Reset Warning] Unstructured reset issue: {exc}")
     return {"ok": True, "message": "Đã đặt lại dữ liệu chuẩn trên 6 node PostgreSQL, MongoDB và MinIO"}
+
+
+def _norm_phone(v: str) -> str:
+    return re.sub(r"\D+", "", str(v or ""))
+
+
+def _hash_password(password: str, salt_hex: Optional[str] = None) -> str:
+    salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, 100_000)
+    return f"pbkdf2${salt.hex()}${dk.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    parts = str(stored or "").split("$")
+    if len(parts) != 3 or parts[0] != "pbkdf2":
+        return False
+    expected = _hash_password(password, parts[1])
+    return hmac.compare_digest(expected, stored)
+
+
+def _cust_dict(r: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": r["customer_id"],
+        "name": r["name"],
+        "phone": r["phone"],
+        "email": r.get("email") or "",
+        "province": r.get("province") or "",
+        "address": r.get("address") or "",
+        "tier": r.get("tier") or "Thành viên",
+    }
+
+
+def customer_register(name: str, phone: str, password: str, email: str = "", province: str = "", address: str = "") -> Dict[str, Any]:
+    name = str(name or "").strip()
+    phone = str(phone or "").strip()
+    norm = _norm_phone(phone)
+    if not name:
+        return {"ok": False, "message": "Vui lòng nhập họ và tên."}
+    if len(norm) < 9 or len(norm) > 11:
+        return {"ok": False, "message": "Số điện thoại không hợp lệ."}
+    if len(str(password or "")) < 6:
+        return {"ok": False, "message": "Mật khẩu tối thiểu 6 ký tự."}
+
+    pw_hash = _hash_password(password)
+    with connect_hq() as hq:
+        rows = fetch_all(hq, "SELECT * FROM customers")
+        existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
+        if existing and (existing.get("password_hash") or "").strip():
+            return {"ok": False, "message": "Số điện thoại này đã có tài khoản. Vui lòng đăng nhập."}
+
+        if existing:
+            execute(
+                hq,
+                """
+                UPDATE customers
+                SET name = %s, phone = %s,
+                    email = CASE WHEN %s <> '' THEN %s ELSE email END,
+                    province = CASE WHEN %s <> '' THEN %s ELSE province END,
+                    address = CASE WHEN %s <> '' THEN %s ELSE address END,
+                    password_hash = %s
+                WHERE customer_id = %s
+                """,
+                (name, phone, email.strip(), email.strip(), province.strip(), province.strip(), address.strip(), address.strip(), pw_hash, existing["customer_id"]),
+            )
+            row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (existing["customer_id"],))
+        else:
+            cid = f"KH-{str(int(time.time() * 1000))[-6:]}"
+            execute(
+                hq,
+                """
+                INSERT INTO customers (customer_id, name, phone, email, province, address, password_hash, tier)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'Thành viên')
+                """,
+                (cid, name, phone, email.strip(), province.strip(), address.strip(), pw_hash),
+            )
+            row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (cid,))
+    return {"ok": True, "customer": _cust_dict(row)}
+
+
+def customer_login(identifier: str, password: str) -> Dict[str, Any]:
+    raw = str(identifier or "").strip()
+    norm = _norm_phone(raw)
+    email_l = raw.lower()
+    with connect_hq() as hq:
+        rows = fetch_all(hq, "SELECT * FROM customers")
+        cust = next(
+            (
+                r for r in rows
+                if (len(norm) >= 8 and _norm_phone(r.get("phone")) == norm)
+                or ("@" in raw and str(r.get("email") or "").lower() == email_l)
+            ),
+            None,
+        )
+    if not cust:
+        return {"ok": False, "message": "Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới."}
+    stored_pw = (cust.get("password_hash") or "").strip()
+    if stored_pw and not _verify_password(password, stored_pw):
+        return {"ok": False, "message": "Mật khẩu không đúng."}
+    return {"ok": True, "customer": _cust_dict(cust)}
+
+
+def get_customer_profile(customer_id: str) -> Optional[Dict[str, Any]]:
+    with connect_hq() as hq:
+        cust = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
+        if not cust:
+            return None
+        ph = _norm_phone(cust.get("phone"))
+        all_orders = fetch_all(hq, "SELECT * FROM orders ORDER BY created_at DESC, order_id")
+        my_orders = [
+            o for o in all_orders
+            if o.get("customer_id") == customer_id or (ph and _norm_phone(o.get("customer_phone")) == ph)
+        ]
+        order_ids = [o["order_id"] for o in my_orders]
+        items_by_order: Dict[str, List[Dict[str, Any]]] = {}
+        serials_list: List[Dict[str, Any]] = []
+        if order_ids:
+            items = fetch_all(hq, "SELECT * FROM order_items WHERE order_id = ANY(%s) ORDER BY id", (order_ids,))
+            for it in items:
+                items_by_order.setdefault(it["order_id"], []).append({
+                    "sku": it["sku"],
+                    "name": it["product_name"],
+                    "qty": int(it["qty"]),
+                    "price": int(it["unit_price"]),
+                })
+            # Gather serials linked to these orders across shards
+            for bn in BRANCH_NODES:
+                try:
+                    with connect_branch(bn) as cn:
+                        s_rows = fetch_all(
+                            cn,
+                            "SELECT * FROM serials WHERE order_id = ANY(%s) AND status IN ('DaBan', 'BaoHanh')",
+                            (order_ids,),
+                        )
+                        for sr in s_rows:
+                            serials_list.append({
+                                "serial": sr["serial_number"],
+                                "sku": sr["sku"],
+                                "branch": bn.code_id,
+                                "status": sr["status"],
+                                "orderId": sr.get("order_id") or "",
+                                "soldDate": sr.get("sold_date") or "",
+                                "warrantyEnd": sr.get("warranty_end") or "",
+                            })
+                except Exception:
+                    pass
+
+        orders_out = [
+            {
+                "id": o["order_id"],
+                "branch": BRANCH_ID_TO_CODE.get(o["branch_id"], "HCM01"),
+                "date": o.get("order_date") or "",
+                "customerId": o.get("customer_id") or customer_id,
+                "customerName": o.get("customer_name") or cust["name"],
+                "phone": o.get("customer_phone") or cust["phone"],
+                "address": o.get("delivery_address") or "",
+                "paymentMethod": o.get("payment_method") or "",
+                "status": o["status"],
+                "total": int(o.get("total_amount") or 0),
+                "items": items_by_order.get(o["order_id"], []),
+            }
+            for o in my_orders
+        ]
+    return {"ok": True, "customer": _cust_dict(cust), "orders": orders_out, "serials": serials_list}
+
+
+def update_customer_profile(customer_id: str, name: str, phone: str, email: str = "", province: str = "", address: str = "") -> Dict[str, Any]:
+    name = str(name or "").strip()
+    phone = str(phone or "").strip()
+    norm = _norm_phone(phone)
+    if not name:
+        return {"ok": False, "message": "Họ và tên không được để trống."}
+    if len(norm) < 9 or len(norm) > 11:
+        return {"ok": False, "message": "Số điện thoại không hợp lệ."}
+    with connect_hq() as hq:
+        rows = fetch_all(hq, "SELECT customer_id, phone FROM customers")
+        dup = next((r for r in rows if r["customer_id"] != customer_id and _norm_phone(r.get("phone")) == norm), None)
+        if dup:
+            return {"ok": False, "message": "Số điện thoại đã thuộc về khách hàng khác."}
+        execute(
+            hq,
+            """
+            UPDATE customers
+            SET name = %s, phone = %s, email = %s, province = %s, address = %s
+            WHERE customer_id = %s
+            """,
+            (name, phone, str(email or "").strip(), str(province or "").strip(), str(address or "").strip(), customer_id),
+        )
+        row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
+        if not row:
+            return {"ok": False, "message": "Không tìm thấy khách hàng."}
+    return {"ok": True, "customer": _cust_dict(row)}
+

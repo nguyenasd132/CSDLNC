@@ -33,11 +33,15 @@ CREATE TABLE IF NOT EXISTS customers (
     name        TEXT NOT NULL,
     phone       TEXT NOT NULL,
     email       TEXT,
+    province    TEXT,
     address     TEXT,
+    password_hash TEXT,
     tier        TEXT NOT NULL DEFAULT 'Thành viên',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS province TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS password_hash TEXT;
 
 CREATE TABLE IF NOT EXISTS products (
     sku             VARCHAR(40) PRIMARY KEY,

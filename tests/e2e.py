@@ -563,14 +563,16 @@ def run_tests():
             check("Lỗi quạt không quay" in fresh_page.locator("#view-container").inner_text(), "Fresh browser loads persisted RMA ticket from PostgreSQL shard")
 
             # Customer account: register -> header shows name -> profile page -> logout/login
+            test_phone = f"0977{int(time.time()) % 1000000:06d}"
             fresh_page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
             fresh_page.locator("#open-auth-btn").click()
             fresh_page.locator("#tab-register").click()
             reg_inputs = fresh_page.locator("#form-register input")
             reg_inputs.nth(0).fill("Khách Test Hồ Sơ")
-            reg_inputs.nth(1).fill("0977111222")
+            reg_inputs.nth(1).fill(test_phone)
             reg_inputs.nth(2).fill("matkhau123")
-            fresh_page.locator('#form-register button[type="submit"]').click()
+            with fresh_page.expect_response(lambda r: "/api/customer/register" in r.url and r.status == 200):
+                fresh_page.locator('#form-register button[type="submit"]').click()
             check(fresh_page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Register closes the auth modal")
             check("Khách Test Hồ Sơ" in fresh_page.locator("#open-auth-btn").inner_text(), "Header shows customer name after register")
             check("Đăng nhập" not in fresh_page.locator("#open-auth-btn").inner_text(), "Header no longer shows 'Đăng nhập / Đăng ký'")
@@ -580,10 +582,14 @@ def run_tests():
             check("Khách Test Hồ Sơ" in fresh_page.locator("#acc-name").inner_text(), "account.html shows customer profile")
             fresh_page.locator('[data-tab="benefits"]').click()
             fresh_page.locator('#profile-form input[name="address"]').fill("12 Nguyễn Huệ, Q.1")
-            fresh_page.locator('#profile-form button[type="submit"]').click()
+            with fresh_page.expect_response(lambda r: "/api/customer/" in r.url and "/profile" in r.url and r.request.method == "PUT" and r.status == 200):
+                fresh_page.locator('#profile-form button[type="submit"]').click()
+            fresh_page.locator("#profile-save-toast").wait_for(state="visible")
+            check(not fresh_page.locator("#profile-save-toast").evaluate("el => el.classList.contains('hidden')"), "Profile save shows inline 'Đã lưu thay đổi' badge")
             fresh_page.locator('[data-tab="overview"]').click()
             check("12 Nguyễn Huệ" in fresh_page.locator("#acc-panel").inner_text(), "Profile edit saves default address")
             fresh_page.locator('[data-tab="orders"]').click()
+            check(fresh_page.locator("#ord-q").is_visible(), "Order history search input renders")
             fresh_page.locator('[data-tab="warranty"]').click()
             check(fresh_page.locator("#war-q").is_visible(), "Warranty lookup tab renders")
             fresh_page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
@@ -593,16 +599,22 @@ def run_tests():
             fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
             fresh_page.locator("#acc-logout-btn").click()
             check(fresh_page.locator("#guest-login-btn").is_visible(), "Logout returns to guest state")
+            # Clear localStorage completely to prove backend PostgreSQL auth + profile persistence
+            fresh_page.evaluate("() => localStorage.clear()")
+            fresh_page.reload(wait_until="networkidle")
             fresh_page.locator("#open-auth-btn").click()
             li = fresh_page.locator("#form-login input")
-            li.nth(0).fill("0977 111 222")
+            li.nth(0).fill(test_phone)
             li.nth(1).fill("saimatkhau")
-            fresh_page.locator('#form-login button[type="submit"]').click()
+            with fresh_page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 200):
+                fresh_page.locator('#form-login button[type="submit"]').click()
             check(not fresh_page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Wrong password keeps modal open")
             li.nth(1).fill("matkhau123")
-            fresh_page.locator('#form-login button[type="submit"]').click()
+            with fresh_page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 200):
+                fresh_page.locator('#form-login button[type="submit"]').click()
             fresh_page.locator("#acc-name").wait_for(state="visible")
             check("Khách Test Hồ Sơ" in fresh_page.locator("#open-auth-btn").inner_text(), "Login with correct password updates header and profile in place")
+            check("12 Nguyễn Huệ" in fresh_page.locator("#acc-panel").inner_text(), "Backend PostgreSQL persists customer password & address across fresh localStorage")
 
             fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
 

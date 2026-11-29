@@ -10,7 +10,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.bootstrap import bootstrap_cluster
-from backend.service import get_cluster_status, get_bridge_state, reset_cluster_data, run_query_demo, sync_bridge_state
+from backend.service import (
+    customer_login,
+    customer_register,
+    get_bridge_state,
+    get_cluster_status,
+    get_customer_profile,
+    reset_cluster_data,
+    run_query_demo,
+    sync_bridge_state,
+    update_customer_profile,
+)
 from backend.unstructured import (
     ensure_unstructured_ready,
     get_media_stream,
@@ -196,6 +206,69 @@ def api_unified_search(q: str = "", branch: str = "ALL", entity_type: str = "ALL
     _ensure_ready()
     bridge = get_bridge_state()
     return unified_search(q=q, branch_code=branch, entity_type=entity_type, bridge_state=bridge)
+
+
+class CustomerRegisterRequest(BaseModel):
+    name: str
+    phone: str
+    password: str
+    email: str = ""
+    province: str = ""
+    address: str = ""
+
+
+class CustomerLoginRequest(BaseModel):
+    identifier: str
+    password: str
+
+
+class CustomerProfileUpdateRequest(BaseModel):
+    name: str
+    phone: str
+    email: str = ""
+    province: str = ""
+    address: str = ""
+
+
+@app.post("/api/customer/register")
+def api_customer_register(req: CustomerRegisterRequest):
+    _ensure_ready()
+    return customer_register(
+        name=req.name,
+        phone=req.phone,
+        password=req.password,
+        email=req.email,
+        province=req.province,
+        address=req.address,
+    )
+
+
+@app.post("/api/customer/login")
+def api_customer_login(req: CustomerLoginRequest):
+    _ensure_ready()
+    return customer_login(identifier=req.identifier, password=req.password)
+
+
+@app.get("/api/customer/{customer_id}/profile")
+def api_customer_profile_get(customer_id: str):
+    _ensure_ready()
+    prof = get_customer_profile(customer_id)
+    if not prof:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    return prof
+
+
+@app.put("/api/customer/{customer_id}/profile")
+def api_customer_profile_put(customer_id: str, req: CustomerProfileUpdateRequest):
+    _ensure_ready()
+    return update_customer_profile(
+        customer_id=customer_id,
+        name=req.name,
+        phone=req.phone,
+        email=req.email,
+        province=req.province,
+        address=req.address,
+    )
 
 
 # Serve static files cleanly (assets + HTML/CSS/JS)

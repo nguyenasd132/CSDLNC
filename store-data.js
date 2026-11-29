@@ -785,7 +785,31 @@ function getSessionCustomer() {
   } catch (_) { return null; }
 }
 
+function upsertCustomerInBridge(cust) {
+  if (!cust || !cust.id) return;
+  bridge = loadBridge();
+  const idx = bridge.customers.findIndex(c => c.id === cust.id);
+  if (idx >= 0) bridge.customers[idx] = { ...bridge.customers[idx], ...cust };
+  else bridge.customers.unshift(cust);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(bridge));
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
+}
+
 async function storeLogin(identifier, password) {
+  try {
+    const r = await fetch(`/api/customer/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password })
+    });
+    if (r.ok) {
+      const res = await r.json();
+      if (!res.ok) return res;
+      upsertCustomerInBridge(res.customer);
+      return res;
+    }
+  } catch (_) {}
+
   try { await hydrateStoreFromBackend(); } catch (_) {}
   bridge = loadBridge();
   const raw = String(identifier || '').trim();
@@ -794,13 +818,26 @@ async function storeLogin(identifier, password) {
   const cust = bridge.customers.find(c => (phone.length >= 8 && normPhone(c.phone) === phone) || (raw.includes('@') && String(c.email || '').toLowerCase() === email));
   if (!cust) return { ok: false, message: 'Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới.' };
   const acc = loadAccounts()[cust.id];
-  // Registered accounts verify the password; seeded ERP customers (no password yet) accept any password in this demo.
   if (acc && acc.pw !== pwHash(password)) return { ok: false, message: 'Mật khẩu không đúng.' };
   localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
   return { ok: true, customer: cust };
 }
 
 async function storeRegister(name, phoneRaw, password) {
+  try {
+    const r = await fetch(`/api/customer/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone: phoneRaw, password })
+    });
+    if (r.ok) {
+      const res = await r.json();
+      if (!res.ok) return res;
+      upsertCustomerInBridge(res.customer);
+      return res;
+    }
+  } catch (_) {}
+
   try { await hydrateStoreFromBackend(); } catch (_) {}
   bridge = loadBridge();
   name = String(name || '').trim();
@@ -812,7 +849,7 @@ async function storeRegister(name, phoneRaw, password) {
   let cust = bridge.customers.find(c => normPhone(c.phone) === phone);
   if (cust && accounts[cust.id]) return { ok: false, message: 'Số điện thoại này đã có tài khoản. Vui lòng đăng nhập.' };
   if (!cust) {
-    cust = { id: 'KH-' + String(Date.now()).slice(-6), name, phone: phoneRaw.trim(), email: '', address: '', tier: 'Thành viên' };
+    cust = { id: 'KH-' + String(Date.now()).slice(-6), name, phone: phoneRaw.trim(), email: '', province: '', address: '', tier: 'Thành viên' };
     bridge.customers.unshift(cust);
     saveBridge(bridge);
   }
@@ -820,6 +857,50 @@ async function storeRegister(name, phoneRaw, password) {
   saveAccounts(accounts);
   localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
   return { ok: true, customer: cust };
+}
+
+async function storeFetchProfile(customerId) {
+  try {
+    const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`);
+    if (!r.ok) return null;
+    const data = await r.json();
+    if (data && data.ok && data.customer) upsertCustomerInBridge(data.customer);
+    return data;
+  } catch (_) { return null; }
+}
+
+async function storeUpdateProfile(customerId, payload) {
+  try {
+    const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (r.ok) {
+      const res = await r.json();
+      if (!res.ok) return res;
+      upsertCustomerInBridge(res.customer);
+      return res;
+    }
+  } catch (_) {}
+
+  bridge = loadBridge();
+  const phone = String(payload.phone || '').trim();
+  const dup = bridge.customers.find(c => c.id !== customerId && normPhone(c.phone) === normPhone(phone));
+  if (normPhone(phone).length < 9) return { ok: false, message: 'Số điện thoại không hợp lệ.' };
+  if (dup) return { ok: false, message: 'Số điện thoại đã thuộc về khách hàng khác.' };
+  const target = bridge.customers.find(c => c.id === customerId);
+  if (!target) return { ok: false, message: 'Không tìm thấy khách hàng.' };
+  Object.assign(target, {
+    name: String(payload.name || '').trim(),
+    phone,
+    email: String(payload.email || '').trim(),
+    province: String(payload.province || ''),
+    address: String(payload.address || '').trim()
+  });
+  saveBridge(bridge);
+  upsertCustomerInBridge(target);
+  return { ok: true, customer: target };
 }
 
 function storeLogout() { localStorage.removeItem(SESSION_KEY); renderAuthState(); }
