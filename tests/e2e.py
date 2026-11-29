@@ -567,6 +567,7 @@ def run_tests():
             check("TTY-PC-SP-TEST" in page.locator("#cluster-routine-output").inner_text(), "Live execution of sp_build_pc_bom verified in Cluster UI")
             with page.expect_response(lambda r: "/api/cluster/run-routine" in r.url and r.status == 200):
                 page.locator('.cluster-routine-btn[data-routine="guard_inventory"]').click()
+            page.locator("#cluster-routine-output", has_text="Không đủ tồn kho").wait_for(state="visible", timeout=5000)
             check("Không đủ tồn kho" in page.locator("#cluster-routine-output").inner_text(), "Live test of trg_shard_guard_inventory blocks negative stock")
 
             browser.close()

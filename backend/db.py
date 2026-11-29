@@ -38,20 +38,20 @@ def connect_branch(branch_id: int, autocommit: bool = False):
 
 def fetch_all(conn, sql: str, params=None):
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute(sql, params or ())
+        cur.execute(sql, params)
         return [dict(r) for r in cur.fetchall()]
 
 
 def fetch_one(conn, sql: str, params=None):
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute(sql, params or ())
+        cur.execute(sql, params)
         row = cur.fetchone()
         return dict(row) if row else None
 
 
 def execute(conn, sql: str, params=None):
     with conn.cursor() as cur:
-        cur.execute(sql, params or ())
+        cur.execute(sql, params)
 
 
 def all_branch_ids():
