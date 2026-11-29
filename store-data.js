@@ -466,7 +466,8 @@ function loadBridge() {
         branch: parsed.branch || 'HCM01',
         promoCode: parsed.promoCode !== undefined ? parsed.promoCode : 'TECHTOYOU500',
         savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : [],
-        customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : []
+        customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
+        deletedSkus: Array.isArray(parsed.deletedSkus) ? parsed.deletedSkus : []
       };
     }
   } catch (_) {}
@@ -478,7 +479,8 @@ function loadBridge() {
     branch: 'HCM01',
     promoCode: 'TECHTOYOU500',
     savedBuilds: [],
-    customProducts: []
+    customProducts: [],
+    deletedSkus: []
   };
 }
 
@@ -489,13 +491,14 @@ function saveBridge(data) {
 let bridge = loadBridge();
 
 function getAllProducts() {
-  const custom = (bridge.customProducts || []).map(p => ({
+  const deletedSet = new Set(bridge.deletedSkus || []);
+  const custom = (bridge.customProducts || []).filter(p => !deletedSet.has(p.sku)).map(p => ({
     ...p,
     oldPrice: p.oldPrice || Math.round(p.price * 1.08),
     image: p.image || 'assets/products/PC-BLACK.jpg',
     specs: p.specs || [{ label: 'Hãng SX', val: p.brand || 'TechToYou' }]
   }));
-  return [...custom, ...PRODUCTS];
+  return [...custom, ...PRODUCTS.filter(p => !deletedSet.has(p.sku))];
 }
 
 function findProduct(sku) {

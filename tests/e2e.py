@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""
+End-to-End Test Suite for TechToYou Storefront & Admin ERP (CSDLNC)
+Covers: Storefront Home, Product Detail, Build PC, Cart & 3-Step Checkout,
+Admin ERP (Overview, Inventory CRUD, POS, Transfers, Partners, Branches, RMA),
+Cross-Page localStorage Sync, and Responsive Viewport Overflow Checks.
+"""
+
+import subprocess
+import sys
+import time
+from playwright.sync_api import sync_playwright
+
+PORT = 8105
+BASE_URL = f"http://127.0.0.1:{PORT}"
+
+
+def run_tests():
+    srv = subprocess.Popen(
+        ["python3", "-m", "http.server", str(PORT)],
+        cwd="/home/antigravity/nguyenasd132/CSDLNC",
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(1.0)
+
+    console_errors = []
+    failures = []
+
+    def check(cond, msg):
+        if not cond:
+            failures.append(msg)
+            print(f"  [FAIL] {msg}")
+        else:
+            print(f"  [PASS] {msg}")
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(viewport={"width": 1366, "height": 900})
+            page = context.new_page()
+            page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
+            page.on(
+                "console",
+                lambda msg: console_errors.append(f"CONSOLE {msg.type} {page.url}: {msg.text}")
+                if msg.type == "error"
+                else None,
+            )
+
+            # ------------------------------------------------------------------
+            # SCENARIO 1: Storefront Home (shop.html)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 1] Storefront Home (shop.html)")
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            check(page.locator("#quick-cat-grid button").count() == 14, "14 quick categories rendered")
+            check(page.locator("#flash-sale-grid article").count() == 5, "5 Flash Sale cards rendered")
+            check(page.locator("#pc-grid article").count() == 5, "5 PC Gaming cards rendered")
+            check(page.locator("#laptop-grid article").count() == 5, "5 Laptop cards rendered")
+
+            # Countdown ticks
+            t1 = page.locator("#cd-secs").inner_text()
+            time.sleep(1.2)
+            t2 = page.locator("#cd-secs").inner_text()
+            check(t1 != t2, f"Flash sale countdown ticks ({t1} -> {t2})")
+
+            # PC filters
+            page.locator('.pc-filter-btn[data-filter="i5"]').click()
+            check(page.locator("#pc-grid article").count() == 2, "PC i5 filter shows 2 items")
+            page.locator('.pc-filter-btn[data-filter="all"]').click()
+
+            # Laptop brand filter
+            page.locator('.laptop-filter-btn[data-brand="ASUS"]').click()
+            check(page.locator("#laptop-grid article").count() == 2, "Laptop ASUS filter shows 2 items")
+            page.locator('.laptop-filter-btn[data-brand="ALL"]').click()
+
+            # Catalog search & sort
+            page.locator("#header-search-input").fill("RTX 4070")
+            check(page.locator("#catalog-grid article").count() >= 2, "Catalog search finds RTX 4070 items")
+            page.locator("#header-search-input").fill("")
+            page.locator("#catalog-sort").select_option("price-asc")
+
+            # Add to cart from storefront
+            before_count = int(page.locator("#cart-count").inner_text())
+            page.locator("#pc-grid .add-cart-btn").first.click()
+            after_count = int(page.locator("#cart-count").inner_text())
+            check(after_count == before_count + 1, f"Cart badge increments ({before_count} -> {after_count})")
+
+            # Auth modal & Dark mode persistence
+            page.locator("#open-auth-btn").click()
+            check(not page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Auth modal opens")
+            page.locator("#tab-register").click()
+            page.locator("#close-auth-btn").click()
+            page.locator("#theme-toggle-btn").click()
+            check(page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark", "Dark theme toggled")
+            page.reload(wait_until="networkidle")
+            check(page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark", "Dark theme persisted after reload")
+            page.locator("#theme-toggle-btn").click()
+
+            # Broken images check
+            broken = page.evaluate("Array.from(document.images).filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)")
+            check(len(broken) == 0, f"All images loaded on shop.html (broken={broken})")
+
+            # ------------------------------------------------------------------
+            # SCENARIO 2: Product Detail (product.html)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 2] Product Detail (product.html)")
+            page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
+            check("Ryzen 7 7800X3D" in page.locator("#detail-title").inner_text(), "Product title loaded from ?sku")
+            check(page.locator("#detail-branch-stock > div").count() == 5, "5 Showroom stock rows rendered")
+
+            # Thumbnail switch
+            second_thumb = page.locator("#detail-thumbs .thumb-btn").nth(1)
+            second_src = second_thumb.get_attribute("data-img")
+            second_thumb.click()
+            check(second_src in page.locator("#main-product-img").get_attribute("src"), "Gallery thumbnail switches main image")
+
+            # Qty stepper floor at 1 & increment
+            page.locator("#qty-minus").click()
+            check(page.locator("#qty-val").inner_text() == "1", "Qty stepper does not go below 1")
+            page.locator("#qty-plus").click()
+            check(page.locator("#qty-val").inner_text() == "2", "Qty stepper increments to 2")
+
+            # Fallback on unknown SKU
+            page.goto(f"{BASE_URL}/product.html?sku=INVALID-SKU-999", wait_until="networkidle")
+            check(len(page.locator("#detail-title").inner_text().strip()) > 0, "Invalid SKU falls back gracefully")
+
+            # ------------------------------------------------------------------
+            # SCENARIO 3: Build PC Configurator (build-pc.html)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 3] Build PC Configurator (build-pc.html)")
+            page.goto(f"{BASE_URL}/build-pc.html", wait_until="networkidle")
+            check(page.locator("#slots-container .slot-row").count() == 8, "8 PC component slots rendered")
+            check("Tương thích phần cứng 100%" in page.locator("#compat-title").inner_text(), "Default RTX 4070S preset compatible")
+
+            # Test Socket mismatch warning (Pick Intel LGA1700 CPU while keeping AMD AM5 B650 Mainboard)
+            page.locator('.open-picker-btn[data-slot="cpu"]').first.click()
+            page.locator("#picker-options .pick-item-btn").first.click()  # cpu1 = Intel i5-14400F (LGA1700)
+            check("Cảnh báo lệch Socket" in page.locator("#compat-title").inner_text(), "Detects LGA1700 vs AM5 socket mismatch")
+
+            # Switch to Workstation preset & test PSU wattage warning with 650W PSU
+            page.locator('.preset-btn[data-preset="workstation"]').click()
+            page.locator('.open-picker-btn[data-slot="psu"]').first.click()
+            page.locator("#picker-options .pick-item-btn").first.click()  # psu1 = 650W
+            # Watts for workstation = 125+45+320+20+10+15+20 = 555W > 650*0.85 (552.5W)
+            check("Nguồn PSU sát ngưỡng tải" in page.locator("#compat-title").inner_text(), "Detects PSU wattage overload warning")
+
+            # Reset build & test empty state
+            page.locator("#reset-build-btn").click()
+            check(page.locator("#slot-progress").inner_text() == "0 / 8 món", "Reset clears all 8 slots")
+            check(page.locator("#total-price").inner_text() == "0₫", "Reset sets total price to 0₫")
+
+            # Apply budget preset, save for comparison & add to cart
+            page.locator('.preset-btn[data-preset="budget"]').click()
+            check("8 / 8 món" in page.locator("#slot-progress").inner_text(), "Budget preset fills 8/8 slots")
+            page.locator("#save-quote-btn").click()
+            check(not page.locator("#store-modal-root").evaluate("el => el.classList.contains('hidden')"), "Saved builds modal opens")
+            page.locator("#store-modal-close").click()
+            page.locator("#add-build-to-cart").click()
+
+            # ------------------------------------------------------------------
+            # SCENARIO 4: Cart & 3-Step Checkout (cart.html)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 4] Cart & Checkout (cart.html)")
+            page.goto(f"{BASE_URL}/cart.html", wait_until="networkidle")
+            check("undefined" not in page.locator("#cart-left-panel").inner_text(), "No undefined items in cart")
+
+            # Promo code validation
+            page.locator("#promo-input").fill("BADCODE")
+            page.locator("#apply-promo-btn").click()
+            check(page.locator("#cart-discount").inner_text() == "0₫", "Invalid promo gives 0₫ discount")
+            page.locator("#promo-input").fill("TECHTOYOU500")
+            page.locator("#apply-promo-btn").click()
+            check(page.locator("#cart-discount").inner_text() == "-500.000₫", "Valid promo TECHTOYOU500 applies -500.000₫")
+
+            # Step 1 -> Step 2 -> Back to Step 1 -> Step 2
+            page.locator("#checkout-btn").click()
+            check(page.locator("#checkout-form").count() == 1, "Step 2 checkout form rendered")
+            page.locator("#back-to-cart-btn").click()
+            check(page.locator(".inc-btn").count() >= 1, "Back button returns to Step 1 cart items")
+
+            # Checkout with existing customer lookup
+            page.locator("#checkout-btn").click()
+            page.locator("#co-find-input").fill("0908")
+            page.locator("#co-find-btn").click()
+            check(page.locator("#co-name").input_value() == "Lê Minh Quân", "Existing customer lookup fills name")
+            page.locator("#checkout-btn").click()
+            confirm_text = page.locator("#cart-left-panel").inner_text()
+            check("DH-WEB-" in confirm_text, "Order confirmation shows DH-WEB order ID")
+            check(page.locator("#cart-count").inner_text() == "0", "Cart cleared to 0 after checkout")
+
+            # Verify Track Orders modal on shop.html sees DH-WEB order
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            page.locator(".open-track-trigger").first.click()
+            check("DH-WEB-" in page.locator("#track-results").inner_text(), "Track Orders modal lists new DH-WEB order")
+            page.locator("#store-modal-close").click()
+
+            # ------------------------------------------------------------------
+            # SCENARIO 5: Admin ERP Dashboard (index.html) & Cross-Page Sync
+            # ------------------------------------------------------------------
+            print("\n[Scenario 5] Admin ERP Dashboard (index.html)")
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+
+            # Overview tab checks
+            check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
+
+            # Add new SKU from topbar -> verify in Inventory AND Storefront
+            page.locator("#open-add-sku-btn").click()
+            page.locator('#add-prod-form input[name="sku"]').fill("TEST-VGA-5090")
+            page.locator('#add-prod-form input[name="name"]').fill("ASUS ROG Astral RTX 5090 32GB")
+            page.locator('#add-prod-form input[name="price"]').fill("65990000")
+            page.locator('#add-prod-form input[name="stock"]').fill("5")
+            page.locator('#add-prod-form button[type="submit"]').click()
+            check("TEST-VGA-5090" in page.locator("#view-container").inner_text(), "Added SKU appears in Inventory table")
+
+            # Verify added SKU synced to Storefront shop.html!
+            page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
+            check("TEST-VGA-5090" in page.evaluate("JSON.stringify(getAllProducts())"), "Admin added SKU synced to Storefront")
+
+            # Back to Admin: delete added SKU and verify deletion persists across reload
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="inventory"]').click()
+            page.locator('.del-sku-btn[data-del-sku="TEST-VGA-5090"]').click()
+            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU removed from Inventory table")
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="inventory"]').click()
+            check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU stays deleted after page reload")
+
+            # Approve synced Website order -> verify status syncs back to Storefront
+            page.locator('.nav-btn[data-tab="orders"]').click()
+            check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
+            page.locator(".view-order-btn").first.click()
+            page.locator("#approve-web-order-btn").click()
+            check("Hoàn thành" in page.locator("#view-container").inner_text(), "Website order approved -> Hoàn thành")
+
+            # POS order creation
+            page.locator("#open-pos-btn").click()
+            page.locator("#pos-cust-query").fill("0908")
+            page.locator("#pos-find-cust-btn").click()
+            check(page.locator("#pos-cust-name").input_value() == "Lê Minh Quân", "POS customer lookup works")
+            page.locator('#pos-form button[type="submit"]').click()
+            check("DH-2611-" in page.locator("#view-container").inner_text(), "POS order created in Orders table")
+
+            # Inter-branch transfer validation (same branch rejected) & valid transfer
+            page.locator("#open-transfer-btn").click()
+            page.locator('#transfer-form select[name="to"]').select_option("HCM01")
+            page.locator('#transfer-form button[type="submit"]').click()
+            check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
+            page.locator('#transfer-form select[name="to"]').select_option("HN02")
+            page.locator('#transfer-form button[type="submit"]').click()
+            check("Đã điều chuyển" in page.locator("#toast-msg").inner_text(), "Valid inter-branch transfer succeeds")
+
+            # Partners (Customers & Suppliers + Import NCC)
+            page.locator('.nav-btn[data-tab="partners"]').click()
+            page.locator('.partner-sub-btn[data-sub="suppliers"]').click()
+            page.locator("#open-import-btn").click()
+            page.locator('#import-form button[type="submit"]').click()
+            check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
+
+            # Branches & Staff
+            page.locator('.nav-btn[data-tab="branches"]').click()
+            check("CN-HCM01" in page.locator("#view-container").inner_text() and "CN-DN01" in page.locator("#view-container").inner_text(), "5 branches rendered")
+
+            # Warranty & Serial RMA auto-JOIN lookup
+            page.locator('.nav-btn[data-tab="warranty"]').click()
+            page.locator("#new-rma-btn").click()
+            page.locator("#rma-serial-input").fill("SN-NV4070S-8821")
+            check("Lê Minh Quân" in page.locator("#rma-lookup-card").inner_text(), "RMA Serial lookup auto-JOINs customer")
+            page.locator('#rma-form input[name="issue"]').fill("Lỗi quạt không quay")
+            page.locator('#rma-form button[type="submit"]').click()
+            check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "New RMA ticket added to Warranty table")
+
+            # ------------------------------------------------------------------
+            # SCENARIO 6: Responsive Overflow Checks (Desktop 1366 & Mobile 390)
+            # ------------------------------------------------------------------
+            print("\n[Scenario 6] Responsive Overflow Checks")
+            for vp_name, vp in [("Desktop 1366", {"width": 1366, "height": 900}), ("Mobile 390", {"width": 390, "height": 844})]:
+                page.set_viewport_size(vp)
+                for path in ["shop.html", "product.html?sku=TTY-PC-7800X3D", "build-pc.html", "cart.html", "index.html"]:
+                    page.goto(f"{BASE_URL}/{path}", wait_until="networkidle")
+                    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                    check(overflow <= 1, f"{vp_name} zero horizontal overflow on {path} (diff={overflow}px)")
+
+            browser.close()
+    finally:
+        srv.terminate()
+        srv.wait()
+
+    print("\n=== SUMMARY ===")
+    print(f"Console/Page errors: {len(console_errors)}")
+    for e in console_errors:
+        print(" ", e)
+    print(f"Assertion failures: {len(failures)}")
+    for f in failures:
+        print(" ", f)
+
+    return 0 if (not console_errors and not failures) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(run_tests())

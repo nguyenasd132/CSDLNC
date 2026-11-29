@@ -209,17 +209,25 @@ function closeModal() {
 
 // Sync bridge persistence
 const BRIDGE_KEY = 'techcore_web_bridge_v1';
-function pushToBridge(customProduct) {
+function pushToBridge(customProduct, deletedSku) {
   try {
     const raw = localStorage.getItem(BRIDGE_KEY);
     const br = raw ? JSON.parse(raw) : {};
-    br.inventory = { ...(br.inventory || {}), ...INVENTORY };
+    br.inventory = { ...INVENTORY };
     br.customers = CUSTOMERS.map(c => ({ ...c }));
+    br.customProducts = Array.isArray(br.customProducts) ? br.customProducts : [];
+    br.deletedSkus = Array.isArray(br.deletedSkus) ? br.deletedSkus : [];
+
     if (customProduct) {
-      br.customProducts = Array.isArray(br.customProducts) ? br.customProducts : [];
+      br.deletedSkus = br.deletedSkus.filter(s => s !== customProduct.sku);
       if (!br.customProducts.some(p => p.sku === customProduct.sku)) {
         br.customProducts.unshift(customProduct);
       }
+    }
+    if (deletedSku) {
+      delete br.inventory[deletedSku];
+      br.customProducts = br.customProducts.filter(p => p.sku !== deletedSku);
+      if (!br.deletedSkus.includes(deletedSku)) br.deletedSkus.push(deletedSku);
     }
     localStorage.setItem(BRIDGE_KEY, JSON.stringify(br));
   } catch (_) {}
@@ -230,14 +238,25 @@ function syncFromStorefront() {
     const raw = localStorage.getItem(BRIDGE_KEY);
     if (!raw) return;
     const br = JSON.parse(raw);
+    const deletedSet = new Set(Array.isArray(br.deletedSkus) ? br.deletedSkus : []);
+    if (deletedSet.size > 0) {
+      for (let i = PRODUCTS.length - 1; i >= 0; i--) {
+        if (deletedSet.has(PRODUCTS[i].sku)) {
+          delete INVENTORY[PRODUCTS[i].sku];
+          PRODUCTS.splice(i, 1);
+        }
+      }
+    }
     if (br.inventory) {
       Object.keys(br.inventory).forEach(sku => {
-        INVENTORY[sku] = { ...(INVENTORY[sku] || {}), ...br.inventory[sku] };
+        if (!deletedSet.has(sku)) {
+          INVENTORY[sku] = { ...(INVENTORY[sku] || {}), ...br.inventory[sku] };
+        }
       });
     }
     if (Array.isArray(br.customProducts)) {
       br.customProducts.forEach(p => {
-        if (!PRODUCTS.some(x => x.sku === p.sku)) PRODUCTS.unshift(p);
+        if (!deletedSet.has(p.sku) && !PRODUCTS.some(x => x.sku === p.sku)) PRODUCTS.unshift(p);
       });
     }
     if (Array.isArray(br.customers)) {
@@ -410,8 +429,8 @@ function renderOverview() {
           </div>
           <span class="badge badge-neutral">Tuần 4 · T11/2026</span>
         </div>
-        <div style="overflow-x:auto;">
-          <svg viewBox="0 0 490 180" style="width:100%;min-width:400px;height:180px;">
+        <div style="width:100%;">
+          <svg viewBox="0 0 490 180" style="width:100%;height:auto;max-height:190px;display:block;">
             <line x1="20" y1="146" x2="470" y2="146" stroke="var(--border)" stroke-width="1"/>
             <line x1="20" y1="84" x2="470" y2="84" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1"/>
             <line x1="20" y1="22" x2="470" y2="22" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1"/>
@@ -1132,6 +1151,10 @@ function openAddProductModal() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const sku = fd.get('sku').trim().toUpperCase();
+    if (PRODUCTS.some(p => p.sku === sku)) {
+      showToast(`Mã SKU ${sku} đã tồn tại trong bảng SanPham!`);
+      return;
+    }
     const initQty = Math.max(0, Number(fd.get('stock')) || 0);
     const prod = {
       sku,
@@ -1372,7 +1395,7 @@ function bindViewEvents() {
       if (idx !== -1) {
         PRODUCTS.splice(idx, 1);
         delete INVENTORY[sku];
-        pushToBridge();
+        pushToBridge(null, sku);
         render();
         showToast(`Đã xóa bản ghi ${sku} khỏi bảng SanPham.`);
       }
