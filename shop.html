@@ -3,93 +3,303 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="TechCore Store — Website mua sắm linh kiện vi tính, laptop, màn hình chính hãng kết nối 5 chi nhánh toàn quốc." />
-  <title>TechCore Store — Website mua hàng thiết bị vi tính chính hãng</title>
+  <meta name="description" content="TechToYou — Thiết bị vi tính, PC Gaming, Laptop, Màn hình & Linh kiện chính hãng đồng bộ tồn kho 5 chi nhánh toàn quốc." />
+  <title>TechToYou — Thiết bị vi tính, PC Gaming, Laptop &amp; Linh kiện chính hãng</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="shop.css" />
 </head>
 <body>
-  <div class="shop-shell">
-    <!-- Top Info Strip -->
-    <div class="shop-strip">
-      <div class="shop-container shop-strip-inner">
-        <span>Hệ thống 5 showroom: TP.HCM · Hà Nội · Đà Nẵng · Giao nhanh 2 giờ nội thành</span>
-        <div class="shop-strip-links">
-          <button id="open-track-btn" type="button" class="link-btn">Tra cứu đơn hàng</button>
-          <a href="index.html" class="link-btn">Trang quản trị ERP</a>
+  <div class="store-shell">
+    <!-- Top Utility Bar -->
+    <div class="utility-bar">
+      <div class="store-container utility-inner">
+        <div class="utility-links">
+          <a href="#showroom" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+            <span>Hệ thống Showroom</span>
+          </a>
+          <a href="build-pc.html" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">build</span>
+            <span>Tư vấn Build PC</span>
+          </a>
+          <button type="button" class="utility-link open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+            <span>Tra cứu đơn &amp; Bảo hành</span>
+          </button>
+          <a href="index.html" class="utility-link highlight">
+            <span class="material-symbols-outlined" aria-hidden="true">database</span>
+            <span>Quản trị ERP / CSDL</span>
+          </a>
+        </div>
+        <div class="utility-links">
+          <label for="utility-branch" style="display:inline-flex;align-items:center;gap:6px;">
+            <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">storefront</span>
+            <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
+              <option value="HCM01">CN-HCM01 · Q.1, TP.HCM</option>
+              <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM</option>
+              <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội</option>
+              <option value="HN02">CN-HN02 · Hai Bà Trưng, HN</option>
+              <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng</option>
+            </select>
+          </label>
+          <span class="utility-link tabular" style="cursor:default;">
+            <span class="material-symbols-outlined" aria-hidden="true">support_agent</span>
+            <span>Hotline: 1900.6868</span>
+          </span>
+          <button type="button" id="theme-toggle-btn" class="utility-link" aria-label="Đổi giao diện Sáng / Tối" title="Đổi giao diện Sáng / Tối">
+            <span class="material-symbols-outlined" aria-hidden="true">contrast</span>
+          </button>
+          <button type="button" id="open-auth-btn" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+            <span>Đăng nhập / Đăng ký</span>
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- Header -->
-    <header class="shop-header">
-      <div class="shop-container shop-header-inner">
-        <a href="shop.html" class="brand-lockup" style="text-decoration:none;color:inherit;">
-          <div class="brand-icon" aria-hidden="true">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <rect x="4" y="4" width="16" height="16" rx="2"/>
-              <rect x="9" y="9" width="6" height="6"/>
-              <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
-            </svg>
+    <!-- Main Sticky Crimson Header -->
+    <header class="store-header">
+      <div class="store-container store-header-inner">
+        <a href="shop.html" class="store-logo">
+          <div class="store-logo-mark" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill" style="font-size:24px;">memory</span>
           </div>
           <div>
-            <div class="brand-title">TechCore Store</div>
-            <div class="brand-sub">Linh kiện PC · Laptop · Màn hình</div>
+            <div class="store-logo-name">TechToYou</div>
+            <div class="store-logo-sub">TECHTOYOU.VN</div>
           </div>
         </a>
 
-        <div class="shop-search-wrap">
-          <input id="shop-search" type="text" class="text-input" placeholder="Tìm VGA RTX 4070, Ryzen 7800X3D, RAM DDR5..." />
-        </div>
-
-        <div class="shop-header-actions">
-          <select id="shop-branch" class="select-input" style="width:auto;" aria-label="Chọn chi nhánh gần bạn">
-            <option value="HCM01">Kho Q.1, TP.HCM</option>
-            <option value="HCM02">Kho Thủ Đức, TP.HCM</option>
-            <option value="HN01">Kho Cầu Giấy, Hà Nội</option>
-            <option value="HN02">Kho HBT, Hà Nội</option>
-            <option value="DN01">Kho Hải Châu, Đà Nẵng</option>
+        <form id="header-search-form" class="store-search-form">
+          <select id="header-search-cat" class="store-search-cat" aria-label="Danh mục tìm kiếm">
+            <option value="ALL">Tất cả danh mục</option>
+            <option value="PC Gaming">PC Gaming</option>
+            <option value="Laptop">Laptop</option>
+            <option value="VGA">VGA - Card đồ họa</option>
+            <option value="CPU">CPU - Vi xử lý</option>
+            <option value="Màn hình">Màn hình</option>
           </select>
+          <input id="header-search-input" type="search" class="store-search-input" placeholder="Bạn cần tìm laptop, PC Gaming, VGA, màn hình gì?" />
+          <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <span>Tìm kiếm</span>
+          </button>
+        </form>
 
-          <button id="theme-toggle-btn" type="button" class="icon-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+        <div class="store-actions">
+          <a href="build-pc.html" class="header-action-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">desktop_windows</span>
+            <div>
+              <div class="header-action-sub">Xây dựng</div>
+              <div class="header-action-title">Cấu hình PC</div>
+            </div>
+          </a>
+
+          <button type="button" class="header-action-pill open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+            <div>
+              <div class="header-action-sub">Tra cứu</div>
+              <div class="header-action-title">Đơn hàng</div>
+            </div>
           </button>
 
-          <button id="open-cart-btn" type="button" class="btn btn-primary">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <a href="cart.html" id="cart-button" class="cart-btn">
+            <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span>
             <span>Giỏ hàng</span>
-            <span id="cart-count" class="cart-pill">0</span>
-          </button>
+            <span id="cart-count" class="cart-count-pill" role="status">0</span>
+          </a>
         </div>
       </div>
-    </header>
 
-    <!-- Main -->
-    <main class="shop-container shop-main">
-      <section class="card shop-hero">
-        <div class="shop-hero-copy">
-          <div class="hero-kicker">Chuỗi cửa hàng thiết bị vi tính chính hãng</div>
-          <h1 class="hero-title">Linh kiện PC hiệu năng cao — Giao nhanh từ chi nhánh gần bạn</h1>
-          <p class="hero-desc">Xem tồn kho thực tế tại 5 showroom, đặt mua online không cần tạo tài khoản, tự động giữ chỗ tồn kho và kích hoạt bảo hành theo Serial Number.</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <a href="#catalog" class="btn btn-primary" style="text-decoration:none;">Khám phá sản phẩm</a>
-            <button id="hero-build-btn" type="button" class="btn btn-outline">Lọc linh kiện Build PC</button>
+      <!-- Secondary Navigation Strip -->
+      <nav aria-label="Danh mục chính" class="subnav-strip">
+        <div class="store-container subnav-inner">
+          <a href="#catalog" class="subnav-cat-btn" style="text-decoration:none;">
+            <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">menu</span>
+            <span>DANH MỤC SẢN PHẨM</span>
+          </a>
+
+          <div class="subnav-links">
+            <a href="#flash-sale" class="subnav-link" style="color:var(--primary);">
+              <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">local_fire_department</span>
+              <span>Deal Giờ Vàng</span>
+            </a>
+            <a href="#pc-gaming" class="subnav-link">PC Gaming</a>
+            <a href="#laptop-gaming" class="subnav-link">Laptop Gaming</a>
+            <a href="build-pc.html" class="subnav-link">Build PC RTX 50-Series</a>
+            <a href="#catalog" data-quick-cat="Màn hình" class="subnav-link quick-cat-trigger">Màn hình 240Hz</a>
+            <a href="#catalog" data-quick-cat="ALL" class="subnav-link quick-cat-trigger">Linh kiện rời</a>
+            <a href="index.html" class="subnav-link">Quản trị CSDL (ERP)</a>
           </div>
         </div>
-        <div class="shop-hero-stats">
-          <div class="stat-box"><div class="muted">Chi nhánh giao hàng</div><div id="hero-branch-label" class="fw-600">CN-HCM01 · Q.1</div></div>
-          <div class="stat-box"><div class="muted">Bảo hành chuẩn</div><div class="fw-600">24 – 84 tháng</div></div>
-          <div class="stat-box"><div class="muted">Miễn phí ship</div><div class="fw-600">Đơn từ 5.000.000 đ</div></div>
-          <div class="stat-box"><div class="muted">Thanh toán</div><div class="fw-600">COD · VietQR · 0%</div></div>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="store-container store-main">
+      <!-- Hero Bento Section (2/3 Main Slider + 1/3 Stacked Promos) -->
+      <section aria-label="Khuyến mãi nổi bật" class="hero-bento">
+        <div class="hero-main-card">
+          <img src="assets/banners/hero-pc-setup.jpg" alt="Dàn PC Gaming TechToYou và màn hình OLED" class="hero-bg-img" />
+          <div class="hero-overlay"></div>
+          <div class="hero-content">
+            <span class="hero-kicker">ƯU ĐÃI ĐỘC QUYỀN TECHTOYOU</span>
+            <h1 class="hero-headline">GIAN HÀNG PC GAMING &amp; LAPTOP RTX 50-SERIES</h1>
+            <p class="hero-sub">Tặng ngay màn hình Gaming 240Hz khi build PC từ 25 triệu. Bảo hành chính hãng 36 tháng theo Serial, giao lắp tận nơi trong 2 giờ.</p>
+            <div class="hero-cta-row">
+              <a href="build-pc.html" class="btn btn-primary btn-lg">
+                <span>Build PC ngay</span>
+                <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">arrow_forward</span>
+              </a>
+              <a href="#flash-sale" class="btn btn-ghost-dark btn-lg">Xem Deal Hot</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-side-stack">
+          <a href="#laptop-gaming" class="side-promo-card">
+            <img src="assets/banners/promo-laptop.jpg" alt="Laptop Gaming Acer Nitro và ASUS ROG" />
+            <div class="side-promo-overlay"></div>
+            <div class="side-promo-copy">
+              <span class="badge badge-sq badge-primary" style="align-self:flex-start;">CHỈ TỪ 20.990.000₫</span>
+              <h2 class="font-display" style="margin:0;font-size:20px;color:#FFFFFF;">Laptop Gaming &amp; Đồ họa</h2>
+              <p style="margin:0;font-size:12px;color:#E2E8F0;">Giảm thêm 1.000.000₫ cho HSSV</p>
+            </div>
+          </a>
+
+          <a href="#catalog" data-quick-cat="Màn hình" class="side-promo-card quick-cat-trigger">
+            <img src="assets/banners/promo-monitor.jpg" alt="Màn hình Gaming OLED 240Hz" />
+            <div class="side-promo-overlay"></div>
+            <div class="side-promo-copy">
+              <span class="badge badge-sq" style="align-self:flex-start;background:var(--tertiary);color:#FFFFFF;">GIẢM ĐẾN 8 TRIỆU</span>
+              <h2 class="font-display" style="margin:0;font-size:20px;color:#FFFFFF;">Chốt Deal Màn Hình OLED</h2>
+              <p style="margin:0;font-size:12px;color:#E2E8F0;">Tần số quét 180Hz — 360Hz</p>
+            </div>
+          </a>
         </div>
       </section>
 
-      <section id="catalog" class="catalog-section">
-        <div class="catalog-bar">
-          <div id="category-tabs" class="category-tabs"></div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <label for="shop-sort" class="muted">Sắp xếp:</label>
-            <select id="shop-sort" class="select-input" style="width:auto;">
+      <!-- Quick Category Strip (14 Icons) -->
+      <section aria-label="Danh mục linh kiện và thiết bị" class="quick-cat-strip">
+        <div id="quick-cat-grid" class="quick-cat-grid"></div>
+      </section>
+
+      <!-- Dual Mid Promo Banners -->
+      <section aria-label="Chương trình khuyến mãi" class="dual-promo-grid">
+        <div class="mid-promo-navy">
+          <div>
+            <span style="font-size:11px;font-weight:700;color:var(--inverse-primary);letter-spacing:0.04em;">CHƯƠNG TRÌNH BUILD PC</span>
+            <h2 class="font-display" style="margin:4px 0 0;font-size:26px;line-height:1.18;">Build PC từ 12 Triệu — Tặng Màn Hàng Hiệu</h2>
+          </div>
+          <div class="mid-promo-subgrid">
+            <a href="build-pc.html?preset=budget" class="mid-promo-crimson-box">
+              <div style="font-size:12px;color:#FEE2E2;font-weight:600;">Build PC i5 Phổ thông</div>
+              <div style="font-size:15px;font-weight:700;margin-top:2px;">Tặng màn 200Hz</div>
+            </a>
+            <a href="build-pc.html?preset=rtx5070" class="mid-promo-crimson-box">
+              <div style="font-size:12px;color:#FEE2E2;font-weight:600;">Build PC Ryzen / RTX 5070</div>
+              <div style="font-size:15px;font-weight:700;margin-top:2px;">Tặng màn 240Hz</div>
+            </a>
+          </div>
+        </div>
+
+        <div class="mid-promo-gear">
+          <img src="assets/banners/promo-gear.jpg" alt="Combo Gaming Gear chuột bàn phím tai nghe" class="hero-bg-img" />
+          <div class="hero-overlay" style="background:linear-gradient(90deg, rgba(15,41,55,0.96) 0%, rgba(15,41,55,0.82) 60%, rgba(15,41,55,0.2) 100%);"></div>
+          <div style="position:relative;z-index:2;max-width:360px;display:flex;flex-direction:column;gap:8px;">
+            <h2 class="font-display" style="margin:0;font-size:26px;line-height:1.18;">Gaming Gear Đa Dạng — Chốt Deal Siêu Hời</h2>
+            <p style="margin:0;font-size:13.5px;color:#E2E8F0;">Chuột không dây, bàn phím cơ custom, tai nghe Esports.</p>
+            <a href="#catalog" class="btn btn-primary btn-sm" style="align-self:flex-start;">Ưu đãi giảm đến 50%</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Flash Sale: DEAL GIỜ VÀNG -->
+      <section id="flash-sale" class="showcase-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="material-symbols-outlined icon-fill" style="color:var(--primary);font-size:26px;" aria-hidden="true">bolt</span>
+              <h2 class="section-heading section-heading-underline">DEAL GIỜ VÀNG</h2>
+            </div>
+            <div class="countdown-group" aria-label="Thời gian còn lại">
+              <span id="cd-hours" class="countdown-box">08</span>
+              <span class="fw-600">:</span>
+              <span id="cd-mins" class="countdown-box">43</span>
+              <span class="fw-600">:</span>
+              <span id="cd-secs" class="countdown-box">49</span>
+            </div>
+          </div>
+          <a href="#catalog" class="link-btn">
+            <span>Xem tất cả</span>
+            <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">arrow_forward</span>
+          </a>
+        </div>
+
+        <div id="flash-sale-grid" class="product-grid-5"></div>
+      </section>
+
+      <!-- Showcase Section 1: PC Gaming & Đồ họa bán chạy -->
+      <section id="pc-gaming" class="showcase-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 class="section-heading">PC Gaming &amp; Đồ họa bán chạy</h2>
+            <span class="badge badge-sq badge-crimson">
+              <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">local_shipping</span>
+              <span>Tặng Màn hình 240Hz</span>
+            </span>
+          </div>
+          <div class="filter-pills">
+            <button type="button" class="filter-pill pc-filter-btn active" data-filter="all">Tất cả</button>
+            <button type="button" class="filter-pill pc-filter-btn" data-filter="i5">PC i5</button>
+            <button type="button" class="filter-pill pc-filter-btn" data-filter="i7">PC i7</button>
+            <button type="button" class="filter-pill pc-filter-btn" data-filter="ryzen">PC Ryzen</button>
+            <a href="build-pc.html" class="link-btn" style="margin-left:6px;">
+              <span>Tự Build PC</span>
+              <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">chevron_right</span>
+            </a>
+          </div>
+        </div>
+
+        <div id="pc-grid" class="product-grid-5"></div>
+      </section>
+
+      <!-- Showcase Section 2: Laptop Gaming & Văn phòng bán chạy -->
+      <section id="laptop-gaming" class="showcase-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 class="section-heading">Laptop Gaming &amp; Văn phòng bán chạy</h2>
+            <span class="badge badge-sq badge-info">
+              <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">redeem</span>
+              <span>Tặng Balo + Chuột Gaming</span>
+            </span>
+          </div>
+          <div class="filter-pills">
+            <button type="button" class="filter-pill laptop-filter-btn active" data-brand="ALL">Tất cả</button>
+            <button type="button" class="filter-pill laptop-filter-btn" data-brand="ACER">ACER</button>
+            <button type="button" class="filter-pill laptop-filter-btn" data-brand="ASUS">ASUS</button>
+            <button type="button" class="filter-pill laptop-filter-btn" data-brand="MSI">MSI</button>
+            <button type="button" class="filter-pill laptop-filter-btn" data-brand="LENOVO">LENOVO</button>
+          </div>
+        </div>
+
+        <div id="laptop-grid" class="product-grid-5"></div>
+      </section>
+
+      <!-- Full Catalog Synced with 5-Branch CSDL -->
+      <section id="catalog" class="showcase-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 class="section-heading">Kho Linh kiện &amp; Thiết bị chính hãng</h2>
+            <span id="catalog-branch-pill" class="badge badge-info">Tồn kho: CN-HCM01</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label for="catalog-sort" class="muted">Sắp xếp:</label>
+            <select id="catalog-sort" class="select-input" style="width:auto;padding:6px 10px;font-size:12.5px;">
               <option value="featured">Nổi bật</option>
               <option value="price-asc">Giá thấp đến cao</option>
               <option value="price-desc">Giá cao đến thấp</option>
@@ -97,49 +307,142 @@
           </div>
         </div>
 
-        <div id="product-grid" class="product-grid"></div>
+        <div id="catalog-category-tabs" class="filter-pills"></div>
+        <div id="catalog-grid" class="product-grid-5"></div>
+      </section>
+
+      <!-- Showroom System Band -->
+      <section id="showroom" class="showroom-band">
+        <div class="text-center">
+          <h2 class="font-display" style="margin:0;font-size:28px;">HỆ THỐNG SHOWROOM TECHTOYOU</h2>
+        </div>
+        <div class="showroom-grid">
+          <div class="showroom-box">
+            <h3>SHOWROOM HÀ NỘI</h3>
+            <p><span class="material-symbols-outlined" style="font-size:16px;">location_on</span> Địa chỉ: 215 Xuân Thủy, Cầu Giấy &amp; 89 Lê Thanh Nghị, Hai Bà Trưng</p>
+            <p class="tabular"><span class="material-symbols-outlined" style="font-size:16px;">call</span> Hotline: 1900.6868 - 024.3838.6868</p>
+            <p><span class="material-symbols-outlined" style="font-size:16px;">mail</span> Email: cskh@techtoyou.vn</p>
+          </div>
+          <div class="showroom-box">
+            <h3>SHOWROOM TP. HỒ CHÍ MINH &amp; ĐÀ NẴNG</h3>
+            <p><span class="material-symbols-outlined" style="font-size:16px;">location_on</span> Địa chỉ: 128 Nguyễn Thị Minh Khai, Q.1 · 45 Võ Văn Ngân, Thủ Đức · 162 Hàm Nghi, ĐN</p>
+            <p class="tabular"><span class="material-symbols-outlined" style="font-size:16px;">call</span> Hotline: 1900.6868 - 028.3939.6868</p>
+            <p><span class="material-symbols-outlined" style="font-size:16px;">mail</span> Email: hcm@techtoyou.vn</p>
+          </div>
+        </div>
       </section>
     </main>
 
-    <footer class="shop-footer">
-      <div class="shop-container shop-strip-inner">
-        <span><strong>TechCore Store</strong> · Đồng bộ trực tiếp với TechCore Chain ERP</span>
-        <a href="index.html" class="link-btn">Mở giao diện Quản lý chuỗi (ERP) →</a>
+    <!-- Footer -->
+    <footer class="store-footer">
+      <div class="store-container footer-grid">
+        <div class="footer-col">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="store-logo-mark" style="width:32px;height:32px;background:var(--brand-crimson);color:#FFFFFF;">
+              <span class="material-symbols-outlined icon-fill" style="font-size:18px;" aria-hidden="true">memory</span>
+            </div>
+            <span class="font-display" style="font-size:22px;font-weight:700;">TechToYou</span>
+          </div>
+          <p>Hệ thống bán lẻ PC Gaming, Laptop, Màn hình và Linh kiện máy tính chính hãng đồng bộ ERP 5 chi nhánh.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Tổng đài hỗ trợ</h3>
+          <p class="tabular">Mua hàng: 1900.6868 (8:00 - 21:00)</p>
+          <p class="tabular">Bảo hành: 1900.6869 (8:30 - 18:00)</p>
+          <p>Email: cskh@techtoyou.vn</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Chính sách &amp; Điều hướng</h3>
+          <a href="build-pc.html">Xây dựng cấu hình PC</a>
+          <a href="cart.html">Giỏ hàng &amp; Thanh toán</a>
+          <a href="index.html">Trang quản trị CSDL (ERP)</a>
+        </div>
+
+        <div class="footer-col">
+          <h3>Thanh toán &amp; Vận chuyển</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="badge badge-sq badge-neutral">VISA / Master</span>
+            <span class="badge badge-sq badge-neutral">VNPay QR</span>
+            <span class="badge badge-sq badge-neutral">Trả góp 0%</span>
+            <span class="badge badge-sq badge-neutral">Giao nhanh 2h</span>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        © 2026 Công ty TNHH Công nghệ TechToYou. Đồng bộ trực tiếp với TechToYou Admin &amp; CSDL ERP.
       </div>
     </footer>
   </div>
 
-  <!-- Cart Drawer -->
-  <div id="cart-backdrop" class="sidebar-backdrop hidden"></div>
-  <aside id="cart-drawer" class="cart-drawer">
-    <div class="modal-header">
-      <div>
-        <h2 class="modal-title">Giỏ hàng của bạn</h2>
-        <div id="cart-branch-hint" class="muted"></div>
-      </div>
-      <button id="close-cart-btn" type="button" class="icon-btn" aria-label="Đóng giỏ hàng">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div id="cart-items" class="cart-items"></div>
-    <div id="cart-footer" class="cart-footer"></div>
-  </aside>
-
-  <!-- Modal -->
-  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-dialog">
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-sm">
       <div class="modal-header">
-        <h2 id="modal-title" class="modal-title"></h2>
-        <button id="modal-close" type="button" class="icon-btn" aria-label="Đóng hộp thoại">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        <h2 class="modal-title">
+          <span class="material-symbols-outlined" style="color:var(--inverse-primary);" aria-hidden="true">person</span>
+          <span>Tài khoản TechToYou</span>
+        </h2>
+        <button id="close-auth-btn" type="button" class="icon-btn" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
-      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="auth-tab active">Đăng nhập</button>
+          <button type="button" id="tab-register" class="auth-tab">Đăng ký</button>
+        </div>
+        <form id="form-login" class="field-group" style="gap:12px;">
+          <label class="field-group">
+            <span class="field-label">Email hoặc Số điện thoại</span>
+            <input type="text" required placeholder="0901 234 567 hoặc email@domain.vn" class="text-input" />
+          </label>
+          <label class="field-group">
+            <span class="field-label">Mật khẩu</span>
+            <input type="password" required placeholder="Nhập mật khẩu" class="text-input" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Đăng nhập ngay</button>
+        </form>
+        <form id="form-register" class="field-group hidden" style="gap:12px;">
+          <label class="field-group">
+            <span class="field-label">Họ và tên</span>
+            <input type="text" required placeholder="Nguyễn Minh Quân" class="text-input" />
+          </label>
+          <label class="field-group">
+            <span class="field-label">Số điện thoại</span>
+            <input type="tel" required placeholder="0901 234 567" class="text-input" />
+          </label>
+          <label class="field-group">
+            <span class="field-label">Mật khẩu</span>
+            <input type="password" required placeholder="Tối thiểu 6 ký tự" class="text-input" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Tạo tài khoản TechToYou</button>
+        </form>
+      </div>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- Generic Modal -->
+  <div id="store-modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="store-modal-title" class="modal-title"></h2>
+        <button id="store-modal-close" type="button" class="icon-btn" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="store-modal-body" class="modal-body"></div>
+    </div>
+  </div>
 
+  <!-- Toast Notification -->
+  <div id="store-toast" class="toast hidden">
+    <span class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+    <span id="store-toast-msg">Đã thêm sản phẩm vào giỏ hàng!</span>
+  </div>
+
+  <script src="store-data.js"></script>
   <script src="shop.js"></script>
 </body>
 </html>

@@ -1,0 +1,695 @@
+// =============================================================================
+// TechToYou Shared Catalog, 5-Branch Inventory & LocalStorage ERP Bridge
+// =============================================================================
+
+const BRANCHES = [
+  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', hotline: '028.3939.6868' },
+  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', hotline: '028.3897.6868' },
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', hotline: '024.3838.6868' },
+  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', hotline: '024.3623.6868' },
+  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', hotline: '0236.388.6868' }
+];
+
+const PRODUCTS = [
+  // PC Gaming Showcase (5 items)
+  {
+    sku: 'TTY-PC-7800X3D',
+    name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB GDDR7',
+    category: 'PC Gaming',
+    brand: 'TechToYou',
+    pcCat: 'ryzen',
+    section: 'pc',
+    image: 'assets/products/PC-WHITE.jpg',
+    gallery: ['assets/products/PC-WHITE.jpg', 'assets/products/PC-BLACK.jpg', 'assets/products/GPU-NV4070S.webp', 'assets/products/RAM-COR32D5.webp'],
+    price: 48680000,
+    oldPrice: 53990000,
+    warranty: 36,
+    chipSpecs: ['R7 7800X3D', 'RTX 5070', '32GB DDR5', '1TB Gen4'],
+    specs: [
+      { label: 'CPU', val: 'AMD Ryzen 7 7800X3D (8 Nhân 16 Luồng, 5.0GHz, 104MB Cache)' },
+      { label: 'Mainboard', val: 'ASUS TUF GAMING B650M-PLUS WIFI DDR5' },
+      { label: 'VGA', val: 'ASUS TUF Gaming GeForce RTX 5070 12GB GDDR7' },
+      { label: 'RAM', val: 'TeamGroup T-Force Delta RGB 32GB (2x16GB) DDR5 6000MHz' },
+      { label: 'Ổ cứng SSD', val: 'Kingston KC3000 1TB M.2 NVMe PCIe Gen4 (Đọc 7000MB/s)' },
+      { label: 'Nguồn PSU', val: 'Corsair RM750e 750W 80 Plus Gold Full Modular' },
+      { label: 'Vỏ Case', val: 'NZXT H6 Flow White Panoramic Kính cường lực' },
+      { label: 'Tản nhiệt', val: 'Tản nhiệt nước AIO DeepCool LS720 360mm ARGB' }
+    ]
+  },
+  {
+    sku: 'TTY-PC-14400F',
+    name: 'PC TechToYou Intel i5-14400F / RTX 3050 6GB',
+    category: 'PC Gaming',
+    brand: 'TechToYou',
+    pcCat: 'i5',
+    section: 'pc',
+    image: 'assets/products/PC-BLACK.jpg',
+    gallery: ['assets/products/PC-BLACK.jpg', 'assets/products/PC-WHITE.jpg', 'assets/products/CPU-INT14700K.jpg', 'assets/products/RAM-COR32D5.webp'],
+    price: 18290000,
+    oldPrice: 19380000,
+    warranty: 36,
+    chipSpecs: ['i5-14400F', 'RTX 3050', '16GB DDR4', '512GB SSD'],
+    specs: [
+      { label: 'CPU', val: 'Intel Core i5-14400F (10 Nhân 16 Luồng, 4.7GHz)' },
+      { label: 'Mainboard', val: 'MSI PRO B760M-E DDR4' },
+      { label: 'VGA', val: 'ASUS Dual GeForce RTX 3050 OC 6GB GDDR6' },
+      { label: 'RAM', val: 'Kingston FURY Beast 16GB (2x8GB) 3200MHz' },
+      { label: 'Ổ cứng SSD', val: 'Kingston NV2 500GB M.2 NVMe PCIe Gen4' },
+      { label: 'Nguồn PSU', val: 'Cooler Master MWE 550W Bronze V2' }
+    ]
+  },
+  {
+    sku: 'TTY-PC-W14400F',
+    name: 'PC TechToYou White i5-14400F / RTX 4060 8GB',
+    category: 'PC Gaming',
+    brand: 'TechToYou',
+    pcCat: 'i5',
+    section: 'pc',
+    image: 'assets/products/PC-WHITE.jpg',
+    gallery: ['assets/products/PC-WHITE.jpg', 'assets/products/GPU-NV4070S.webp', 'assets/products/RAM-COR32D5.webp', 'assets/products/SSD-SAM990P1T.webp'],
+    price: 21590000,
+    oldPrice: 23490000,
+    warranty: 36,
+    chipSpecs: ['i5-14400F', 'RTX 4060', '16GB DDR5', '1TB NVMe'],
+    specs: [
+      { label: 'CPU', val: 'Intel Core i5-14400F (10 Nhân 16 Luồng)' },
+      { label: 'Mainboard', val: 'MSI PRO B760M-A WIFI DDR5' },
+      { label: 'VGA', val: 'ASUS Dual RTX 4060 White OC 8GB' },
+      { label: 'RAM', val: '16GB DDR5 5600MHz' },
+      { label: 'Ổ cứng SSD', val: '1TB NVMe PCIe Gen4' }
+    ]
+  },
+  {
+    sku: 'TTY-PC-14700K',
+    name: 'PC TechToYou Intel i7-14700K / RTX 5070 Ti 16GB',
+    category: 'PC Gaming',
+    brand: 'TechToYou',
+    pcCat: 'i7',
+    section: 'pc',
+    image: 'assets/products/PC-BLACK.jpg',
+    gallery: ['assets/products/PC-BLACK.jpg', 'assets/products/CPU-INT14700K.jpg', 'assets/products/GPU-NV4070S.webp', 'assets/products/PSU-RM850E.webp'],
+    price: 51680000,
+    oldPrice: 55990000,
+    warranty: 36,
+    chipSpecs: ['i7-14700K', 'RTX 5070 Ti', '32GB DDR5', '1TB Gen4'],
+    specs: [
+      { label: 'CPU', val: 'Intel Core i7-14700K (20 Nhân 28 Luồng, 5.6GHz)' },
+      { label: 'Mainboard', val: 'GIGABYTE Z790 AORUS ELITE AX DDR5' },
+      { label: 'VGA', val: 'ASUS TUF RTX 5070 Ti 16GB GDDR7' },
+      { label: 'RAM', val: 'Corsair Vengeance RGB 32GB DDR5 6000MHz' },
+      { label: 'Ổ cứng SSD', val: 'Samsung 990 PRO 1TB NVMe PCIe 4.0' },
+      { label: 'Nguồn PSU', val: 'Corsair RM850e 850W 80 Plus Gold' }
+    ]
+  },
+  {
+    sku: 'TTY-PC-9800X3D',
+    name: 'PC TechToYou Ryzen 7 9800X3D / RTX 5080 16GB',
+    category: 'PC Gaming',
+    brand: 'TechToYou',
+    pcCat: 'ryzen',
+    section: 'pc',
+    flashSale: true,
+    flashRemaining: 5,
+    image: 'assets/products/PC-BLACK.jpg',
+    gallery: ['assets/products/PC-BLACK.jpg', 'assets/products/PC-WHITE.jpg', 'assets/products/CPU-AMD7800X3D.webp', 'assets/products/PSU-RM850E.webp'],
+    price: 67680000,
+    oldPrice: 72990000,
+    warranty: 36,
+    chipSpecs: ['R7 9800X3D', 'RTX 5080', '64GB DDR5', '2TB Gen5'],
+    specs: [
+      { label: 'CPU', val: 'AMD Ryzen 7 9800X3D (8 Nhân 16 Luồng, 5.2GHz)' },
+      { label: 'Mainboard', val: 'MSI MAG X870 TOMAHAWK WIFI' },
+      { label: 'VGA', val: 'MSI GeForce RTX 5080 Gaming Trio 16GB GDDR7' },
+      { label: 'RAM', val: 'Kingston FURY Beast RGB 64GB DDR5 6000MHz' },
+      { label: 'Ổ cứng SSD', val: 'Samsung 990 PRO 2TB NVMe PCIe Gen4' }
+    ]
+  },
+
+  // Laptop Showcase (5 items)
+  {
+    sku: 'LAP-ROG16G',
+    name: 'ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070',
+    category: 'Laptop',
+    brand: 'ASUS',
+    section: 'laptop',
+    flashSale: true,
+    flashRemaining: 3,
+    image: 'assets/products/LAP-ROG16G.webp',
+    gallery: ['assets/products/LAP-ROG16G.webp', 'assets/banners/promo-laptop.jpg'],
+    price: 52990000,
+    oldPrice: 56990000,
+    warranty: 24,
+    specs: [
+      { label: 'CPU', val: 'Intel Core Ultra 9 185H (16 Nhân 22 Luồng)' },
+      { label: 'VGA', val: 'NVIDIA GeForce RTX 4070 8GB GDDR6' },
+      { label: 'RAM', val: '32GB LPDDR5X 7467MHz' },
+      { label: 'Màn hình', val: '16" 2.5K ROG Nebula OLED 240Hz 100% DCI-P3' },
+      { label: 'SSD', val: '1TB PCIe 4.0 NVMe · Trọng lượng 1.85kg' }
+    ]
+  },
+  {
+    sku: 'LAP-AC-ANV15',
+    name: 'Laptop Gaming Acer Nitro V 15 ANV15-51-58AN',
+    category: 'Laptop',
+    brand: 'ACER',
+    section: 'laptop',
+    image: 'assets/products/LAP-ROG16G.webp',
+    price: 20990000,
+    oldPrice: 23990000,
+    warranty: 24,
+    specs: [
+      { label: 'CPU', val: 'Intel Core i5-13420H' },
+      { label: 'RAM / SSD', val: '16GB DDR5 · 512GB NVMe' },
+      { label: 'VGA', val: 'NVIDIA GeForce RTX 4050 6GB' },
+      { label: 'Màn hình', val: '15.6" FHD IPS 144Hz' }
+    ]
+  },
+  {
+    sku: 'LAP-LN-LOQ15',
+    name: 'Laptop Lenovo LOQ 15ARP9 Ryzen 7 7435HS / RTX 4060',
+    category: 'Laptop',
+    brand: 'LENOVO',
+    section: 'laptop',
+    image: 'assets/products/LAP-ROG16G.webp',
+    price: 26490000,
+    oldPrice: 29490000,
+    warranty: 24,
+    specs: [
+      { label: 'CPU', val: 'AMD Ryzen 7 7435HS' },
+      { label: 'RAM / SSD', val: '24GB DDR5 · 512GB NVMe' },
+      { label: 'VGA', val: 'NVIDIA GeForce RTX 4060 8GB' },
+      { label: 'Màn hình', val: '15.6" FHD IPS 144Hz 100% sRGB' }
+    ]
+  },
+  {
+    sku: 'LAP-AS-TUFA15',
+    name: 'Laptop ASUS TUF Gaming A15 FA507NVR',
+    category: 'Laptop',
+    brand: 'ASUS',
+    section: 'laptop',
+    image: 'assets/products/LAP-ROG16G.webp',
+    price: 25290000,
+    oldPrice: 27990000,
+    warranty: 24,
+    specs: [
+      { label: 'CPU', val: 'AMD Ryzen 7 7435HS' },
+      { label: 'RAM / SSD', val: '16GB DDR5 · 512GB NVMe' },
+      { label: 'VGA', val: 'RTX 4060 8GB · MUX Switch' },
+      { label: 'Màn hình', val: '15.6" FHD 144Hz 100% sRGB' }
+    ]
+  },
+  {
+    sku: 'LAP-MS-KATANA15',
+    name: 'Laptop Gaming MSI Katana 15 B13VFK i7 / RTX 4060',
+    category: 'Laptop',
+    brand: 'MSI',
+    section: 'laptop',
+    image: 'assets/products/LAP-ROG16G.webp',
+    price: 28790000,
+    oldPrice: 31990000,
+    warranty: 24,
+    specs: [
+      { label: 'CPU', val: 'Intel Core i7-13620H' },
+      { label: 'RAM / SSD', val: '16GB DDR5 · 1TB NVMe' },
+      { label: 'VGA', val: 'NVIDIA GeForce RTX 4060 8GB' },
+      { label: 'Màn hình', val: '15.6" FHD IPS 144Hz' }
+    ]
+  },
+
+  // Components & Flash Sale Items (synced with 3NF SQL & CSDLNC)
+  {
+    sku: 'GPU-NV4070S',
+    name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB',
+    category: 'VGA',
+    brand: 'ASUS',
+    section: 'component',
+    flashSale: true,
+    flashRemaining: 1,
+    image: 'assets/products/GPU-NV4070S.webp',
+    price: 17990000,
+    oldPrice: 19490000,
+    warranty: 36,
+    specs: [
+      { label: 'Dung lượng VRAM', val: '12GB GDDR6X 192-bit' },
+      { label: 'Xung nhịp Boost', val: '2550 MHz (OC Mode)' },
+      { label: 'Tản nhiệt', val: '2x Axial-tech Fan · Chuẩn PCIe 4.0' },
+      { label: 'Nguồn đề xuất', val: '650W trở lên' }
+    ]
+  },
+  {
+    sku: 'CPU-AMD7800X3D',
+    name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz, 3D V-Cache)',
+    category: 'CPU',
+    brand: 'AMD',
+    section: 'component',
+    image: 'assets/products/CPU-AMD7800X3D.webp',
+    price: 10490000,
+    oldPrice: 11500000,
+    warranty: 36,
+    specs: [
+      { label: 'Số nhân / luồng', val: '8 Nhân / 16 Luồng' },
+      { label: 'Bộ nhớ đệm', val: '96MB L3 3D V-Cache' },
+      { label: 'Socket / TDP', val: 'Socket AM5 · TDP 120W' },
+      { label: 'RAM hỗ trợ', val: 'DDR5 Dual Channel' }
+    ]
+  },
+  {
+    sku: 'CPU-INT14700K',
+    name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)',
+    category: 'CPU',
+    brand: 'Intel',
+    section: 'component',
+    image: 'assets/products/CPU-INT14700K.jpg',
+    price: 10890000,
+    oldPrice: 11890000,
+    warranty: 36,
+    specs: [
+      { label: 'Số nhân / luồng', val: '20 Nhân (8P+12E) / 28 Luồng' },
+      { label: 'Xung nhịp tối đa', val: 'Turbo Boost 5.6GHz' },
+      { label: 'Socket', val: 'LGA 1700' },
+      { label: 'Đồ họa tích hợp', val: 'Intel UHD Graphics 770' }
+    ]
+  },
+  {
+    sku: 'MB-B650TOMA',
+    name: 'MSI MAG B650 TOMAHAWK WIFI DDR5',
+    category: 'Mainboard',
+    brand: 'MSI',
+    section: 'component',
+    image: 'assets/products/MB-B650TOMA.webp',
+    price: 5490000,
+    oldPrice: 5990000,
+    warranty: 36,
+    specs: [
+      { label: 'Form / Socket', val: 'ATX · Socket AM5' },
+      { label: 'Khe RAM', val: '4 khe DDR5 (tối đa 192GB)' },
+      { label: 'Kết nối', val: 'Wi-Fi 6E + LAN 2.5Gbps' },
+      { label: 'Lưu trữ', val: '3 khe M.2 PCIe 4.0' }
+    ]
+  },
+  {
+    sku: 'RAM-COR32D5',
+    name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000MHz',
+    category: 'RAM',
+    brand: 'Corsair',
+    section: 'component',
+    flashSale: true,
+    flashRemaining: 6,
+    image: 'assets/products/RAM-COR32D5.webp',
+    price: 3290000,
+    oldPrice: 3690000,
+    warranty: 36,
+    specs: [
+      { label: 'Dung lượng', val: '32GB (2x16GB) DDR5' },
+      { label: 'Bus / Độ trễ', val: '6000MHz · CL30' },
+      { label: 'Profile', val: 'Hỗ trợ Intel XMP 3.0 & AMD EXPO' },
+      { label: 'LED / Tản nhiệt', val: 'Nhôm cao cấp + LED iCUE' }
+    ]
+  },
+  {
+    sku: 'SSD-SAM990P1T',
+    name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2',
+    category: 'SSD',
+    brand: 'Samsung',
+    section: 'component',
+    flashSale: true,
+    flashRemaining: 4,
+    image: 'assets/products/SSD-SAM990P1T.webp',
+    price: 2890000,
+    oldPrice: 3390000,
+    warranty: 60,
+    specs: [
+      { label: 'Chuẩn giao tiếp', val: 'M.2 2280 PCIe 4.0 x4' },
+      { label: 'Tốc độ đọc / ghi', val: 'Đọc 7450 MB/s · Ghi 6900 MB/s' },
+      { label: 'Độ bền', val: '600 TBW · NAND V-NAND' }
+    ]
+  },
+  {
+    sku: 'MON-LG27GP850',
+    name: 'LG UltraGear 27GP850-B 27" 2K Nano IPS 180Hz',
+    category: 'Màn hình',
+    brand: 'LG',
+    section: 'component',
+    image: 'assets/products/MON-LG27GP850.jpg',
+    price: 7990000,
+    oldPrice: 9290000,
+    warranty: 24,
+    specs: [
+      { label: 'Kích thước / Độ phân giải', val: '27 inch QHD (2560x1440)' },
+      { label: 'Tấm nền / Phản hồi', val: 'Nano IPS 1ms GtG' },
+      { label: 'Tần số quét', val: '165Hz (OC 180Hz)' },
+      { label: 'Màu sắc', val: 'DCI-P3 98% · G-Sync Compatible' }
+    ]
+  },
+  {
+    sku: 'PSU-RM850E',
+    name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0',
+    category: 'Nguồn PSU',
+    brand: 'Corsair',
+    section: 'component',
+    image: 'assets/products/PSU-RM850E.webp',
+    price: 3190000,
+    oldPrice: 3590000,
+    warranty: 84,
+    specs: [
+      { label: 'Công suất thực', val: '850W ATX 3.0' },
+      { label: 'Hiệu suất / Dây', val: '80 Plus Gold · Full Modular' },
+      { label: 'Chuẩn PCIe 5.0', val: 'Có sẵn cáp 12VHPWR 16-pin' },
+      { label: 'Quạt', val: '120mm Zero RPM êm ái' }
+    ]
+  }
+];
+
+const DEFAULT_INVENTORY = {
+  'TTY-PC-7800X3D': { HCM01: 9,  HCM02: 4,  HN01: 6,  HN02: 3, DN01: 2 },
+  'TTY-PC-14400F':  { HCM01: 12, HCM02: 8,  HN01: 10, HN02: 6, DN01: 4 },
+  'TTY-PC-W14400F': { HCM01: 7,  HCM02: 5,  HN01: 6,  HN02: 4, DN01: 2 },
+  'TTY-PC-14700K':  { HCM01: 4,  HCM02: 3,  HN01: 5,  HN02: 2, DN01: 1 },
+  'TTY-PC-9800X3D': { HCM01: 3,  HCM02: 1,  HN01: 2,  HN02: 1, DN01: 1 },
+  'LAP-ROG16G':     { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 1 },
+  'LAP-AC-ANV15':   { HCM01: 18, HCM02: 10, HN01: 12, HN02: 8, DN01: 5 },
+  'LAP-LN-LOQ15':   { HCM01: 11, HCM02: 6,  HN01: 9,  HN02: 5, DN01: 3 },
+  'LAP-AS-TUFA15':  { HCM01: 9,  HCM02: 5,  HN01: 8,  HN02: 4, DN01: 2 },
+  'LAP-MS-KATANA15':{ HCM01: 6,  HCM02: 4,  HN01: 7,  HN02: 3, DN01: 2 },
+  'GPU-NV4070S':    { HCM01: 12, HCM02: 7,  HN01: 9,  HN02: 3, DN01: 4 },
+  'CPU-AMD7800X3D': { HCM01: 15, HCM02: 4,  HN01: 11, HN02: 8, DN01: 2 },
+  'CPU-INT14700K':  { HCM01: 9,  HCM02: 6,  HN01: 7,  HN02: 5, DN01: 3 },
+  'MB-B650TOMA':    { HCM01: 8,  HCM02: 5,  HN01: 4,  HN02: 6, DN01: 1 },
+  'RAM-COR32D5':    { HCM01: 22, HCM02: 14, HN01: 18, HN02: 9, DN01: 6 },
+  'SSD-SAM990P1T':  { HCM01: 26, HCM02: 11, HN01: 14, HN02: 7, DN01: 5 },
+  'MON-LG27GP850':  { HCM01: 7,  HCM02: 3,  HN01: 6,  HN02: 2, DN01: 4 },
+  'PSU-RM850E':     { HCM01: 14, HCM02: 9,  HN01: 10, HN02: 4, DN01: 5 }
+};
+
+const DEFAULT_CUSTOMERS = [
+  { id: 'KH-001', name: 'Lê Minh Quân', phone: '0908 412 889', email: 'quan.le@gmail.com', address: '42 Pasteur, Q.1, TP.HCM', tier: 'Vàng' },
+  { id: 'KH-002', name: 'Phạm Đức Mạnh', phone: '0912 773 204', email: 'manh.pham@outlook.com', address: '18 Trần Thái Tông, Cầu Giấy, Hà Nội', tier: 'Bạc' },
+  { id: 'KH-004', name: 'Hoàng Thảo Vy', phone: '0987 601 334', email: 'thaovy.hoang@gmail.com', address: '65 Bạch Mai, Hai Bà Trưng, Hà Nội', tier: 'Thành viên' }
+];
+
+const DEFAULT_CART = [
+  { sku: 'TTY-PC-7800X3D', name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB GDDR7', price: 48680000, image: 'assets/products/PC-WHITE.jpg', qty: 1 },
+  { sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000MHz', price: 3290000, image: 'assets/products/RAM-COR32D5.webp', qty: 1 }
+];
+
+// Build PC 8-Slot Catalog & Compatibility Rules
+const BUILD_SLOTS = [
+  { key: 'cpu', label: '1. Vi xử lý (CPU)', icon: 'memory' },
+  { key: 'main', label: '2. Bo mạch chủ (Mainboard)', icon: 'developer_board' },
+  { key: 'vga', label: '3. Card màn hình (VGA)', icon: 'videogame_asset' },
+  { key: 'ram', label: '4. Bộ nhớ (RAM)', icon: 'sd_card' },
+  { key: 'ssd', label: '5. Ổ cứng (SSD)', icon: 'hard_drive' },
+  { key: 'psu', label: '6. Nguồn máy tính (PSU)', icon: 'bolt' },
+  { key: 'case', label: '7. Vỏ máy tính (Case)', icon: 'dns' },
+  { key: 'cooler', label: '8. Tản nhiệt CPU', icon: 'mode_fan' }
+];
+
+const BUILD_CATALOG = {
+  cpu: [
+    { id: 'cpu1', sku: 'CPU-IN-14400F', name: 'Intel Core i5-14400F (10 Nhân 16 Luồng, 4.7GHz)', price: 4890000, watts: 65, socket: 'LGA1700', img: 'assets/products/CPU-INT14700K.jpg' },
+    { id: 'cpu2', sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8 Nhân 16 Luồng, 5.0GHz)', price: 10490000, watts: 120, socket: 'AM5', img: 'assets/products/CPU-AMD7800X3D.webp' },
+    { id: 'cpu3', sku: 'CPU-INT14700K', name: 'Intel Core i7-14700K (20 Nhân 28 Luồng, 5.6GHz)', price: 10890000, watts: 125, socket: 'LGA1700', img: 'assets/products/CPU-INT14700K.jpg' }
+  ],
+  main: [
+    { id: 'mb1', sku: 'MB-MSI-B760MA', name: 'MSI PRO B760M-A WIFI DDR5', price: 3790000, watts: 35, socket: 'LGA1700', img: 'assets/products/MB-B650TOMA.webp' },
+    { id: 'mb2', sku: 'MB-B650TOMA', name: 'MSI MAG B650 TOMAHAWK WIFI DDR5', price: 5490000, watts: 40, socket: 'AM5', img: 'assets/products/MB-B650TOMA.webp' },
+    { id: 'mb3', sku: 'MB-GB-Z790AE', name: 'GIGABYTE Z790 AORUS ELITE AX DDR5', price: 6990000, watts: 45, socket: 'LGA1700', img: 'assets/products/MB-B650TOMA.webp' }
+  ],
+  vga: [
+    { id: 'vga1', sku: 'VGA-AS-4060', name: 'ASUS Dual GeForce RTX 4060 OC 8GB GDDR6', price: 7890000, watts: 115, img: 'assets/products/GPU-NV4070S.webp' },
+    { id: 'vga2', sku: 'GPU-NV4070S', name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', price: 17990000, watts: 220, img: 'assets/products/GPU-NV4070S.webp' },
+    { id: 'vga3', sku: 'VGA-MSI-5080', name: 'MSI GeForce RTX 5080 Gaming Trio 16GB GDDR7', price: 32990000, watts: 320, img: 'assets/products/GPU-NV4070S.webp' }
+  ],
+  ram: [
+    { id: 'ram1', sku: 'RAM-KF-16D5', name: 'Kingston FURY Beast 16GB (2x8GB) DDR5 5600MHz', price: 1690000, watts: 10, img: 'assets/products/RAM-COR32D5.webp' },
+    { id: 'ram2', sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000MHz', price: 3290000, watts: 15, img: 'assets/products/RAM-COR32D5.webp' },
+    { id: 'ram3', sku: 'RAM-KF-64D5', name: 'Kingston FURY Beast RGB 64GB (2x32GB) DDR5 6000MHz', price: 7490000, watts: 20, img: 'assets/products/RAM-COR32D5.webp' }
+  ],
+  ssd: [
+    { id: 'ssd1', sku: 'SSD-SS-500G', name: 'SSD Samsung 980 500GB M.2 NVMe PCIe Gen3', price: 1290000, watts: 5, img: 'assets/products/SSD-SAM990P1T.webp' },
+    { id: 'ssd2', sku: 'SSD-SAM990P1T', name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2', price: 2890000, watts: 8, img: 'assets/products/SSD-SAM990P1T.webp' },
+    { id: 'ssd3', sku: 'SSD-SS-2TB', name: 'SSD Samsung 990 PRO 2TB M.2 NVMe PCIe Gen4', price: 4890000, watts: 10, img: 'assets/products/SSD-SAM990P1T.webp' }
+  ],
+  psu: [
+    { id: 'psu1', sku: 'PSU-CM-650W', name: 'Nguồn Cooler Master MWE 650 Bronze V2 650W', price: 1490000, watts: 0, capacity: 650, img: 'assets/products/PSU-RM850E.webp' },
+    { id: 'psu2', sku: 'PSU-RM850E', name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0', price: 3190000, watts: 0, capacity: 850, img: 'assets/products/PSU-RM850E.webp' },
+    { id: 'psu3', sku: 'PSU-AS-1000W', name: 'Nguồn ASUS ROG Strix 1000W Gold Aura Edition', price: 5490000, watts: 0, capacity: 1000, img: 'assets/products/PSU-RM850E.webp' }
+  ],
+  case: [
+    { id: 'case1', sku: 'CASE-XM-AQM', name: 'Vỏ Case Xigmatek Aqua M Black (Kính cường lực)', price: 1190000, watts: 10, img: 'assets/products/PC-BLACK.jpg' },
+    { id: 'case2', sku: 'CASE-NZ-H6W', name: 'Vỏ Case NZXT H6 Flow White Panoramic', price: 2890000, watts: 15, img: 'assets/products/PC-WHITE.jpg' }
+  ],
+  cooler: [
+    { id: 'cool1', sku: 'COOL-TR-PA120', name: 'Tản nhiệt khí Thermalright Peerless Assassin 120 SE', price: 890000, watts: 8, img: 'assets/products/PC-BLACK.jpg' },
+    { id: 'cool2', sku: 'COOL-DC-LS720', name: 'Tản nhiệt nước AIO DeepCool LS720 360mm ARGB', price: 2990000, watts: 20, img: 'assets/products/PC-WHITE.jpg' }
+  ]
+};
+
+const BUILD_PRESETS = {
+  rtx5070: { cpu: 'cpu2', main: 'mb2', vga: 'vga2', ram: 'ram2', ssd: 'ssd2', psu: 'psu2', case: 'case2', cooler: 'cool2' },
+  budget: { cpu: 'cpu1', main: 'mb1', vga: 'vga1', ram: 'ram1', ssd: 'ssd1', psu: 'psu1', case: 'case1', cooler: 'cool1' },
+  workstation: { cpu: 'cpu3', main: 'mb3', vga: 'vga3', ram: 'ram3', ssd: 'ssd3', psu: 'psu3', case: 'case2', cooler: 'cool2' }
+};
+
+const STORAGE_KEY = 'techcore_web_bridge_v1';
+
+function loadBridge() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        inventory: { ...structuredClone(DEFAULT_INVENTORY), ...(parsed.inventory || {}) },
+        customers: Array.isArray(parsed.customers) ? parsed.customers : structuredClone(DEFAULT_CUSTOMERS),
+        webOrders: Array.isArray(parsed.webOrders) ? parsed.webOrders : [],
+        cart: Array.isArray(parsed.cart) ? parsed.cart : structuredClone(DEFAULT_CART),
+        branch: parsed.branch || 'HCM01',
+        promoCode: parsed.promoCode !== undefined ? parsed.promoCode : 'TECHTOYOU500',
+        savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : [],
+        customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : []
+      };
+    }
+  } catch (_) {}
+  return {
+    inventory: structuredClone(DEFAULT_INVENTORY),
+    customers: structuredClone(DEFAULT_CUSTOMERS),
+    webOrders: [],
+    cart: structuredClone(DEFAULT_CART),
+    branch: 'HCM01',
+    promoCode: 'TECHTOYOU500',
+    savedBuilds: [],
+    customProducts: []
+  };
+}
+
+function saveBridge(data) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
+}
+
+let bridge = loadBridge();
+
+function getAllProducts() {
+  const custom = (bridge.customProducts || []).map(p => ({
+    ...p,
+    oldPrice: p.oldPrice || Math.round(p.price * 1.08),
+    image: p.image || 'assets/products/PC-BLACK.jpg',
+    specs: p.specs || [{ label: 'Hãng SX', val: p.brand || 'TechToYou' }]
+  }));
+  return [...custom, ...PRODUCTS];
+}
+
+function findProduct(sku) {
+  return getAllProducts().find(p => p.sku === sku) || null;
+}
+
+function findBranch(id) {
+  return BRANCHES.find(b => b.id === id) || BRANCHES[0];
+}
+
+function getStock(sku, branchId) {
+  return (bridge.inventory[sku] && bridge.inventory[sku][branchId]) || 0;
+}
+
+function totalStock(sku) {
+  return Object.values(bridge.inventory[sku] || {}).reduce((a, b) => a + b, 0);
+}
+
+function fmtVND(n) {
+  return new Intl.NumberFormat('vi-VN').format(Math.max(0, Math.round(n || 0))) + '₫';
+}
+
+function showStoreToast(msg) {
+  const el = document.getElementById('store-toast');
+  const txt = document.getElementById('store-toast-msg');
+  if (!el) return;
+  if (txt) txt.textContent = msg;
+  else el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function updateHeaderCartCount() {
+  const count = bridge.cart.reduce((s, item) => s + (item.qty || 1), 0);
+  const badge = document.getElementById('cart-count');
+  if (badge) badge.textContent = String(count);
+}
+
+function addItemToCart(itemOrSku, qty = 1) {
+  let entry;
+  if (typeof itemOrSku === 'string') {
+    const p = findProduct(itemOrSku);
+    if (!p) return false;
+    entry = { sku: p.sku, name: p.name, price: p.price, image: p.image, qty };
+  } else {
+    entry = { ...itemOrSku, qty: itemOrSku.qty || qty };
+  }
+  const existing = bridge.cart.find(c => c.sku === entry.sku);
+  if (existing) existing.qty += entry.qty;
+  else bridge.cart.push(entry);
+  saveBridge(bridge);
+  updateHeaderCartCount();
+  showStoreToast(`Đã thêm "${entry.name || entry.sku}" vào giỏ hàng!`);
+  return true;
+}
+
+function openStoreModal(title, html) {
+  const root = document.getElementById('store-modal-root');
+  if (!root) return;
+  document.getElementById('store-modal-title').textContent = title;
+  document.getElementById('store-modal-body').innerHTML = html;
+  root.classList.remove('hidden');
+}
+
+function closeStoreModal() {
+  const root = document.getElementById('store-modal-root');
+  if (root) root.classList.add('hidden');
+}
+
+function openTrackOrdersModal() {
+  bridge = loadBridge();
+  openStoreModal('Tra cứu đơn hàng trực tuyến', `
+    <div style="display:flex;gap:8px;">
+      <input id="track-input" type="text" class="text-input" placeholder="Nhập mã đơn (DH-WEB-...) hoặc SĐT..." />
+      <button id="track-search-btn" type="button" class="btn btn-primary">Tra cứu</button>
+    </div>
+    <div id="track-results" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;"></div>
+  `);
+  const run = () => {
+    const q = (document.getElementById('track-input').value || '').trim().toLowerCase().replace(/\s+/g, '');
+    const list = bridge.webOrders.filter(o => !q || o.id.toLowerCase().includes(q) || (o.phone || '').replace(/\s+/g, '').includes(q));
+    document.getElementById('track-results').innerHTML = list.length === 0
+      ? `<div class="muted text-center" style="padding:20px;">Chưa có đơn hàng Website nào khớp từ khóa. Hãy đặt thử một đơn từ Giỏ hàng!</div>`
+      : list.map(o => `
+        <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="mono fw-600" style="color:var(--tertiary);">${o.id}</span>
+            <span class="badge ${o.status === 'Hoàn thành' ? 'badge-success' : 'badge-warning'}">${o.status}</span>
+          </div>
+          <div class="muted">${o.customerName} (${o.phone}) · ${o.address}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-size:12px;">${(o.items || []).map(i => `${i.name} x${i.qty}`).join(', ')}</span>
+            <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(o.total)}</span>
+          </div>
+        </div>
+      `).join('');
+  };
+  document.getElementById('track-search-btn').onclick = run;
+  document.getElementById('track-input').oninput = run;
+  run();
+}
+
+function initStoreShell(options = {}) {
+  updateHeaderCartCount();
+
+  // Branch selector sync
+  const branchSel = document.getElementById('utility-branch');
+  if (branchSel) {
+    branchSel.value = bridge.branch;
+    branchSel.onchange = (e) => {
+      bridge.branch = e.target.value;
+      saveBridge(bridge);
+      if (typeof options.onBranchChange === 'function') options.onBranchChange(bridge.branch);
+      showStoreToast(`Đã chuyển chi nhánh ưu tiên: ${findBranch(bridge.branch).code}`);
+    };
+  }
+
+  // Theme toggle
+  const savedTheme = localStorage.getItem('techtoyou_theme');
+  if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  const themeBtn = document.getElementById('theme-toggle-btn');
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const next = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('techtoyou_theme', next);
+    };
+  }
+
+  // Auth modal
+  const authModal = document.getElementById('auth-modal');
+  const openAuthBtn = document.getElementById('open-auth-btn');
+  const closeAuthBtn = document.getElementById('close-auth-btn');
+  if (openAuthBtn && authModal) openAuthBtn.onclick = () => authModal.classList.remove('hidden');
+  if (closeAuthBtn && authModal) closeAuthBtn.onclick = () => authModal.classList.add('hidden');
+  if (authModal) authModal.onclick = (e) => { if (e.target === authModal) authModal.classList.add('hidden'); };
+
+  const tabLogin = document.getElementById('tab-login');
+  const tabReg = document.getElementById('tab-register');
+  const formLogin = document.getElementById('form-login');
+  const formReg = document.getElementById('form-register');
+  if (tabLogin && tabReg) {
+    tabLogin.onclick = () => {
+      tabLogin.classList.add('active');
+      tabReg.classList.remove('active');
+      formLogin.classList.remove('hidden');
+      formReg.classList.add('hidden');
+    };
+    tabReg.onclick = () => {
+      tabReg.classList.add('active');
+      tabLogin.classList.remove('active');
+      formReg.classList.remove('hidden');
+      formLogin.classList.add('hidden');
+    };
+  }
+  if (formLogin) {
+    formLogin.onsubmit = (e) => {
+      e.preventDefault();
+      if (authModal) authModal.classList.add('hidden');
+      showStoreToast('Đăng nhập tài khoản TechToYou thành công!');
+    };
+  }
+  if (formReg) {
+    formReg.onsubmit = (e) => {
+      e.preventDefault();
+      if (authModal) authModal.classList.add('hidden');
+      showStoreToast('Tạo tài khoản TechToYou thành công!');
+    };
+  }
+
+  // Generic modal close
+  const modalRoot = document.getElementById('store-modal-root');
+  const modalClose = document.getElementById('store-modal-close');
+  if (modalClose) modalClose.onclick = closeStoreModal;
+  if (modalRoot) modalRoot.onclick = (e) => { if (e.target === modalRoot) closeStoreModal(); };
+
+  // Order tracking triggers
+  document.querySelectorAll('.open-track-trigger').forEach(btn => {
+    btn.onclick = (e) => { e.preventDefault(); openTrackOrdersModal(); };
+  });
+
+  // Global search redirect when not on shop.html
+  const searchForm = document.getElementById('header-search-form');
+  if (searchForm && !options.handleSearchLocally) {
+    searchForm.onsubmit = (e) => {
+      e.preventDefault();
+      const q = (document.getElementById('header-search-input')?.value || '').trim();
+      const cat = document.getElementById('header-search-cat')?.value || 'ALL';
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (cat && cat !== 'ALL') params.set('cat', cat);
+      window.location.href = 'shop.html' + (params.toString() ? '?' + params.toString() : '') + '#catalog';
+    };
+  }
+}

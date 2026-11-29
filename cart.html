@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Giỏ hàng & Thanh toán TechToYou — Giữ chỗ tồn kho chi nhánh và đồng bộ trực tiếp với hệ thống ERP." />
+  <title>Giỏ hàng &amp; Thanh toán — TechToYou</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shop.css" />
+</head>
+<body>
+  <div class="store-shell">
+    <!-- Top Utility Bar -->
+    <div class="utility-bar">
+      <div class="store-container utility-inner">
+        <div class="utility-links">
+          <a href="shop.html#showroom" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+            <span>Hệ thống Showroom</span>
+          </a>
+          <a href="build-pc.html" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">build</span>
+            <span>Tư vấn Build PC</span>
+          </a>
+          <button type="button" class="utility-link open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+            <span>Tra cứu đơn hàng</span>
+          </button>
+          <a href="index.html" class="utility-link highlight">
+            <span class="material-symbols-outlined" aria-hidden="true">database</span>
+            <span>Quản trị ERP / CSDL</span>
+          </a>
+        </div>
+        <div class="utility-links">
+          <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
+            <option value="HCM01">CN-HCM01 · Q.1, TP.HCM</option>
+            <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM</option>
+            <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội</option>
+            <option value="HN02">CN-HN02 · Hai Bà Trưng, HN</option>
+            <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng</option>
+          </select>
+          <span class="utility-link tabular" style="cursor:default;">
+            <span class="material-symbols-outlined" aria-hidden="true">support_agent</span>
+            <span>Hotline: 1900.6868</span>
+          </span>
+          <button type="button" id="theme-toggle-btn" class="utility-link" aria-label="Đổi giao diện Sáng / Tối">
+            <span class="material-symbols-outlined" aria-hidden="true">contrast</span>
+          </button>
+          <button type="button" id="open-auth-btn" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+            <span>Đăng nhập / Đăng ký</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Sticky Header -->
+    <header class="store-header">
+      <div class="store-container store-header-inner">
+        <a href="shop.html" class="store-logo">
+          <div class="store-logo-mark" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill" style="font-size:24px;">memory</span>
+          </div>
+          <div>
+            <div class="store-logo-name">TechToYou</div>
+            <div class="store-logo-sub">TECHTOYOU.VN</div>
+          </div>
+        </a>
+
+        <form id="header-search-form" class="store-search-form">
+          <input id="header-search-input" type="search" class="store-search-input" placeholder="Tìm thêm linh kiện, màn hình, gaming gear..." />
+          <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <span>Tìm kiếm</span>
+          </button>
+        </form>
+
+        <div class="store-actions">
+          <a href="build-pc.html" class="header-action-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">desktop_windows</span>
+            <div>
+              <div class="header-action-sub">Xây dựng</div>
+              <div class="header-action-title">Cấu hình PC</div>
+            </div>
+          </a>
+          <a href="cart.html" id="cart-button" class="cart-btn">
+            <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span>
+            <span>Giỏ hàng</span>
+            <span id="cart-count" class="cart-count-pill" role="status">0</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Cart Content -->
+    <main id="cart" class="store-container store-main">
+      <!-- Checkout Stepper -->
+      <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h1 class="font-display" style="margin:0;font-size:30px;line-height:1.15;">Giỏ hàng của bạn</h1>
+          <span id="cart-header-count" class="badge badge-crimson tabular">0 sản phẩm</span>
+        </div>
+        <div class="stepper-bar">
+          <span id="step-1-ind" class="step-item active"><span class="step-num">1</span> Giỏ hàng</span>
+          <span style="color:var(--outline);">→</span>
+          <span id="step-2-ind" class="step-item"><span class="step-num">2</span> Thông tin giao hàng</span>
+          <span style="color:var(--outline);">→</span>
+          <span id="step-3-ind" class="step-item"><span class="step-num">3</span> Hoàn tất</span>
+        </div>
+      </section>
+
+      <!-- 2-Column Cart Grid -->
+      <div class="workspace-grid">
+        <!-- Left 8 Cols -->
+        <section aria-label="Nội dung giỏ hàng & giao hàng" id="cart-left-panel" class="card card-flush"></section>
+
+        <!-- Right 4 Cols: Order Summary -->
+        <aside class="sticky-summary">
+          <article class="card" style="display:flex;flex-direction:column;gap:16px;">
+            <h2 class="font-display" style="margin:0;font-size:22px;padding-bottom:10px;border-bottom:1px solid var(--border);">Tổng kết đơn hàng</h2>
+
+            <!-- Promo Code -->
+            <div class="field-group">
+              <span class="field-label">Mã giảm giá TechToYou</span>
+              <div style="display:flex;gap:6px;">
+                <input id="promo-input" type="text" value="TECHTOYOU500" placeholder="Nhập mã giảm giá" class="text-input mono" />
+                <button id="apply-promo-btn" type="button" class="btn btn-navy btn-sm">Áp dụng</button>
+              </div>
+              <span id="promo-hint" style="font-size:12px;color:var(--success);font-weight:600;">Đã áp dụng mã giảm 500.000₫</span>
+            </div>
+
+            <!-- Totals -->
+            <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:var(--text-muted);">Tạm tính</span>
+                <span id="cart-subtotal" class="fw-600 tabular">0₫</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:var(--text-muted);">Phí vận chuyển</span>
+                <span id="cart-shipping" class="fw-600 tabular" style="color:var(--success);">Miễn phí (Giao 2h)</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:var(--text-muted);">Giảm giá voucher</span>
+                <span id="cart-discount" class="fw-600 tabular" style="color:var(--success);">0₫</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+                <span class="fw-600" style="font-size:15px;">Tổng thanh toán</span>
+                <span id="cart-total" class="font-display tabular" style="font-size:28px;font-weight:700;color:var(--primary);">0₫</span>
+              </div>
+            </div>
+
+            <button id="checkout-btn" type="button" class="btn btn-primary btn-lg full-width">
+              TIẾN HÀNH ĐẶT HÀNG
+            </button>
+
+            <a href="shop.html" class="link-btn" style="justify-content:center;">
+              ← Tiếp tục mua sắm sản phẩm khác
+            </a>
+          </article>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="store-footer">
+      <div class="footer-bottom">
+        © 2026 Công ty TNHH Công nghệ TechToYou. Bản quyền được bảo hộ.
+      </div>
+    </footer>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h2 class="modal-title"><span class="material-symbols-outlined" style="color:var(--inverse-primary);">person</span><span>Tài khoản TechToYou</span></h2>
+        <button id="close-auth-btn" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="auth-tab active">Đăng nhập</button>
+          <button type="button" id="tab-register" class="auth-tab">Đăng ký</button>
+        </div>
+        <form id="form-login" class="field-group" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Email hoặc SĐT</span><input type="text" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Nhập mật khẩu" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Đăng nhập ngay</button>
+        </form>
+        <form id="form-register" class="field-group hidden" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Họ và tên</span><input type="text" required placeholder="Nguyễn Minh Quân" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Số điện thoại</span><input type="tel" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Tối thiểu 6 ký tự" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Tạo tài khoản</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal -->
+  <div id="store-modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="store-modal-title" class="modal-title"></h2>
+        <button id="store-modal-close" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div id="store-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="store-toast" class="toast hidden">
+    <span class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+    <span id="store-toast-msg">Đã cập nhật giỏ hàng!</span>
+  </div>
+
+  <script src="store-data.js"></script>
+  <script>
+    (function () {
+      let step = 1; // 1 = cart, 2 = shipping form, 3 = completed
+      let lastOrder = null;
+      let promoApplied = bridge.promoCode === 'TECHTOYOU500';
+
+      function resolveCartItem(item) {
+        const prod = findProduct(item.sku);
+        return {
+          ...item,
+          name: item.name || prod?.name || item.sku,
+          price: Number(item.price || prod?.price || 0),
+          image: item.image || prod?.image || 'assets/products/PC-WHITE.jpg',
+          qty: Number(item.qty || 1)
+        };
+      }
+
+      function calcTotals() {
+        const items = bridge.cart.map(resolveCartItem);
+        const subtotal = items.reduce((s, item) => s + item.price * item.qty, 0);
+        const totalQty = items.reduce((s, item) => s + item.qty, 0);
+        const shipping = (subtotal === 0 || subtotal >= 5000000) ? 0 : 35000;
+        const discount = (subtotal > 0 && promoApplied) ? Math.min(500000, subtotal) : 0;
+        const total = Math.max(0, subtotal + shipping - discount);
+        return { subtotal, totalQty, shipping, discount, total };
+      }
+
+      function updateSummary() {
+        const { subtotal, totalQty, shipping, discount, total } = calcTotals();
+        updateHeaderCartCount();
+        document.getElementById('cart-header-count').textContent = totalQty + ' sản phẩm';
+        document.getElementById('cart-subtotal').textContent = fmtVND(subtotal);
+        document.getElementById('cart-shipping').textContent = subtotal === 0 ? '0₫' : (shipping === 0 ? 'Miễn phí (Giao 2h)' : fmtVND(shipping));
+        document.getElementById('cart-discount').textContent = discount > 0 ? '-' + fmtVND(discount) : '0₫';
+        document.getElementById('cart-total').textContent = fmtVND(total);
+
+        const s1 = document.getElementById('step-1-ind');
+        const s2 = document.getElementById('step-2-ind');
+        const s3 = document.getElementById('step-3-ind');
+        s1.className = 'step-item ' + (step === 1 ? 'active' : 'done');
+        s2.className = 'step-item ' + (step === 2 ? 'active' : (step > 2 ? 'done' : ''));
+        s3.className = 'step-item ' + (step === 3 ? 'active' : '');
+
+        const btn = document.getElementById('checkout-btn');
+        if (step === 1) {
+          btn.textContent = 'TIẾN HÀNH ĐẶT HÀNG';
+          btn.disabled = bridge.cart.length === 0;
+          btn.classList.remove('hidden');
+        } else if (step === 2) {
+          btn.textContent = 'XÁC NHẬN ĐẶT HÀNG';
+          btn.disabled = false;
+          btn.classList.remove('hidden');
+        } else {
+          btn.classList.add('hidden');
+        }
+      }
+
+      function renderLeftPanel() {
+        const panel = document.getElementById('cart-left-panel');
+        updateSummary();
+
+        if (step === 3 && lastOrder) {
+          panel.innerHTML = `
+            <div style="padding:32px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;">
+              <div style="width:64px;height:64px;border-radius:9999px;background:var(--success-container);color:var(--success);display:flex;align-items:center;justify-content:center;">
+                <span class="material-symbols-outlined" style="font-size:34px;">check_circle</span>
+              </div>
+              <h2 class="font-display" style="margin:0;font-size:28px;">Đặt hàng thành công!</h2>
+              <div class="badge badge-success" style="padding:8px 14px;font-size:13px;">
+                Mã đơn ${lastOrder.id} đã đồng bộ sang TechToYou Admin ERP (Trạng thái: Chờ xác nhận)
+              </div>
+              <p style="margin:0;color:var(--text-muted);max-width:520px;">
+                Khách hàng <strong>${lastOrder.customerName}</strong> (${lastOrder.phone}) · Chi nhánh xử lý: <strong>${findBranch(lastOrder.branch).code}</strong> · Tổng thanh toán: <strong style="color:var(--primary);">${fmtVND(lastOrder.total)}</strong>.
+              </p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding-top:8px;">
+                <a href="shop.html" class="btn btn-outline">Tiếp tục mua sắm</a>
+                <a href="index.html" class="btn btn-primary">Mở Admin ERP để duyệt đơn &amp; cấp Serial →</a>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        if (step === 2) {
+          const { total, totalQty } = calcTotals();
+          panel.innerHTML = `
+            <div class="card-head-navy">
+              <h2 style="margin:0;font-size:17px;font-weight:600;">Thông tin giao hàng &amp; Khách hàng (3NF)</h2>
+              <button type="button" id="back-to-cart-btn" class="btn btn-ghost-dark btn-sm">← Quay lại giỏ hàng</button>
+            </div>
+            <form id="checkout-form" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+              <div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);display:flex;flex-direction:column;gap:12px;">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="fw-600">Thông tin người nhận</span>
+                    <span id="co-cust-badge" class="badge badge-neutral">Khách mới</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="co-find-input" type="text" class="text-input" style="max-width:190px;padding:6px 10px;font-size:12px;" placeholder="SĐT khách cũ (VD: 0908)..." />
+                    <button id="co-find-btn" type="button" class="btn btn-outline btn-sm">Tìm khách hàng</button>
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field-group"><label class="field-label">Họ tên *</label><input id="co-name" name="name" required placeholder="Nguyễn Minh Quân" class="text-input" /></div>
+                  <div class="field-group"><label class="field-label">Số điện thoại *</label><input id="co-phone" name="phone" required placeholder="0901 234 567" class="text-input" /></div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field-group"><label class="field-label">Email nhận hóa đơn</label><input id="co-email" name="email" type="email" placeholder="email@domain.vn" class="text-input" /></div>
+                  <div class="field-group"><label class="field-label">Hình thức nhận</label><select name="delivery" class="select-input"><option value="Giao tận nơi">Giao hàng tận nơi (2h)</option><option value="Nhận tại showroom">Nhận tại showroom</option></select></div>
+                </div>
+                <div class="field-group"><label class="field-label">Địa chỉ giao hàng *</label><input id="co-address" name="address" required placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/TP..." class="text-input" /></div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field-group">
+                  <label class="field-label">Chi nhánh xử lý đơn</label>
+                  <select name="branch" class="select-input">
+                    ${BRANCHES.map(b => `<option value="${b.id}" ${b.id === bridge.branch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Phương thức thanh toán</label>
+                  <select name="payment" class="select-input">
+                    <option>Thanh toán khi nhận hàng (COD)</option>
+                    <option>Chuyển khoản VietQR</option>
+                    <option>Thẻ / Trả góp 0%</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
+                <span class="muted">Đang đặt ${totalQty} sản phẩm · Tổng thanh toán: <strong style="color:var(--primary);">${fmtVND(total)}</strong></span>
+                <button type="submit" class="btn btn-primary btn-lg">Xác nhận đặt hàng</button>
+              </div>
+            </form>
+          `;
+
+          document.getElementById('back-to-cart-btn').onclick = () => { step = 1; renderLeftPanel(); };
+
+          let pickedCustId = null;
+          document.getElementById('co-find-btn').onclick = () => {
+            const q = (document.getElementById('co-find-input').value || '').trim().toLowerCase().replace(/\s+/g, '');
+            const found = bridge.customers.find(c =>
+              (c.phone || '').replace(/\s+/g, '').includes(q) ||
+              (c.name || '').toLowerCase().includes(q) ||
+              (c.id || '').toLowerCase() === q
+            );
+            if (!found) { showStoreToast('Không tìm thấy khách hàng — vui lòng nhập thông tin mới.'); return; }
+            pickedCustId = found.id;
+            document.getElementById('co-name').value = found.name;
+            document.getElementById('co-phone').value = found.phone;
+            document.getElementById('co-email').value = found.email || '';
+            document.getElementById('co-address').value = found.address || '';
+            const b = document.getElementById('co-cust-badge');
+            b.textContent = `Khách cũ · ${found.id}`;
+            b.className = 'badge badge-success';
+          };
+
+          document.getElementById('checkout-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const branchId = fd.get('branch');
+            const name = fd.get('name').trim();
+            const phone = fd.get('phone').trim();
+            const email = fd.get('email').trim() || '-';
+            const address = `${fd.get('delivery')}: ${fd.get('address').trim()}`;
+
+            if (!pickedCustId) {
+              const ex = bridge.customers.find(c => (c.phone || '').replace(/\s+/g, '') === phone.replace(/\s+/g, ''));
+              if (ex) pickedCustId = ex.id;
+              else {
+                pickedCustId = 'KH-' + String(bridge.customers.length + 10);
+                bridge.customers.unshift({ id: pickedCustId, name, phone, email, address: fd.get('address').trim(), tier: 'Thành viên' });
+              }
+            }
+
+            const items = bridge.cart.map(rawItem => {
+              const c = resolveCartItem(rawItem);
+              if (bridge.inventory[c.sku]) {
+                if ((bridge.inventory[c.sku][branchId] || 0) >= c.qty) bridge.inventory[c.sku][branchId] -= c.qty;
+                else {
+                  const fb = BRANCHES.find(b => (bridge.inventory[c.sku][b.id] || 0) >= c.qty);
+                  if (fb) bridge.inventory[c.sku][fb.id] -= c.qty;
+                }
+              }
+              return { sku: c.sku, name: c.name, qty: c.qty, price: c.price };
+            });
+
+            const orderId = 'DH-WEB-' + Math.floor(100 + Math.random() * 900);
+            const { total } = calcTotals();
+            lastOrder = {
+              id: orderId, channel: 'Website', branch: branchId, customerId: pickedCustId,
+              customerName: name, phone, address, paymentMethod: fd.get('payment'),
+              date: 'Vừa xong', status: 'Chờ xác nhận', total, items
+            };
+            bridge.webOrders.unshift(lastOrder);
+            bridge.cart = [];
+            saveBridge(bridge);
+            step = 3;
+            renderLeftPanel();
+            showStoreToast(`Đã gửi đơn ${orderId} sang hệ thống ERP!`);
+          };
+          return;
+        }
+
+        // Step 1: Cart Items
+        if (bridge.cart.length === 0) {
+          panel.innerHTML = `
+            <div style="padding:48px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+              <span class="material-symbols-outlined" style="font-size:48px;color:var(--outline);">shopping_cart</span>
+              <h2 class="font-display" style="margin:0;font-size:24px;">Giỏ hàng của bạn đang trống</h2>
+              <p class="muted" style="margin:0;">Hãy chọn linh kiện hoặc tự xây dựng cấu hình PC theo nhu cầu.</p>
+              <div style="display:flex;gap:10px;margin-top:6px;">
+                <a href="shop.html" class="btn btn-primary">Khám phá sản phẩm</a>
+                <a href="build-pc.html" class="btn btn-outline">Build PC ngay</a>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        panel.innerHTML = bridge.cart.map((rawItem, idx) => {
+          const item = resolveCartItem(rawItem);
+          return `
+          <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 280px;">
+              <img src="${item.image}" alt="${item.name}" style="width:78px;height:78px;object-fit:contain;border-radius:8px;border:1px solid var(--border);padding:4px;background:#fff;flex-shrink:0;" />
+              <div style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+                <span class="mono muted">${item.sku}</span>
+                <a href="product.html?sku=${encodeURIComponent(item.sku)}" class="fw-600" style="font-size:14.5px;text-decoration:none;">${item.name}</a>
+                <span style="font-size:11.5px;font-weight:600;color:var(--success);">Còn hàng • Bảo hành chính hãng</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:16px;flex-shrink:0;">
+              <div class="qty-stepper" style="height:34px;">
+                <button type="button" data-idx="${idx}" class="dec-btn" style="width:30px;height:34px;">-</button>
+                <span style="min-width:30px;font-size:13px;">${item.qty}</span>
+                <button type="button" data-idx="${idx}" class="inc-btn" style="width:30px;height:34px;">+</button>
+              </div>
+              <span class="fw-600 tabular" style="font-size:16px;color:var(--primary);min-width:118px;text-align:right;">${fmtVND(item.price * item.qty)}</span>
+              <button type="button" data-idx="${idx}" class="del-btn icon-btn" aria-label="Xóa sản phẩm" style="border-color:transparent;color:var(--outline);">
+                <span class="material-symbols-outlined">delete</span>
+              </button>
+            </div>
+          </div>
+        `;
+        }).join('');
+
+        panel.querySelectorAll('.inc-btn').forEach(b => b.onclick = () => {
+          bridge.cart[Number(b.dataset.idx)].qty += 1;
+          saveBridge(bridge); renderLeftPanel();
+        });
+        panel.querySelectorAll('.dec-btn').forEach(b => b.onclick = () => {
+          const i = Number(b.dataset.idx);
+          if (bridge.cart[i].qty > 1) bridge.cart[i].qty -= 1;
+          else bridge.cart.splice(i, 1);
+          saveBridge(bridge); renderLeftPanel();
+        });
+        panel.querySelectorAll('.del-btn').forEach(b => b.onclick = () => {
+          bridge.cart.splice(Number(b.dataset.idx), 1);
+          saveBridge(bridge); renderLeftPanel();
+        });
+      }
+
+      document.getElementById('apply-promo-btn').onclick = () => {
+        const code = (document.getElementById('promo-input').value || '').trim().toUpperCase();
+        const hint = document.getElementById('promo-hint');
+        if (code === 'TECHTOYOU500') {
+          promoApplied = true;
+          bridge.promoCode = code;
+          hint.textContent = 'Đã áp dụng mã giảm 500.000₫';
+          hint.style.color = 'var(--success)';
+        } else {
+          promoApplied = false;
+          bridge.promoCode = '';
+          hint.textContent = code ? 'Mã giảm giá không hợp lệ (thử: TECHTOYOU500)' : 'Chưa áp dụng mã giảm giá';
+          hint.style.color = 'var(--warning)';
+        }
+        saveBridge(bridge);
+        updateSummary();
+      };
+
+      document.getElementById('checkout-btn').onclick = () => {
+        if (step === 1) {
+          if (bridge.cart.length === 0) return;
+          step = 2;
+          renderLeftPanel();
+        } else if (step === 2) {
+          const form = document.getElementById('checkout-form');
+          if (form) form.requestSubmit();
+        }
+      };
+
+      initStoreShell();
+      renderLeftPanel();
+    })();
+  </script>
+</body>
+</html>
