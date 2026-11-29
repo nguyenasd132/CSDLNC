@@ -20,6 +20,8 @@ from backend.service import (
     reset_cluster_data,
     run_db_routine_demo,
     run_query_demo,
+    staff_login,
+    staff_set_account,
     sync_bridge_state,
     update_customer_profile,
 )
@@ -291,6 +293,29 @@ def api_customer_profile_put(customer_id: str, req: CustomerProfileUpdateRequest
         province=req.province,
         address=req.address,
     )
+
+
+class StaffAccountReq(BaseModel):
+    staffId: str
+    email: str = ""
+    password: str
+
+
+class StaffLoginReq(BaseModel):
+    identifier: str
+    password: str
+
+
+@app.post("/api/staff/account")
+def api_staff_account(req: StaffAccountReq):
+    _ensure_ready()
+    return staff_set_account(req.staffId, req.email, req.password)
+
+
+@app.post("/api/staff/login")
+def api_staff_login(req: StaffLoginReq):
+    _ensure_ready()
+    return staff_login(req.identifier, req.password)
 
 
 # Serve static files cleanly (assets + HTML/CSS/JS)

@@ -162,6 +162,20 @@ const REVENUE_SERIES = {
   DN01:  [110, 130, 130, 160, 140, 180, 205]
 };
 const DAYS_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const SEED_ORDER_IDS = new Set(['DH-2611-084', 'DH-2611-083', 'DH-2611-082', 'DH-2611-081', 'DH-2611-080']);
+
+function getLiveRevenueSeries(branchId) {
+  const base = [...(REVENUE_SERIES[branchId] || REVENUE_SERIES.ALL)];
+  const scoped = branchId === 'ALL' ? ORDERS : ORDERS.filter(o => o.branch === branchId);
+  let deltaVnd = 0;
+  scoped.forEach(o => {
+    const isSeed = SEED_ORDER_IDS.has(o.id);
+    if (!isSeed && o.status !== 'Đã hủy') deltaVnd += orderTotal(o);
+    if (isSeed && o.status === 'Đã hủy') deltaVnd -= orderTotal(o);
+  });
+  base[6] = Math.max(0, base[6] + Math.round(deltaVnd / 1000000));
+  return { series: base, totalTr: base.reduce((a, b) => a + b, 0), deltaVnd };
+}
 
 const CATEGORY_REVENUE = [
   { label: 'PC Gaming & Build PC', amount: 1320000000, pct: 46, color: 'var(--brand-crimson)' },
@@ -842,8 +856,13 @@ function renderOverview() {
   const pendingWeb = scopedOrders.filter(o => o.status === 'Chờ xác nhận').length;
   const totalUnits = PRODUCTS.reduce((s, p) => s + getStock(p.sku, state.branch), 0);
   const lowStockProducts = PRODUCTS.filter(p => getStock(p.sku, state.branch) <= getMinThreshold(p, state.branch));
-  const series = REVENUE_SERIES[state.branch] || REVENUE_SERIES.ALL;
-  const weekRevenue = series.reduce((a, b) => a + b, 0);
+  const liveRev = getLiveRevenueSeries(state.branch);
+  const series = liveRev.series;
+  const weekRevenue = liveRev.totalTr;
+  const deltaTr = Math.round(liveRev.deltaVnd / 1000000);
+  const deltaBadge = deltaTr !== 0
+    ? ` · Đơn mới: ${deltaTr > 0 ? '+' : ''}${fmtTrieu(deltaTr)}`
+    : '';
 
   const maxVal = Math.max(...series) * 1.15;
   const barsSvg = series.map((val, idx) => {
@@ -868,7 +887,7 @@ function renderOverview() {
           <span class="material-symbols-outlined" style="color:var(--primary);" aria-hidden="true">payments</span>
         </div>
         <p class="kpi-value">${fmtTrieu(weekRevenue)} VNĐ</p>
-        <span class="kpi-meta" style="color:var(--success);">+18.4% so với tuần trước · ${branchName(state.branch)}</span>
+        <span class="kpi-meta" style="color:var(--success);">+18.4% so với tuần trước · ${branchName(state.branch)}${deltaBadge}</span>
       </article>
 
       <article class="card kpi-card">
@@ -2071,7 +2090,7 @@ function renderBranches() {
   return `
     <div class="grid-2">
       ${BRANCHES.map(b => {
-        const rev = (REVENUE_SERIES[b.id] || REVENUE_SERIES.ALL).reduce((a, c) => a + c, 0);
+        const rev = getLiveRevenueSeries(b.id).totalTr;
         const liveStaffCnt = STAFF.filter(s => s.branch === b.id).length;
         return `
           <div class="card" style="${state.branch === b.id ? 'border-color: var(--brand-crimson);' : ''}">
@@ -2111,7 +2130,7 @@ function renderBranches() {
             ${scopedStaff.map(s => `
               <tr>
                 <td class="mono muted">${s.id}</td>
-                <td><div class="fw-600">${s.name}</div><div class="muted" style="font-size:11.5px;">${s.email || ''}</div></td>
+                <td><div class="fw-600">${s.name} ${s.hasAccount ? '<span class="badge badge-success" style="font-size:10.5px;">Có TK</span>' : ''}</div><div class="muted" style="font-size:11.5px;">${s.email || ''}</div></td>
                 <td>${s.role}</td>
                 <td>${branchCode(s.branch)}</td>
                 <td class="muted">${s.shift}</td>
@@ -2673,16 +2692,26 @@ function openStaffModal(sid) {
         <div class="field-group"><label class="field-label">Chi nhánh</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${st?.branch === b.id ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Ca làm việc</label><select name="shift" class="select-input">${['Full-time', 'Ca sáng', 'Ca chiều'].map(sh => `<option ${st?.shift === sh ? 'selected' : ''}>${sh}</option>`).join('')}</select></div>
       </div>
-      <div class="field-group"><label class="field-label">Hiệu suất KPI</label><input name="performance" value="${escHtml(st ? st.performance : '100% KPI')}" class="text-input" /></div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Hiệu suất KPI</label><input name="performance" value="${escHtml(st ? st.performance : '100% KPI')}" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Mật khẩu đăng nhập ERP ${st?.hasAccount ? '<span class="pill pill-green">Đã có TK</span>' : '(tùy chọn)'}</label><input name="password" type="password" placeholder="${st?.hasAccount ? 'Nhập để đổi mật khẩu mới...' : 'Tối thiểu 4 ký tự để cấp TK...'}" class="text-input" /></div>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
         <button type="submit" class="btn btn-primary">${st ? 'Cập nhật nhân sự' : 'Thêm nhân sự'}</button>
       </div>
     </form>
   `);
-  document.getElementById('staff-form').onsubmit = (e) => {
+  document.getElementById('staff-form').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const pwd = (fd.get('password') || '').toString().trim();
+    if (pwd && pwd.length < 4) {
+      showToast('Mật khẩu tài khoản nhân viên phải có ít nhất 4 ký tự!', 'error');
+      return;
+    }
+    let targetId = st ? st.id : ('NV-' + String(STAFF.length + 10).padStart(2, '0'));
+    let targetEmail = '';
     if (st) {
       st.name = fd.get('name').trim();
       st.email = fd.get('email').trim() || st.email;
@@ -2691,19 +2720,41 @@ function openStaffModal(sid) {
       st.branch = fd.get('branch');
       st.shift = fd.get('shift');
       st.performance = fd.get('performance').trim() || '100% KPI';
+      targetEmail = st.email;
+      if (pwd) st.hasAccount = true;
       showToast(`Đã cập nhật nhân sự ${st.id}`);
     } else {
-      const id = 'NV-' + String(STAFF.length + 10).padStart(2, '0');
+      targetEmail = fd.get('email').trim() || `${targetId.toLowerCase()}@techtoyou.vn`;
       STAFF.unshift({
-        id, name: fd.get('name').trim(),
-        email: fd.get('email').trim() || `${id.toLowerCase()}@techtoyou.vn`,
+        id: targetId, name: fd.get('name').trim(),
+        email: targetEmail,
         role: fd.get('role').trim(), rbacRole: fd.get('rbacRole'),
         branch: fd.get('branch'), shift: fd.get('shift'),
-        performance: fd.get('performance').trim() || '100% KPI'
+        performance: fd.get('performance').trim() || '100% KPI',
+        hasAccount: Boolean(pwd)
       });
-      showToast(`Đã thêm nhân sự ${id}`);
+      showToast(`Đã thêm nhân sự ${targetId}`);
     }
-    pushToBridge(); closeModal(); render();
+    pushToBridge();
+    if (pwd) {
+      try {
+        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
+        localAccs[targetId] = { staffId: targetId, email: targetEmail.toLowerCase(), password: pwd };
+        localStorage.setItem('techcore_staff_accounts', JSON.stringify(localAccs));
+      } catch {}
+      try {
+        const res = await fetch('/api/staff/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId: targetId, email: targetEmail, password: pwd })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          showToast(`Đã cấp tài khoản đăng nhập ERP cho ${targetEmail}`, 'success');
+        }
+      } catch {}
+    }
+    closeModal(); render();
   };
 }
 
@@ -3236,31 +3287,81 @@ function openNewRMAModal() {
 }
 
 function openAdminAuthModal() {
-  openModal('Xác thực Quản trị viên (Admin Auth)', `
+  openModal('Đăng nhập ERP (Quản trị viên / Nhân viên)', `
     <form id="admin-auth-form" style="display:flex;flex-direction:column;gap:12px;">
-      <p class="muted" style="margin:0;">Để chuyển về quyền <strong>Quản trị viên</strong> và mở khóa toàn bộ module &amp; ma trận RBAC, vui lòng nhập mật khẩu Admin.</p>
+      <p class="muted" style="margin:0;">Nhập <strong>Email / Mã NV</strong> và mật khẩu để đăng nhập tài khoản nhân viên, hoặc bỏ trống Email và nhập <strong>Admin PIN</strong> (<span class="mono">admin123</span>).</p>
       <div class="field-group">
-        <label class="field-label">Mật khẩu Quản trị viên (Demo: <span class="mono">admin123</span>)</label>
-        <input id="admin-pin-input" type="password" required placeholder="Nhập admin123..." class="text-input" autofocus />
+        <label class="field-label">Email hoặc Mã nhân viên (bỏ trống nếu dùng PIN Admin)</label>
+        <input id="staff-login-id" type="text" placeholder="VD: hoang.le@techtoyou.vn hoặc NV-01" class="text-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">Mật khẩu / Admin PIN (Demo Admin: <span class="mono">admin123</span>)</label>
+        <input id="admin-pin-input" type="password" required placeholder="Nhập mật khẩu hoặc admin123..." class="text-input" autofocus />
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
-        <button type="submit" class="btn btn-primary">Xác nhận đăng nhập Admin</button>
+        <button type="submit" class="btn btn-primary">Xác nhận đăng nhập</button>
       </div>
     </form>
   `);
-  document.getElementById('admin-auth-form').onsubmit = (e) => {
+  document.getElementById('admin-auth-form').onsubmit = async (e) => {
     e.preventDefault();
+    const identifier = (document.getElementById('staff-login-id')?.value || '').trim();
     const pin = document.getElementById('admin-pin-input').value.trim();
-    if (pin !== 'admin123') {
-      showToast('Sai mật khẩu Quản trị viên (gợi ý demo: admin123)!', 'error');
+
+    if (!identifier) {
+      if (pin !== 'admin123') {
+        showToast('Sai mật khẩu Quản trị viên (gợi ý demo: admin123)!', 'error');
+        return;
+      }
+      state.activeRole = 'admin';
+      state.tab = 'rbac';
+      pushToBridge();
+      closeModal(); render();
+      showToast('Xác thực thành công — Đã khôi phục quyền Quản trị viên!');
       return;
     }
-    state.activeRole = 'admin';
-    state.tab = 'rbac';
+
+    let authedStaff = null;
+    try {
+      const res = await fetch('/api/staff/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password: pin })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.staff) {
+        authedStaff = data.staff;
+      } else if (res.status === 401 || res.status === 404 || res.status === 400) {
+        showToast(data.detail || 'Sai thông tin đăng nhập nhân viên!', 'error');
+        return;
+      }
+    } catch {}
+
+    if (!authedStaff) {
+      try {
+        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
+        const idLower = identifier.toLowerCase();
+        const found = Object.values(localAccs).find(
+          a => (a.email === idLower || (a.staffId || '').toLowerCase() === idLower) && a.password === pin
+        );
+        if (found) {
+          const st = findStaff(found.staffId);
+          if (st) authedStaff = st;
+        }
+      } catch {}
+    }
+
+    if (!authedStaff) {
+      showToast('Sai Email/Mã nhân viên hoặc mật khẩu!', 'error');
+      return;
+    }
+
+    state.activeRole = authedStaff.rbacRole || 'sales';
+    state.tab = state.activeRole === 'admin' ? 'rbac' : (state.activeRole === 'tech' ? 'pc-templates' : 'orders');
     pushToBridge();
     closeModal(); render();
-    showToast('Xác thực thành công — Đã khôi phục quyền Quản trị viên!');
+    showToast(`Đăng nhập thành công: ${authedStaff.name} (${authedStaff.role || state.activeRole})`);
   };
 }
 

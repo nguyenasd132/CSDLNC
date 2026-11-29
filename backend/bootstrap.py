@@ -108,6 +108,13 @@ CREATE TABLE IF NOT EXISTS cluster_meta (
     meta_val   TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS staff_accounts (
+    staff_id      VARCHAR(20) PRIMARY KEY,
+    email         TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 """
 
 

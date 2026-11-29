@@ -464,13 +464,23 @@ def run_tests():
             page.locator('#import-form button[type="submit"]').click()
             check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
 
-            # Branches & Staff CRUD
+            # Branches & Staff CRUD (+ ERP account creation)
             page.locator('.nav-btn[data-tab="branches"]').click()
             check("CN-HCM01" in page.locator("#view-container").inner_text() and "CN-DN01" in page.locator("#view-container").inner_text(), "5 branches rendered")
             page.locator("#add-staff-btn").click()
             page.locator('#staff-form input[name="name"]').fill("Nguyễn Văn Test")
+            page.locator('#staff-form input[name="email"]').fill("test.nv@techtoyou.vn")
+            page.locator('#staff-form input[name="password"]').fill("nvpass123")
             page.locator('#staff-form button[type="submit"]').click()
-            check("Nguyễn Văn Test" in page.locator("#view-container").inner_text(), "New staff member added")
+            page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
+            wait_sync(page)
+            branches_txt = page.locator("#view-container").inner_text()
+            check("Nguyễn Văn Test" in branches_txt and "Có TK" in branches_txt, "New staff member & ERP account badge added")
+
+            # Live weekly revenue reflects new POS/Website orders
+            page.locator('.nav-btn[data-tab="overview"]').click()
+            ov_txt = page.locator("#view-container").inner_text()
+            check("Đơn mới:" in ov_txt, "Overview weekly revenue KPI reflects new orders")
 
             # Warranty & Serial RMA auto-JOIN lookup + status update + F5 persistence
             page.locator('.nav-btn[data-tab="warranty"]').click()
@@ -499,15 +509,27 @@ def run_tests():
             check(page.locator('.nav-btn[data-tab="rbac"]').evaluate("el => el.classList.contains('locked')"), "RBAC tab locked for Tech")
             page.locator('.nav-btn[data-tab="rbac"]').click()
             check("không có quyền" in page.locator("#toast-msg").inner_text(), "Locked tab click shows error toast")
-            page.reload(wait_until="load")
+            page.reload(wait_until="networkidle")
             page.wait_for_selector("#sidebar-role-tag")
             check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Restricted role persists across F5 reload")
 
+            # Staff login via #switch-admin-auth-btn using newly created staff email + password
+            page.locator("#switch-admin-auth-btn").click()
+            page.locator("#staff-login-id").fill("test.nv@techtoyou.vn")
+            page.locator("#admin-pin-input").fill("nvpass123")
+            page.locator('#admin-auth-form button[type="submit"]').click()
+            page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
+            wait_sync(page)
+            role_tag_txt = page.locator("#sidebar-role-tag").inner_text()
+            check("NHÂN VIÊN BÁN HÀNG" in role_tag_txt, f"Staff login switches to assigned RBAC role (got: {role_tag_txt})")
+
             # Try clicking Admin profile without PIN -> requires auth modal -> wrong PIN blocked -> correct PIN restores Admin
             page.locator(".admin-profile").click()
+            page.locator("#staff-login-id").fill("")
             page.locator("#admin-pin-input").fill("wrongpin")
             page.locator('#admin-auth-form button[type="submit"]').click()
             check("Sai mật khẩu" in page.locator("#toast-msg").inner_text(), "Wrong Admin PIN rejected")
+            page.locator("#staff-login-id").fill("")
             page.locator("#admin-pin-input").fill("admin123")
             page.locator('#admin-auth-form button[type="submit"]').click()
             check(page.locator(".nav-btn.locked").count() == 0, "Admin PIN auth restores full Admin privileges")
