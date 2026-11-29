@@ -9,24 +9,50 @@ Cross-Page localStorage Sync, and Responsive Viewport Overflow Checks.
 import subprocess
 import sys
 import time
+import urllib.request
 from playwright.sync_api import sync_playwright
 
 PORT = 8105
 BASE_URL = f"http://127.0.0.1:{PORT}"
 
 
+def wait_for_backend():
+    for _ in range(40):
+        try:
+            with urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=2) as resp:
+                if resp.status == 200:
+                    req = urllib.request.Request(f"{BASE_URL}/api/cluster/reset", method="POST")
+                    with urllib.request.urlopen(req, timeout=15) as r2:
+                        if r2.status == 200:
+                            return
+        except Exception:
+            time.sleep(0.5)
+    raise RuntimeError("FastAPI backend did not become ready in time")
+
+
+def wait_sync(page):
+    page.evaluate("() => window.__techcorePendingSync || Promise.resolve()")
+
+
 def run_tests():
     srv = subprocess.Popen(
         [
             "python3",
-            "-c",
-            f"import http.server; http.server.test(HandlerClass=http.server.SimpleHTTPRequestHandler, ServerClass=http.server.ThreadingHTTPServer, port={PORT})",
+            "-m",
+            "uvicorn",
+            "backend.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(PORT),
+            "--log-level",
+            "warning",
         ],
         cwd="/home/antigravity/nguyenasd132/CSDLNC",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    time.sleep(1.0)
+    wait_for_backend()
 
     console_errors = []
     failures = []
@@ -40,7 +66,16 @@ def run_tests():
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(
+                headless=True,
+                args=[
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-features=BackForwardCache,Translate,OptimizationHints",
+                    "--single-process",
+                ],
+            )
             context = browser.new_context(viewport={"width": 1366, "height": 900})
             page = context.new_page()
             page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
@@ -222,6 +257,7 @@ def run_tests():
             confirm_text = page.locator("#cart-left-panel").inner_text()
             check("DH-WEB-" in confirm_text, "Order confirmation shows DH-WEB order ID")
             check(page.locator("#cart-count").inner_text() == "0", "Cart cleared to 0 after checkout")
+            wait_sync(page)
 
             # Verify Track Orders modal on shop.html sees DH-WEB order
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
@@ -235,8 +271,9 @@ def run_tests():
             print("\n[Scenario 5] Admin ERP Dashboard (index.html)")
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
 
-            # Honest DB pill & Overview KPI checks
-            check("CSDL Trình duyệt" in page.locator(".db-status-pill").inner_text(), "Honest browser DB status pill displayed")
+            # Live Distributed PostgreSQL DB pill & Overview KPI checks
+            pill_txt = page.locator(".db-status-pill").inner_text()
+            check("PostgreSQL 16 Phân tán" in pill_txt and "6/6 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
 
             # Two-step transfer receive & cancel on Overview
@@ -271,6 +308,7 @@ def run_tests():
             check("khóa ngoại 3NF" in page.locator("#toast-msg").inner_text(), "3NF FK guard blocks deleting referenced GPU-NV4070S")
 
             # Verify added/edited SKU synced to Storefront shop.html!
+            wait_sync(page)
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
             check("64990000" in page.evaluate("JSON.stringify(getAllProducts().find(p => p.sku === 'TEST-VGA-5090'))"), "Edited SKU price synced to Storefront")
 
@@ -289,6 +327,7 @@ def run_tests():
             page.locator('.del-sku-btn[data-del-sku="TEST-VGA-5090"]').click()
             page.locator("#confirm-ok-btn").click()
             check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Confirmed delete removes TEST-VGA-5090")
+            wait_sync(page)
             page.reload(wait_until="networkidle")
             page.locator('.nav-btn[data-tab="inventory"]').click()
             check("TEST-VGA-5090" not in page.locator("#view-container").inner_text(), "Deleted SKU stays deleted after F5 reload")
@@ -321,6 +360,7 @@ def run_tests():
             check("2 SP" in page.locator("#view-container").inner_text(), "Multi-item POS order created in Orders table")
 
             # Verify Build PC photo + Completed status synced back to Storefront Track Orders
+            wait_sync(page)
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
             page.locator(".open-track-trigger").first.click()
             track_txt = page.locator("#track-results").inner_text()
@@ -348,6 +388,7 @@ def run_tests():
             page.locator("#tpl-publish-btn").click()
             check("59.990.000" in page.locator("#view-container").inner_text(), "Edited PC template price updated")
 
+            wait_sync(page)
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
             check("PC Test RTX 5080 Phantom" in page.locator("#pc-grid").inner_text(), "Published PC template renders in shop.html #pc-grid")
             page.locator("#header-search-input").fill("5080 Phantom")
@@ -359,6 +400,7 @@ def run_tests():
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
             page.locator(".del-tpl-btn").first.click()
+            wait_sync(page)
             check("PC Test RTX 5080 Phantom" not in page.locator("#view-container").inner_text(), "Unpublished PC template removed from table")
 
             # Partners CRUD (Edit Customer + Add Supplier + Import NCC)
@@ -395,6 +437,7 @@ def run_tests():
             page.locator('#rma-form button[type="submit"]').click()
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "New RMA ticket added to Warranty table")
             page.locator(".rma-status-sel").first.select_option("Đã trả khách")
+            wait_sync(page)
             page.reload(wait_until="networkidle")
             page.locator('.nav-btn[data-tab="warranty"]').click()
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "RMA ticket & status survive F5 reload")
@@ -430,19 +473,70 @@ def run_tests():
             # ------------------------------------------------------------------
             print("\n[Scenario 6] Responsive Overflow Checks")
             for vp_name, vp in [("Desktop 1366", {"width": 1366, "height": 900}), ("Mobile 390", {"width": 390, "height": 844})]:
+                page.close()
+                page = context.new_page()
+                page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
+                page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {page.url}: {msg.text}") if msg.type == "error" else None)
                 page.set_viewport_size(vp)
                 for path in ["shop.html", "product.html?sku=TTY-PC-7800X3D", "build-pc.html", "cart.html", "index.html"]:
                     page.goto(f"{BASE_URL}/{path}", wait_until="networkidle")
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on {path} (diff={overflow}px)")
-                for tab in ["orders", "pc-templates", "rbac"]:
+                for tab in ["orders", "pc-templates", "rbac", "cluster"]:
                     if vp["width"] < 1024:
                         page.locator("#mobile-menu-btn").click()
                     page.locator(f'.nav-btn[data-tab="{tab}"]').click()
                     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on Admin tab '{tab}' (diff={overflow}px)")
 
+            # ------------------------------------------------------------------
+            # SCENARIO 7: Distributed PostgreSQL 16 Verification
+            # ------------------------------------------------------------------
+            print("\n[Scenario 7] Distributed PostgreSQL 16 Cluster Verification")
+            page.close()
+            page = context.new_page()
+            page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
+            page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {page.url}: {msg.text}") if msg.type == "error" else None)
+            page.set_viewport_size({"width": 1366, "height": 900})
+            page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            page.locator('.nav-btn[data-tab="cluster"]').click()
+            check(page.locator(".cluster-node-card").count() == 6, "Cluster tab renders all 6 PostgreSQL nodes (pg-hq + 5 shards)")
+            check("6/6 Nodes Hoạt động" in page.locator("#view-container").inner_text(), "All 6 PostgreSQL nodes report ONLINE")
+            check("streaming" in page.locator("#view-container").inner_text(), "pg_stat_replication shows active Logical Replication streams")
+
+            with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+                page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
+            check("Foreign Scan on orders_cn3" in page.locator("#view-container").inner_text(), "EXPLAIN proves postgres_fdw Partition Pruning scans only orders_cn3")
+
+            with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+                page.locator('.cluster-demo-btn[data-mode="logical_replication"]').click()
+            rep_txt = page.locator("#view-container").inner_text()
+            check("Replica tại pg-cn3:" in rep_txt and "33 SKU" in rep_txt, "Logical Replication syncs catalog from pg-hq to pg-cn3")
+
             browser.close()
+
+            # Verify cross-browser persistence directly from PostgreSQL (fresh browser instance with empty localStorage)
+            browser2 = p.chromium.launch(
+                headless=True,
+                args=[
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-features=BackForwardCache,Translate,OptimizationHints",
+                    "--single-process",
+                ],
+            )
+            fresh_ctx = browser2.new_context(viewport={"width": 1366, "height": 900})
+            fresh_page = fresh_ctx.new_page()
+            fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))
+            fresh_page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {fresh_page.url}: {msg.text}") if msg.type == "error" else None)
+            fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            fresh_page.locator('.nav-btn[data-tab="orders"]').click()
+            fresh_orders_txt = fresh_page.locator("#view-container").inner_text()
+            check("DH-WEB-" in fresh_orders_txt and "Đã hủy" in fresh_orders_txt, "Fresh browser with empty localStorage loads persisted DH-WEB & cancelled order from PostgreSQL")
+            fresh_page.locator('.nav-btn[data-tab="warranty"]').click()
+            check("Lỗi quạt không quay" in fresh_page.locator("#view-container").inner_text(), "Fresh browser loads persisted RMA ticket from PostgreSQL shard")
+            browser2.close()
     finally:
         srv.terminate()
         srv.wait()

@@ -184,7 +184,8 @@ const RBAC_PERMS = [
   { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
   { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
   { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
-  { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false }
+  { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
+  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (6 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
 ];
 
 const state = {
@@ -199,6 +200,10 @@ const state = {
   partnerSubTab: 'customers',
   searchPartner: '',
   searchWarranty: '',
+  backendOnline: false,
+  clusterStatus: null,
+  clusterDemoResult: null,
+  clusterDemoBranchId: 3,
   editingTplSku: null,
   tplDraft: {
     name: 'PC TechToYou White Ryzen 7 7800X3D / RTX 5070',
@@ -446,9 +451,50 @@ function replaceArray(target, next) {
   target.splice(0, target.length, ...next);
 }
 
-// Sync bridge persistence (Full 3NF LocalStorage persistence across F5 reloads)
+const DEFAULT_PRODUCTS_SNAPSHOT = PRODUCTS.map(p => ({ ...p }));
 const BRIDGE_KEY = 'techcore_web_bridge_v1';
-function pushToBridge(customProduct, deletedSku) {
+let _erpSyncChain = Promise.resolve();
+
+function updateDbStatusPill() {
+  const txt = document.getElementById('db-status-text');
+  const dot = document.getElementById('db-status-dot');
+  const pill = document.getElementById('db-status-pill');
+  if (!txt || !dot) return;
+  if (state.backendOnline && state.clusterStatus) {
+    const on = state.clusterStatus.onlineNodes || 0;
+    const tot = state.clusterStatus.totalNodes || 6;
+    txt.textContent = `PostgreSQL 16 Phân tán · ${on}/${tot} Nodes`;
+    dot.style.background = on === tot ? '#22C55E' : '#F59E0B';
+    if (pill) pill.title = `Kết nối trực tiếp tới cụm PostgreSQL 16 (${on}/${tot} node đang hoạt động). Bấm để xem chi tiết phân mảnh & replication.`;
+  } else {
+    txt.textContent = 'CSDL Trình duyệt (3NF)';
+    dot.style.background = '#94A3B8';
+    if (pill) pill.title = 'Chế độ trình duyệt (LocalStorage fallback)';
+  }
+}
+
+function syncAdminToBackend(br) {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+    return Promise.resolve();
+  }
+  _erpSyncChain = _erpSyncChain.then(() =>
+    fetch('/api/bridge/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(br)
+    }).then(r => {
+      if (r.ok) {
+        state.backendOnline = true;
+        return r.json();
+      }
+      return null;
+    }).catch(() => null)
+  );
+  window.__techcorePendingSync = _erpSyncChain;
+  return _erpSyncChain;
+}
+
+function pushToBridge(customProduct, deletedSku, options = {}) {
   try {
     const raw = localStorage.getItem(BRIDGE_KEY);
     const br = raw ? JSON.parse(raw) : {};
@@ -516,100 +562,148 @@ function pushToBridge(customProduct, deletedSku) {
       if (!br.deletedSkus.includes(deletedSku)) br.deletedSkus.push(deletedSku);
     }
     localStorage.setItem(BRIDGE_KEY, JSON.stringify(br));
+    if (!options.skipRemote) {
+      syncAdminToBackend(br);
+    }
   } catch (_) {}
+}
+
+function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
+  if (!br || typeof br !== 'object') return;
+  const deletedSet = new Set(Array.isArray(br.deletedSkus) ? br.deletedSkus : []);
+  if (deletedSet.size > 0) {
+    for (let i = PRODUCTS.length - 1; i >= 0; i--) {
+      if (deletedSet.has(PRODUCTS[i].sku)) {
+        delete INVENTORY[PRODUCTS[i].sku];
+        PRODUCTS.splice(i, 1);
+      }
+    }
+  }
+  if (br.inventory) {
+    Object.keys(br.inventory).forEach(sku => {
+      if (!deletedSet.has(sku)) {
+        INVENTORY[sku] = { ...(INVENTORY[sku] || {}), ...br.inventory[sku] };
+      }
+    });
+  }
+  if (Array.isArray(br.customProducts)) {
+    br.customProducts.forEach(p => {
+      if (!deletedSet.has(p.sku)) {
+        const exIdx = PRODUCTS.findIndex(x => x.sku === p.sku);
+        if (exIdx === -1) PRODUCTS.unshift(p);
+        else PRODUCTS[exIdx] = { ...PRODUCTS[exIdx], ...p };
+      }
+    });
+  }
+  if (br.productEdits && typeof br.productEdits === 'object') {
+    PRODUCTS.forEach(p => {
+      const ed = br.productEdits[p.sku];
+      if (ed) Object.assign(p, ed);
+    });
+  }
+  if (br.productMedia && typeof br.productMedia === 'object') {
+    PRODUCTS.forEach(p => {
+      const m = br.productMedia[p.sku];
+      if (m) {
+        if (m.image) p.image = m.image;
+        if (Array.isArray(m.gallery) && m.gallery.length) p.gallery = m.gallery;
+      }
+    });
+  }
+  if (Array.isArray(br.customers)) replaceArray(CUSTOMERS, br.customers);
+  if (Array.isArray(br.suppliers)) replaceArray(SUPPLIERS, br.suppliers);
+  if (Array.isArray(br.branches)) replaceArray(BRANCHES, br.branches);
+  if (Array.isArray(br.staff)) replaceArray(STAFF, br.staff);
+  if (Array.isArray(br.orders)) replaceArray(ORDERS, br.orders);
+  if (Array.isArray(br.transfers)) replaceArray(TRANSFERS, br.transfers);
+  if (Array.isArray(br.purchaseOrders)) replaceArray(PURCHASE_ORDERS, br.purchaseOrders);
+  if (Array.isArray(br.serials)) replaceArray(SERIALS, br.serials);
+  if (Array.isArray(br.warranties)) replaceArray(WARRANTIES, br.warranties);
+
+  if (Array.isArray(br.webOrders)) {
+    br.webOrders.forEach(wo => {
+      const ex = ORDERS.find(x => x.id === wo.id);
+      if (!ex) {
+        ORDERS.unshift({
+          id: wo.id, branch: wo.branch, customerId: wo.customerId, staffId: null,
+          channel: 'Website', orderType: 'Website', paymentMethod: wo.paymentMethod || 'COD',
+          address: wo.address, date: wo.date, status: wo.status,
+          buildPhotos: Array.isArray(wo.buildPhotos) ? wo.buildPhotos : [],
+          items: wo.items.map(i => ({ sku: i.sku, qty: i.qty, price: i.price }))
+        });
+      } else {
+        if (!Array.isArray(ex.buildPhotos) && Array.isArray(wo.buildPhotos)) ex.buildPhotos = wo.buildPhotos;
+      }
+    });
+  }
+  if (br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object') {
+    ORDERS.forEach(o => {
+      if (Array.isArray(br.orderBuildPhotos[o.id]) && br.orderBuildPhotos[o.id].length) {
+        o.buildPhotos = br.orderBuildPhotos[o.id];
+      }
+    });
+  }
+  if (Array.isArray(br.rbacPerms)) {
+    br.rbacPerms.forEach(saved => {
+      const perm = RBAC_PERMS.find(p => p.id === saved.id);
+      if (perm) { perm.sales = !!saved.sales; perm.tech = !!saved.tech; }
+    });
+  }
+  if (br.staffRoles) {
+    STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = br.staffRoles[s.id]; });
+  }
+  if (!preserveActiveRole && br.activeRole && ROLE_LABELS[br.activeRole]) {
+    state.activeRole = br.activeRole;
+  }
 }
 
 function syncFromStorefront() {
   try {
     const raw = localStorage.getItem(BRIDGE_KEY);
     if (!raw) return;
-    const br = JSON.parse(raw);
-    const deletedSet = new Set(Array.isArray(br.deletedSkus) ? br.deletedSkus : []);
-    if (deletedSet.size > 0) {
-      for (let i = PRODUCTS.length - 1; i >= 0; i--) {
-        if (deletedSet.has(PRODUCTS[i].sku)) {
-          delete INVENTORY[PRODUCTS[i].sku];
-          PRODUCTS.splice(i, 1);
-        }
+    applyBridgeObject(JSON.parse(raw), { preserveActiveRole: false });
+  } catch (_) {}
+}
+
+async function refreshClusterStatus() {
+  if (!window.location || !window.location.protocol.startsWith('http')) return null;
+  try {
+    const res = await fetch('/api/cluster/status', { cache: 'no-store' });
+    if (!res.ok) return null;
+    state.clusterStatus = await res.json();
+    state.backendOnline = true;
+    updateDbStatusPill();
+    if (state.tab === 'cluster') render();
+    return state.clusterStatus;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function hydrateAdminFromBackend() {
+  if (!window.location || !window.location.protocol.startsWith('http')) return;
+  try {
+    const [bridgeRes, clusterRes] = await Promise.all([
+      fetch('/api/bridge/state', { cache: 'no-store' }),
+      fetch('/api/cluster/status', { cache: 'no-store' })
+    ]);
+    if (clusterRes && clusterRes.ok) {
+      state.clusterStatus = await clusterRes.json();
+      state.backendOnline = true;
+    }
+    if (bridgeRes && bridgeRes.ok) {
+      const remote = await bridgeRes.json();
+      if (remote && remote.clusterMode === 'postgres_distributed') {
+        state.backendOnline = true;
+        applyBridgeObject(remote, { preserveActiveRole: true });
+        pushToBridge(null, null, { skipRemote: true });
       }
     }
-    if (br.inventory) {
-      Object.keys(br.inventory).forEach(sku => {
-        if (!deletedSet.has(sku)) {
-          INVENTORY[sku] = { ...(INVENTORY[sku] || {}), ...br.inventory[sku] };
-        }
-      });
-    }
-    if (Array.isArray(br.customProducts)) {
-      br.customProducts.forEach(p => {
-        if (!deletedSet.has(p.sku)) {
-          const exIdx = PRODUCTS.findIndex(x => x.sku === p.sku);
-          if (exIdx === -1) PRODUCTS.unshift(p);
-          else PRODUCTS[exIdx] = { ...PRODUCTS[exIdx], ...p };
-        }
-      });
-    }
-    if (br.productEdits && typeof br.productEdits === 'object') {
-      PRODUCTS.forEach(p => {
-        const ed = br.productEdits[p.sku];
-        if (ed) Object.assign(p, ed);
-      });
-    }
-    if (br.productMedia && typeof br.productMedia === 'object') {
-      PRODUCTS.forEach(p => {
-        const m = br.productMedia[p.sku];
-        if (m) {
-          if (m.image) p.image = m.image;
-          if (Array.isArray(m.gallery) && m.gallery.length) p.gallery = m.gallery;
-        }
-      });
-    }
-    if (Array.isArray(br.customers)) replaceArray(CUSTOMERS, br.customers);
-    if (Array.isArray(br.suppliers)) replaceArray(SUPPLIERS, br.suppliers);
-    if (Array.isArray(br.branches)) replaceArray(BRANCHES, br.branches);
-    if (Array.isArray(br.staff)) replaceArray(STAFF, br.staff);
-    if (Array.isArray(br.orders)) replaceArray(ORDERS, br.orders);
-    if (Array.isArray(br.transfers)) replaceArray(TRANSFERS, br.transfers);
-    if (Array.isArray(br.purchaseOrders)) replaceArray(PURCHASE_ORDERS, br.purchaseOrders);
-    if (Array.isArray(br.serials)) replaceArray(SERIALS, br.serials);
-    if (Array.isArray(br.warranties)) replaceArray(WARRANTIES, br.warranties);
-
-    if (Array.isArray(br.webOrders)) {
-      br.webOrders.forEach(wo => {
-        const ex = ORDERS.find(x => x.id === wo.id);
-        if (!ex) {
-          ORDERS.unshift({
-            id: wo.id, branch: wo.branch, customerId: wo.customerId, staffId: null,
-            channel: 'Website', orderType: 'Website', paymentMethod: wo.paymentMethod || 'COD',
-            address: wo.address, date: wo.date, status: wo.status,
-            buildPhotos: Array.isArray(wo.buildPhotos) ? wo.buildPhotos : [],
-            items: wo.items.map(i => ({ sku: i.sku, qty: i.qty, price: i.price }))
-          });
-        } else {
-          if (!Array.isArray(ex.buildPhotos) && Array.isArray(wo.buildPhotos)) ex.buildPhotos = wo.buildPhotos;
-        }
-      });
-    }
-    if (br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object') {
-      ORDERS.forEach(o => {
-        if (Array.isArray(br.orderBuildPhotos[o.id]) && br.orderBuildPhotos[o.id].length) {
-          o.buildPhotos = br.orderBuildPhotos[o.id];
-        }
-      });
-    }
-    if (Array.isArray(br.rbacPerms)) {
-      br.rbacPerms.forEach(saved => {
-        const perm = RBAC_PERMS.find(p => p.id === saved.id);
-        if (perm) { perm.sales = !!saved.sales; perm.tech = !!saved.tech; }
-      });
-    }
-    if (br.staffRoles) {
-      STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = br.staffRoles[s.id]; });
-    }
-    if (br.activeRole && ROLE_LABELS[br.activeRole]) {
-      state.activeRole = br.activeRole;
-    }
-  } catch (_) {}
+    updateDbStatusPill();
+    render();
+  } catch (_) {
+    updateDbStatusPill();
+  }
 }
 
 // =============================================================================
@@ -635,7 +729,8 @@ function render() {
     partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
     branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 5 Showroom (ChiNhanh) và đội ngũ NhanVien'],
     warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
-    rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự']
+    rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
+    cluster: ['Giám sát Cụm CSDL Phân tán (6 Nodes)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding & postgres_fdw Partition Pruning']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -649,6 +744,7 @@ function render() {
   else if (state.tab === 'branches') container.innerHTML = renderBranches();
   else if (state.tab === 'warranty') container.innerHTML = renderWarranty();
   else if (state.tab === 'rbac') container.innerHTML = renderRBAC();
+  else if (state.tab === 'cluster') container.innerHTML = renderCluster();
 
   bindViewEvents();
 }
@@ -1354,6 +1450,131 @@ function renderRBAC() {
                 </td>
               </tr>
             `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderCluster() {
+  const cs = state.clusterStatus;
+  if (!cs) {
+    return `
+      <div class="card" style="padding:24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0 0 6px;font-size:17px;">Chế độ ngoại tuyến (Chưa kết nối API cụm PostgreSQL)</h2>
+          <p class="muted" style="margin:0;">Hãy khởi động cụm bằng <code>docker compose up -d</code> hoặc chạy Backend FastAPI tại cổng 8080 để xem trạng thái 6 node PostgreSQL 16.</p>
+        </div>
+        <button id="cluster-refresh-btn" type="button" class="btn btn-primary btn-sm">Thử kết nối lại</button>
+      </div>
+    `;
+  }
+
+  const demo = state.clusterDemoResult;
+  const nodesHtml = (cs.nodes || []).map(n => {
+    const isHQ = n.branchId === 0;
+    const badge = n.online
+      ? `<span class="badge badge-success">ONLINE · :${n.port}</span>`
+      : `<span class="badge badge-crimson">OFFLINE</span>`;
+    const c = n.counts || {};
+    return `
+      <article class="card cluster-node-card" data-node="${escHtml(n.node)}" style="display:flex;flex-direction:column;gap:8px;border-left:4px solid ${n.online ? (isHQ ? 'var(--brand-navy)' : 'var(--success)') : 'var(--error)'};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="mono fw-700" style="font-size:14px;">${escHtml(n.node)}</span>
+          ${badge}
+        </div>
+        <div class="fw-600" style="font-size:13px;">${escHtml(n.role)}</div>
+        ${n.online ? (
+          isHQ
+            ? `<div class="muted" style="font-size:12px;">Master Catalog: <strong>${c.products ?? 0}</strong> SKU · <strong>${c.customers ?? 0}</strong> KH · <strong>${c.transfers ?? 0}</strong> Điều chuyển</div>
+               <div class="mono muted" style="font-size:11.5px;">Publication: pub_global_catalog · FDW Partitions: ${cs.fdwPartitionsCount || 0}</div>`
+            : `<div class="muted" style="font-size:12px;">Orders: <strong>${c.orders ?? 0}</strong> · Tồn kho: <strong>${c.inventoryUnits ?? 0}</strong> SP (${c.inventorySkus ?? 0} SKU) · Serial: <strong>${c.serials ?? 0}</strong> · RMA: <strong>${c.warranties ?? 0}</strong></div>
+               <div class="mono muted" style="font-size:11.5px;">Replica SP từ HQ: ${c.replicatedProducts ?? 0} · Sub: ${escHtml(n.subscription || 'none')}</div>`
+        ) : `<div style="color:var(--error);font-size:12px;">Mất kết nối tới node ${escHtml(n.node)}</div>`}
+      </article>
+    `;
+  }).join('');
+
+  return `
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h2 style="margin:0 0 4px;font-size:17px;">Kiến trúc CSDL Phân tán Lai (PostgreSQL 16 + JSONB)</h2>
+        <div class="muted" style="font-size:12.5px;">
+          6 Containers độc lập · <strong>Logical Replication</strong> (HQ → 5 Chi nhánh) · <strong>Declarative List Partitioning + postgres_fdw</strong> (Sharding theo branch_id)
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge ${cs.onlineNodes === cs.totalNodes ? 'badge-success' : 'badge-warning'}">${cs.onlineNodes}/${cs.totalNodes} Nodes Hoạt động</span>
+        <button id="cluster-refresh-btn" type="button" class="btn btn-outline btn-sm">Làm mới trạng thái</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
+      ${nodesHtml}
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0;font-size:15.5px;">Kiểm chứng Truy vấn Phân tán Trực tiếp (Live SQL Demo)</h3>
+          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 6 node PostgreSQL 16 để chứng minh Partition Pruning, FDW &amp; Logical Replication</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <select id="cluster-demo-branch" class="select-input" style="width:auto;">
+            <option value="1" ${state.clusterDemoBranchId === 1 ? 'selected' : ''}>branch_id = 1 (HCM01 · pg-cn1)</option>
+            <option value="2" ${state.clusterDemoBranchId === 2 ? 'selected' : ''}>branch_id = 2 (HCM02 · pg-cn2)</option>
+            <option value="3" ${state.clusterDemoBranchId === 3 ? 'selected' : ''}>branch_id = 3 (HN01 · pg-cn3)</option>
+            <option value="4" ${state.clusterDemoBranchId === 4 ? 'selected' : ''}>branch_id = 4 (HN02 · pg-cn4)</option>
+            <option value="5" ${state.clusterDemoBranchId === 5 ? 'selected' : ''}>branch_id = 5 (DN01 · pg-cn5)</option>
+          </select>
+          <button type="button" data-mode="partition_pruning" class="btn btn-primary btn-sm cluster-demo-btn">EXPLAIN Partition Pruning</button>
+          <button type="button" data-mode="logical_replication" class="btn btn-navy btn-sm cluster-demo-btn">Kiểm tra Logical Replication</button>
+          <button type="button" data-mode="fdw_global" class="btn btn-outline btn-sm cluster-demo-btn">Tổng hợp FDW Toàn chuỗi</button>
+        </div>
+      </div>
+
+      ${demo ? `
+        <div style="padding:12px;border-radius:10px;background:var(--surface-low);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+          <div class="mono" style="font-size:12px;color:var(--primary);white-space:pre-wrap;">${escHtml(demo.sql || '')}</div>
+          ${Array.isArray(demo.plan) && demo.plan.length ? `
+            <div class="mono" style="font-size:12px;background:#0F172A;color:#86EFAC;padding:10px 12px;border-radius:8px;white-space:pre-wrap;">${demo.plan.map(l => escHtml(l)).join('\n')}</div>
+          ` : ''}
+          ${demo.hqProductsCount !== undefined ? `
+            <div style="font-size:12.5px;">HQ Master (` + '`pg-hq`' + `): <strong>${demo.hqProductsCount}</strong> SKU ↔ Replica tại <strong>${escHtml(demo.branchNode)}</strong>: <strong>${demo.branchProductsCount}</strong> SKU</div>
+          ` : ''}
+          ${Array.isArray(demo.rows) ? `
+            <div class="mono" style="font-size:11.5px;max-height:200px;overflow:auto;background:var(--surface-card);padding:8px;border-radius:6px;border:1px solid var(--border);">${escHtml(JSON.stringify(demo.rows, null, 2))}</div>
+          ` : ''}
+        </div>
+      ` : `<div class="muted" style="font-size:12.5px;">Chọn một nút kiểm chứng ở trên để xem kế hoạch thực thi thực tế từ PostgreSQL 16.</div>`}
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <h3 style="margin:0;font-size:15.5px;">Trạng thái PostgreSQL Logical Replication (` + '`pg_stat_replication`' + `)</h3>
+      <div class="table-wrap table-navy">
+        <table>
+          <thead>
+            <tr>
+              <th>Subscriber</th>
+              <th>Trạng thái</th>
+              <th>Chế độ</th>
+              <th>Sent LSN</th>
+              <th>Replay LSN</th>
+            </tr>
+          </thead>
+          <tbody class="mono">
+            ${(cs.replication || []).length === 0
+              ? `<tr><td colspan="5" class="text-center muted">Chưa có luồng replication đang hoạt động</td></tr>`
+              : (cs.replication || []).map((r, i) => `
+                <tr>
+                  <td>${escHtml(r.application_name)} #${i + 1}</td>
+                  <td><span class="badge badge-success">${escHtml(r.state)}</span></td>
+                  <td>${escHtml(r.sync_state)}</td>
+                  <td>${escHtml(r.sent_lsn || '')}</td>
+                  <td>${escHtml(r.replay_lsn || '')}</td>
+                </tr>
+              `).join('')}
           </tbody>
         </table>
       </div>
@@ -3100,6 +3321,39 @@ function bindViewEvents() {
       });
     };
   });
+
+  const refreshClusterBtn = document.getElementById('cluster-refresh-btn');
+  if (refreshClusterBtn) {
+    refreshClusterBtn.onclick = async () => {
+      const res = await refreshClusterStatus();
+      showToast(res ? `Đã cập nhật trạng thái ${res.onlineNodes}/${res.totalNodes} nodes PostgreSQL` : 'Không kết nối được Backend cụm DB', res ? 'success' : 'error');
+    };
+  }
+  const branchPick = document.getElementById('cluster-demo-branch');
+  if (branchPick) {
+    branchPick.onchange = () => { state.clusterDemoBranchId = Number(branchPick.value) || 3; };
+  }
+  document.querySelectorAll('.cluster-demo-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const mode = btn.dataset.mode;
+      const bSel = document.getElementById('cluster-demo-branch');
+      const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 3;
+      state.clusterDemoBranchId = branchId;
+      try {
+        const r = await fetch('/api/cluster/query-demo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, branch_id: branchId })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        state.clusterDemoResult = await r.json();
+        render();
+        showToast('Đã thực thi truy vấn phân tán trực tiếp trên PostgreSQL 16!');
+      } catch (err) {
+        showToast('Lỗi truy vấn cụm PostgreSQL: ' + (err.message || err), 'error');
+      }
+    };
+  });
 }
 
 const sidebar = document.getElementById('sidebar');
@@ -3125,6 +3379,19 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     render();
   };
 });
+
+const dbPillEl = document.getElementById('db-status-pill');
+if (dbPillEl) {
+  dbPillEl.onclick = () => {
+    if (!isTabAllowed('cluster', state.activeRole)) {
+      showToast('Chỉ Quản trị viên mới xem được giám sát cụm 6 nodes PostgreSQL!', 'warning');
+      return;
+    }
+    state.tab = 'cluster';
+    render();
+    refreshClusterStatus();
+  };
+}
 
 const adminProfileEl = document.querySelector('.admin-profile');
 if (adminProfileEl) {
@@ -3164,3 +3431,4 @@ document.getElementById('theme-toggle-btn').onclick = () => {
 
 syncFromStorefront();
 render();
+hydrateAdminFromBackend();

@@ -521,15 +521,87 @@ function loadBridge() {
   };
 }
 
-function saveBridge(data) {
+const _storeHydrateListeners = [];
+let _storeSyncChain = Promise.resolve();
+window.__techcoreBackendOnline = false;
+
+function onBridgeHydrated(fn) {
+  if (typeof fn === 'function') _storeHydrateListeners.push(fn);
+}
+
+function syncStoreToBackend(snapshot) {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+    return Promise.resolve();
+  }
+  const payload = {
+    inventory: snapshot.inventory,
+    customers: snapshot.customers,
+    webOrders: snapshot.webOrders,
+    customProducts: snapshot.customProducts,
+    deletedSkus: snapshot.deletedSkus,
+    productMedia: snapshot.productMedia,
+    productEdits: snapshot.productEdits,
+    orderBuildPhotos: snapshot.orderBuildPhotos
+  };
+  _storeSyncChain = _storeSyncChain.then(() =>
+    fetch('/api/bridge/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(r => { if (r.ok) window.__techcoreBackendOnline = true; }).catch(() => {})
+  );
+  window.__techcorePendingSync = _storeSyncChain;
+  return _storeSyncChain;
+}
+
+function saveBridge(data, options = {}) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const existing = raw ? JSON.parse(raw) : {};
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, ...data }));
+    const merged = { ...existing, ...data };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    if (!options.skipRemote) {
+      syncStoreToBackend(merged);
+    }
   } catch (_) {}
 }
 
+function hydrateStoreFromBackend(forceRefresh = false) {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+    return Promise.resolve(false);
+  }
+  const run = () => fetch('/api/bridge/state', { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(remote => {
+      if (!remote || remote.clusterMode !== 'postgres_distributed') return false;
+      window.__techcoreBackendOnline = true;
+      const merged = {
+        ...bridge,
+        inventory: remote.inventory && Object.keys(remote.inventory).length ? remote.inventory : bridge.inventory,
+        customers: Array.isArray(remote.customers) && remote.customers.length ? remote.customers : bridge.customers,
+        webOrders: Array.isArray(remote.webOrders) ? remote.webOrders : bridge.webOrders,
+        customProducts: Array.isArray(remote.customProducts) ? remote.customProducts : bridge.customProducts,
+        deletedSkus: Array.isArray(remote.deletedSkus) ? remote.deletedSkus : bridge.deletedSkus,
+        productMedia: remote.productMedia || bridge.productMedia,
+        productEdits: remote.productEdits || bridge.productEdits,
+        orderBuildPhotos: remote.orderBuildPhotos || bridge.orderBuildPhotos
+      };
+      bridge = merged;
+      saveBridge(merged, { skipRemote: true });
+      _storeHydrateListeners.forEach(fn => { try { fn(bridge); } catch (_) {} });
+      return true;
+    })
+    .catch(() => false);
+
+  if (forceRefresh) return run();
+  if (!window.__techcoreHydratePromise) {
+    window.__techcoreHydratePromise = run();
+  }
+  return window.__techcoreHydratePromise;
+}
+
 let bridge = loadBridge();
+hydrateStoreFromBackend();
 
 function getAllProducts() {
   const deletedSet = new Set(bridge.deletedSkus || []);
@@ -681,10 +753,19 @@ function openTrackOrdersModal() {
   document.getElementById('track-search-btn').onclick = run;
   document.getElementById('track-input').oninput = run;
   run();
+  hydrateStoreFromBackend(true).then(ok => {
+    if (ok && document.getElementById('track-results')) run();
+  });
 }
 
 function initStoreShell(options = {}) {
   updateHeaderCartCount();
+  if (typeof options.onHydrated === 'function') {
+    onBridgeHydrated(() => {
+      updateHeaderCartCount();
+      options.onHydrated(bridge);
+    });
+  }
 
   // Branch selector sync
   const branchSel = document.getElementById('utility-branch');

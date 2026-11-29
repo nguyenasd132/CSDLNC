@@ -498,7 +498,7 @@
         `);
       };
 
-      initStoreShell();
+      initStoreShell({ onHydrated: () => { renderBuild(); } });
       renderBuild();
     })();
   </script>

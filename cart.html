@@ -380,7 +380,7 @@
             document.getElementById('co-name').value = found.name;
             document.getElementById('co-phone').value = found.phone;
             document.getElementById('co-email').value = found.email || '';
-            document.getElementById('co-address').value = found.address || '';
+            if (found.address) document.getElementById('co-address').value = found.address;
             const b = document.getElementById('co-cust-badge');
             b.textContent = `Khách cũ · ${found.id}`;
             b.className = 'badge badge-success';
@@ -557,7 +557,7 @@
         }
       };
 
-      initStoreShell();
+      initStoreShell({ onHydrated: () => { renderLeftPanel(); } });
       renderLeftPanel();
     })();
   </script>

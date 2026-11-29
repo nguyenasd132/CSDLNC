@@ -355,6 +355,12 @@
       renderPCShowcase();
       renderLaptopShowcase();
       renderCatalogSection();
+    },
+    onHydrated: () => {
+      renderFlashSale();
+      renderPCShowcase();
+      renderLaptopShowcase();
+      renderCatalogSection();
     }
   });
 

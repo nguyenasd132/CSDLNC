@@ -104,13 +104,20 @@
             </span>
             <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
+          <button type="button" data-tab="cluster" class="nav-btn">
+            <span class="nav-btn-label">
+              <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">dns</span>
+              <span>Cụm Phân tán DB</span>
+            </span>
+            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
+          </button>
         </nav>
       </div>
 
       <div class="sidebar-footer">
-        <div class="db-status-pill" title="Chế độ Frontend tĩnh: dữ liệu chuẩn 3NF được lưu qua LocalStorage (chưa kết nối PostgreSQL server)">
-          <span class="db-dot"></span>
-          <span>CSDL Trình duyệt (3NF)</span>
+        <div id="db-status-pill" class="db-status-pill" style="cursor:pointer;" title="Trạng thái kết nối cụm PostgreSQL 16 phân tán (6 nodes)">
+          <span id="db-status-dot" class="db-dot"></span>
+          <span id="db-status-text">CSDL Trình duyệt (3NF)</span>
         </div>
         <button id="theme-toggle-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">contrast</span>

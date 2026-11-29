@@ -389,7 +389,37 @@
         }
       };
 
-      initStoreShell({ onBranchChange: renderBranchStock });
+      function refreshProductFromBridge() {
+        const latest = findProduct(sku) || getAllProducts()[0];
+        if (!latest) return;
+        document.getElementById('detail-title').textContent = latest.name;
+        document.getElementById('detail-price').textContent = fmtVND(latest.price);
+        const latestStock = totalStock(latest.sku);
+        const sb = document.getElementById('detail-stock-badge');
+        if (sb) {
+          sb.textContent = latestStock > 0 ? `Còn hàng (${latestStock} SP)` : 'Tạm hết hàng';
+          sb.className = 'badge badge-sq ' + (latestStock > 0 ? 'badge-success' : 'badge-error');
+        }
+        const g = (latest.gallery && latest.gallery.length) ? latest.gallery : [latest.image];
+        if (g.length) {
+          mainImg.src = g[0];
+          thumbsEl.innerHTML = g.slice(0, 4).map((src, i) => `
+            <button type="button" class="thumb-btn ${i === 0 ? 'active' : ''}" data-img="${src}">
+              <img src="${src}" alt="Ảnh ${i + 1}" />
+            </button>
+          `).join('');
+          thumbsEl.querySelectorAll('.thumb-btn').forEach(btn => {
+            btn.onclick = () => {
+              mainImg.src = btn.dataset.img;
+              thumbsEl.querySelectorAll('.thumb-btn').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+            };
+          });
+        }
+        renderBranchStock();
+      }
+
+      initStoreShell({ onBranchChange: renderBranchStock, onHydrated: refreshProductFromBridge });
       renderBranchStock();
     })();
   </script>
