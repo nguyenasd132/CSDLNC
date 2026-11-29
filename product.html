@@ -385,7 +385,7 @@
       document.getElementById('add-detail-cart').onclick = () => addItemToCart(product.sku, qty);
       document.getElementById('buy-now-btn').onclick = () => {
         if (addItemToCart(product.sku, qty)) {
-          window.location.href = 'cart.html';
+          window.location.href = 'cart.html?buyNow=1';
         }
       };
 

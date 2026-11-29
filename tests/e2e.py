@@ -208,6 +208,22 @@ def run_tests():
             page.locator("#store-modal-close").click()
             page.locator("#add-build-to-cart").click()
 
+            # Buy-now flow: product -> directly Step 2 with product list above heading
+            page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
+            saved_bridge = page.evaluate("() => localStorage.getItem('techcore_web_bridge_v1')")
+            page.evaluate("() => { const b = JSON.parse(localStorage.getItem('techcore_web_bridge_v1')); b.cart = []; localStorage.setItem('techcore_web_bridge_v1', JSON.stringify(b)); }")
+            page.reload(wait_until="networkidle")
+            page.locator("#buy-now-btn").click()
+            page.wait_for_url("**/cart.html*")
+            page.locator("#checkout-form").wait_for(state="visible")
+            check(page.locator("#checkout-form").is_visible(), "Mua ngay opens shipping form (Step 2) directly")
+            lst = page.locator("#co-product-list")
+            check(lst.is_visible() and "TTY-PC-7800X3D" in lst.inner_text(), "Step 2 shows ordered product list")
+            y_list = lst.bounding_box()["y"]
+            y_head = page.locator("#cart-left-panel h2", has_text="Thông tin giao hàng").bounding_box()["y"]
+            check(y_list < y_head, "Product list is above 'Thông tin giao hàng & Khách hàng (3NF)'")
+            page.evaluate("(s) => localStorage.setItem('techcore_web_bridge_v1', s)", saved_bridge)
+
             # ------------------------------------------------------------------
             # SCENARIO 4: Cart & 3-Step Checkout (cart.html)
             # ------------------------------------------------------------------
