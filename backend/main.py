@@ -227,5 +227,5 @@ def serve_root_file(filename: str):
     if filename in ALLOWED_STATIC:
         path = BASE_DIR / filename
         if path.exists():
-            return FileResponse(str(path))
+            return FileResponse(str(path), headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="Not found")

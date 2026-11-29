@@ -947,6 +947,7 @@ function initStoreShell(options = {}) {
   }
   renderAuthState();
   onBridgeHydrated(renderAuthState);
+  window.addEventListener('storage', (e) => { if (e.key === SESSION_KEY) renderAuthState(); });
 
   // Generic modal close
   const modalRoot = document.getElementById('store-modal-root');

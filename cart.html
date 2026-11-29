@@ -590,6 +590,7 @@
       }
 
       initStoreShell({ onHydrated: () => { renderLeftPanel(); } });
+      window.addEventListener('tty-auth-change', () => { if (step === 2) renderLeftPanel(); });
       renderLeftPanel();
     })();
   </script>
