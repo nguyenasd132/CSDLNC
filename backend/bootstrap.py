@@ -550,13 +550,329 @@ def setup_fdw_on_hq(conn):
                 )
 
 
+HQ_ROUTINES_SQL = """
+CREATE TABLE IF NOT EXISTS hq_audit_logs (
+    log_id       SERIAL PRIMARY KEY,
+    target_table TEXT NOT NULL,
+    entity_id    TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    detail       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE FUNCTION fn_hq_audit_customer_tier() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.tier IS DISTINCT FROM OLD.tier THEN
+        INSERT INTO hq_audit_logs (target_table, entity_id, action, detail)
+        VALUES (
+            'customers', NEW.customer_id,
+            CASE WHEN TG_OP = 'INSERT' THEN 'CREATE_CUSTOMER' ELSE 'TIER_CHANGE' END,
+            jsonb_build_object('name', NEW.name, 'old_tier', CASE WHEN TG_OP='UPDATE' THEN OLD.tier ELSE NULL END, 'new_tier', NEW.tier)
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_hq_customer_tier_audit ON customers;
+CREATE TRIGGER trg_hq_customer_tier_audit
+AFTER INSERT OR UPDATE OF tier ON customers
+FOR EACH ROW EXECUTE FUNCTION fn_hq_audit_customer_tier();
+
+CREATE OR REPLACE FUNCTION fn_hq_audit_transfer() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
+        INSERT INTO hq_audit_logs (target_table, entity_id, action, detail)
+        VALUES (
+            'transfers', NEW.transfer_id,
+            CASE WHEN TG_OP = 'INSERT' THEN 'CREATE_TRANSFER' ELSE 'TRANSFER_STATUS' END,
+            jsonb_build_object('sku', NEW.sku, 'qty', NEW.qty, 'from', NEW.from_branch_id, 'to', NEW.to_branch_id, 'status', NEW.status)
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_hq_transfer_audit ON transfers;
+CREATE TRIGGER trg_hq_transfer_audit
+AFTER INSERT OR UPDATE OF status ON transfers
+FOR EACH ROW EXECUTE FUNCTION fn_hq_audit_transfer();
+
+CREATE OR REPLACE FUNCTION fn_hq_audit_product() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.price IS DISTINCT FROM OLD.price OR NEW.is_deleted IS DISTINCT FROM OLD.is_deleted THEN
+        INSERT INTO hq_audit_logs (target_table, entity_id, action, detail)
+        VALUES (
+            'products', NEW.sku,
+            CASE WHEN NEW.is_deleted THEN 'UNPUBLISH_SKU' WHEN TG_OP = 'INSERT' THEN 'PUBLISH_SKU' ELSE 'UPDATE_SKU' END,
+            jsonb_build_object('name', NEW.name, 'price', NEW.price, 'has_bom', jsonb_typeof(NEW.specifications->'bom') = 'array')
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_hq_product_audit ON products;
+CREATE TRIGGER trg_hq_product_audit
+AFTER INSERT OR UPDATE ON products
+FOR EACH ROW EXECUTE FUNCTION fn_hq_audit_product();
+
+CREATE OR REPLACE PROCEDURE sp_cap_nhat_hang_khach_hang(
+    p_customer_id VARCHAR,
+    p_total_spend NUMERIC
+) LANGUAGE plpgsql AS $$
+DECLARE
+    v_cur TEXT;
+    v_earned TEXT;
+    v_cur_rank INT;
+    v_earned_rank INT;
+BEGIN
+    SELECT COALESCE(tier, 'Thành viên') INTO v_cur FROM customers WHERE customer_id = p_customer_id;
+    IF NOT FOUND OR v_cur = 'VIP / Doanh nghiệp' THEN
+        RETURN;
+    END IF;
+
+    IF p_total_spend >= 100000000 THEN v_earned := 'Kim Cương'; v_earned_rank := 3;
+    ELSIF p_total_spend >= 50000000 THEN v_earned := 'Vàng'; v_earned_rank := 2;
+    ELSIF p_total_spend >= 15000000 THEN v_earned := 'Bạc'; v_earned_rank := 1;
+    ELSE v_earned := 'Thành viên'; v_earned_rank := 0;
+    END IF;
+
+    v_cur_rank := CASE v_cur
+        WHEN 'Kim Cương' THEN 3
+        WHEN 'Vàng' THEN 2
+        WHEN 'Bạc' THEN 1
+        ELSE 0 END;
+
+    IF v_earned_rank > v_cur_rank THEN
+        UPDATE customers SET tier = v_earned WHERE customer_id = p_customer_id;
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sp_dieu_chuyen_kho(
+    p_transfer_id VARCHAR,
+    p_from_branch INT,
+    p_to_branch INT,
+    p_sku VARCHAR,
+    p_qty INT,
+    p_time_label TEXT DEFAULT 'Vừa xong',
+    p_status TEXT DEFAULT 'Đang vận chuyển'
+) LANGUAGE plpgsql AS $$
+BEGIN
+    IF p_from_branch = p_to_branch THEN
+        RAISE EXCEPTION 'Chi nhánh xuất và nhận không được trùng nhau (%)', p_from_branch;
+    END IF;
+    IF p_qty <= 0 THEN
+        RAISE EXCEPTION 'Số lượng điều chuyển phải > 0';
+    END IF;
+    INSERT INTO transfers (transfer_id, from_branch_id, to_branch_id, sku, qty, time_label, status, updated_at)
+    VALUES (p_transfer_id, p_from_branch, p_to_branch, p_sku, p_qty, p_time_label, p_status, NOW())
+    ON CONFLICT (transfer_id) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW();
+END;
+$$;
+"""
+
+
+SHARD_ROUTINES_SQL = """
+CREATE TABLE IF NOT EXISTS shard_audit_logs (
+    log_id       SERIAL PRIMARY KEY,
+    branch_id    INT NOT NULL,
+    target_table TEXT NOT NULL,
+    entity_id    TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    detail       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE FUNCTION fn_shard_guard_inventory() RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.qty < 0 THEN
+        RAISE EXCEPTION 'Không đủ tồn kho SKU % tại chi nhánh CN% (qty=%)', NEW.sku, NEW.branch_id, NEW.qty;
+    END IF;
+    NEW.updated_at := NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_shard_guard_inventory ON branch_inventory;
+CREATE TRIGGER trg_shard_guard_inventory
+BEFORE INSERT OR UPDATE ON branch_inventory
+FOR EACH ROW EXECUTE FUNCTION fn_shard_guard_inventory();
+
+CREATE OR REPLACE FUNCTION fn_shard_recalc_order_total() RETURNS TRIGGER AS $$
+DECLARE
+    v_bid INT := COALESCE(NEW.branch_id, OLD.branch_id);
+    v_oid VARCHAR := COALESCE(NEW.order_id, OLD.order_id);
+    v_sum NUMERIC(15,0);
+BEGIN
+    SELECT COALESCE(SUM(qty * unit_price), 0) INTO v_sum
+    FROM order_items WHERE branch_id = v_bid AND order_id = v_oid;
+
+    UPDATE orders
+    SET order_metadata = jsonb_set(COALESCE(order_metadata, '{}'::jsonb), '{items_subtotal}', to_jsonb(v_sum)),
+        total = CASE
+            WHEN total = 0 OR COALESCE(order_metadata->>'autoRecalc', 'false') = 'true' THEN v_sum
+            ELSE total
+        END
+    WHERE branch_id = v_bid AND order_id = v_oid;
+    RETURN COALESCE(NEW, OLD);
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_shard_recalc_order_total ON order_items;
+CREATE TRIGGER trg_shard_recalc_order_total
+AFTER INSERT OR UPDATE OR DELETE ON order_items
+FOR EACH ROW EXECUTE FUNCTION fn_shard_recalc_order_total();
+
+CREATE OR REPLACE FUNCTION fn_shard_order_audit() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
+        INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+        VALUES (
+            NEW.branch_id, 'orders', NEW.order_id,
+            CASE WHEN TG_OP = 'INSERT' THEN 'ORDER_CREATED' ELSE 'ORDER_STATUS' END,
+            jsonb_build_object('customer_id', NEW.customer_id, 'status', NEW.status, 'total', NEW.total, 'source', NEW.source)
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_shard_order_audit ON orders;
+CREATE TRIGGER trg_shard_order_audit
+AFTER INSERT OR UPDATE OF status ON orders
+FOR EACH ROW EXECUTE FUNCTION fn_shard_order_audit();
+
+CREATE OR REPLACE FUNCTION fn_shard_serial_warranty_audit() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
+        INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+        VALUES (
+            NEW.branch_id, 'serials', NEW.serial_number,
+            'SERIAL_' || UPPER(NEW.status),
+            jsonb_build_object('sku', NEW.sku, 'old_status', CASE WHEN TG_OP='UPDATE' THEN OLD.status ELSE NULL END, 'new_status', NEW.status, 'order_id', NEW.order_id)
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_shard_serial_warranty_audit ON serials;
+CREATE TRIGGER trg_shard_serial_warranty_audit
+AFTER INSERT OR UPDATE OF status ON serials
+FOR EACH ROW EXECUTE FUNCTION fn_shard_serial_warranty_audit();
+
+CREATE OR REPLACE PROCEDURE sp_xuat_kho_ban_hang(
+    p_branch_id INT,
+    p_sku VARCHAR,
+    p_qty INT,
+    p_order_id VARCHAR DEFAULT NULL
+) LANGUAGE plpgsql AS $$
+DECLARE
+    v_avail INT := 0;
+BEGIN
+    IF p_qty <= 0 THEN RAISE EXCEPTION 'Số lượng xuất phải > 0'; END IF;
+    SELECT COALESCE(qty, 0) INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = p_sku FOR UPDATE;
+    IF v_avail < p_qty THEN
+        RAISE EXCEPTION 'Không đủ tồn kho SKU % tại chi nhánh % (cần %, còn %)', p_sku, p_branch_id, p_qty, v_avail;
+    END IF;
+    UPDATE branch_inventory SET qty = qty - p_qty WHERE branch_id = p_branch_id AND sku = p_sku;
+    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+    VALUES (p_branch_id, 'branch_inventory', p_sku, 'SP_EXPORT_SALE', jsonb_build_object('qty', p_qty, 'order_id', p_order_id));
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sp_hoan_kho_huy_don(
+    p_branch_id INT,
+    p_order_id VARCHAR
+) LANGUAGE plpgsql AS $$
+DECLARE
+    v_status TEXT;
+    r RECORD;
+BEGIN
+    SELECT status INTO v_status FROM orders WHERE branch_id = p_branch_id AND order_id = p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn % tại CN%', p_order_id, p_branch_id; END IF;
+    IF v_status IN ('Đã hủy', 'Hoàn thành') THEN
+        RAISE EXCEPTION 'Không thể hủy đơn % ở trạng thái %', p_order_id, v_status;
+    END IF;
+
+    FOR r IN SELECT sku, qty FROM order_items WHERE branch_id = p_branch_id AND order_id = p_order_id LOOP
+        INSERT INTO branch_inventory (branch_id, sku, qty)
+        VALUES (p_branch_id, r.sku, r.qty)
+        ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty;
+    END LOOP;
+
+    UPDATE serials
+    SET status = 'TrongKho', order_id = NULL, sold_date = NULL, warranty_end = NULL
+    WHERE branch_id = p_branch_id AND order_id = p_order_id AND status = 'DaBan';
+
+    UPDATE orders SET status = 'Đã hủy' WHERE branch_id = p_branch_id AND order_id = p_order_id;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sp_build_pc_bom(
+    p_branch_id INT,
+    p_pc_sku VARCHAR,
+    p_build_qty INT,
+    p_bom JSONB
+) LANGUAGE plpgsql AS $$
+DECLARE
+    item JSONB;
+    v_sku VARCHAR;
+    v_need INT;
+    v_avail INT;
+BEGIN
+    IF p_build_qty <= 0 THEN RAISE EXCEPTION 'Số bộ PC lắp phải > 0'; END IF;
+    FOR item IN SELECT * FROM jsonb_array_elements(p_bom) LOOP
+        v_sku := item->>'sku';
+        v_need := COALESCE((item->>'qty')::INT, 1) * p_build_qty;
+        SELECT COALESCE(qty, 0) INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = v_sku FOR UPDATE;
+        IF v_avail < v_need THEN
+            RAISE EXCEPTION 'Thiếu linh kiện % tại CN% (cần %, còn %)', v_sku, p_branch_id, v_need, v_avail;
+        END IF;
+        UPDATE branch_inventory SET qty = qty - v_need WHERE branch_id = p_branch_id AND sku = v_sku;
+    END LOOP;
+
+    INSERT INTO branch_inventory (branch_id, sku, qty)
+    VALUES (p_branch_id, p_pc_sku, p_build_qty)
+    ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty;
+
+    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+    VALUES (p_branch_id, 'branch_inventory', p_pc_sku, 'SP_BUILD_PC_BOM', jsonb_build_object('build_qty', p_build_qty, 'bom', p_bom));
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sp_tiep_nhan_bao_hanh(
+    p_branch_id INT,
+    p_warranty_id VARCHAR,
+    p_serial_number VARCHAR,
+    p_customer_id VARCHAR,
+    p_issue TEXT,
+    p_received_date TEXT
+) LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status, service_log)
+    VALUES (p_branch_id, p_warranty_id, p_serial_number, p_customer_id, p_issue, p_received_date, 'Đang kiểm tra', '[]'::jsonb)
+    ON CONFLICT (branch_id, warranty_id) DO UPDATE SET issue = EXCLUDED.issue, status = EXCLUDED.status;
+
+    UPDATE serials SET status = 'BaoHanh' WHERE branch_id = p_branch_id AND serial_number = p_serial_number;
+
+    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+    VALUES (p_branch_id, 'warranties', p_warranty_id, 'SP_CREATE_RMA', jsonb_build_object('serial', p_serial_number, 'customer_id', p_customer_id));
+END;
+$$;
+"""
+
+
 def bootstrap_cluster(force_reseed: bool = False):
     wait_for_nodes()
 
-    # 1. Initialize pg-hq global schema, seed, and Logical Replication Publication
+    # 1. Initialize pg-hq global schema, routines, seed, and Logical Replication Publication
     with connect_hq() as hq:
         execute(hq, GLOBAL_TABLES_SQL)
         execute(hq, HQ_COORDINATOR_SQL)
+        execute(hq, HQ_ROUTINES_SQL)
         seed_global_hq(hq, force=force_reseed)
         execute(
             hq,
@@ -570,11 +886,12 @@ def bootstrap_cluster(force_reseed: bool = False):
             """,
         )
 
-    # 2. Initialize each branch shard (pg-cn1..5), create Logical Replication Subscription, and seed local shards
+    # 2. Initialize each branch shard (pg-cn1..5), routines, Logical Replication Subscription, and seed local shards
     for node in BRANCH_NODES:
         with connect_branch(node.branch_id) as cn:
             execute(cn, GLOBAL_TABLES_SQL)
             execute(cn, shard_tables_sql(node.branch_id))
+            execute(cn, SHARD_ROUTINES_SQL)
             seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
 
         # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)

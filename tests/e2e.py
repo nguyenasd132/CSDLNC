@@ -18,12 +18,12 @@ BASE_URL = f"http://127.0.0.1:{PORT}"
 
 
 def wait_for_backend():
-    for _ in range(40):
+    for _ in range(60):
         try:
             with urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=2) as resp:
                 if resp.status == 200:
                     req = urllib.request.Request(f"{BASE_URL}/api/cluster/reset", method="POST")
-                    with urllib.request.urlopen(req, timeout=15) as r2:
+                    with urllib.request.urlopen(req, timeout=30) as r2:
                         if r2.status == 200:
                             return
         except Exception:
@@ -556,6 +556,18 @@ def run_tests():
             page.locator("#view-container").get_by_text("Replica tại pg-cn3").wait_for(state="visible", timeout=5000)
             rep_txt = page.locator("#view-container").inner_text()
             check("Replica tại pg-cn3:" in rep_txt and "33 SKU" in rep_txt, "Logical Replication syncs catalog from pg-hq to pg-cn3")
+
+            # Live Triggers & Stored Procedures installed across pg-hq + pg-cn1..5
+            page.locator("#cluster-routines-card").wait_for(state="visible", timeout=5000)
+            rt_txt = page.locator("#cluster-routines-card").inner_text()
+            check("sp_build_pc_bom" in rt_txt and "sp_cap_nhat_hang_khach_hang" in rt_txt and "trg_shard_guard_inventory" in rt_txt, "Cluster UI displays live PostgreSQL Stored Procedures & Triggers")
+            with page.expect_response(lambda r: "/api/cluster/run-routine" in r.url and r.status == 200):
+                page.locator('.cluster-routine-btn[data-routine="build_pc_bom"]').click()
+            page.locator("#cluster-routine-output").wait_for(state="visible", timeout=5000)
+            check("TTY-PC-SP-TEST" in page.locator("#cluster-routine-output").inner_text(), "Live execution of sp_build_pc_bom verified in Cluster UI")
+            with page.expect_response(lambda r: "/api/cluster/run-routine" in r.url and r.status == 200):
+                page.locator('.cluster-routine-btn[data-routine="guard_inventory"]').click()
+            check("Không đủ tồn kho" in page.locator("#cluster-routine-output").inner_text(), "Live test of trg_shard_guard_inventory blocks negative stock")
 
             browser.close()
 

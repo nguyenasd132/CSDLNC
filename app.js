@@ -209,6 +209,8 @@ const state = {
   clusterStatus: null,
   clusterDemoResult: null,
   clusterDemoBranchId: 3,
+  clusterRoutines: null,
+  clusterRoutineResult: null,
   editingTplSku: null,
   tplDraft: {
     name: 'PC TechToYou White Ryzen 7 7800X3D / RTX 5070',
@@ -747,9 +749,13 @@ function syncFromStorefront() {
 async function refreshClusterStatus() {
   if (!window.location || !window.location.protocol.startsWith('http')) return null;
   try {
-    const res = await fetch('/api/cluster/status', { cache: 'no-store' });
+    const [res, rtRes] = await Promise.all([
+      fetch('/api/cluster/status', { cache: 'no-store' }),
+      fetch('/api/cluster/routines', { cache: 'no-store' }).catch(() => null)
+    ]);
     if (!res.ok) return null;
     state.clusterStatus = await res.json();
+    if (rtRes && rtRes.ok) state.clusterRoutines = await rtRes.json();
     state.backendOnline = true;
     updateDbStatusPill();
     if (state.tab === 'cluster') render();
@@ -1747,6 +1753,78 @@ function renderCluster() {
               </div>
               <div class="muted" style="font-size:12px;">File vật lý duy nhất: <strong>${dd.uniqueObjects ?? 0}</strong> · Tổng liên kết: <strong>${dd.totalReferences ?? 0}</strong></div>
               <div class="muted" style="font-size:11.5px;margin-top:4px;">Đã chống lưu trùng: <strong>${dd.savedDuplicates ?? 0}</strong> lượt upload trùng nội dung</div>
+            </div>
+          </div>
+        </div>
+      `;
+    })()}
+
+    ${(() => {
+      const rt = state.clusterRoutines;
+      const rtRes = state.clusterRoutineResult;
+      const trgs = (rt && Array.isArray(rt.triggers)) ? rt.triggers : [];
+      const procs = (rt && Array.isArray(rt.procedures)) ? rt.procedures : [];
+      const logs = (rt && Array.isArray(rt.auditLogs)) ? rt.auditLogs : [];
+      return `
+        <div class="card" id="cluster-routines-card" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;font-size:15.5px;">Triggers &amp; Stored Procedures trực tiếp trên Cụm PostgreSQL 16</h3>
+              <div class="muted" style="font-size:12px;">Truy vấn trực tiếp từ <code>pg_trigger</code> &amp; <code>pg_proc</code> trên <code>pg-hq</code> và 5 shard <code>pg-cn1..5</code></div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" data-routine="upgrade_tiers" class="btn btn-primary btn-sm cluster-routine-btn">Chạy SP Nâng hạng KH</button>
+              <button type="button" data-routine="build_pc_bom" class="btn btn-navy btn-sm cluster-routine-btn">Chạy SP Build PC BOM</button>
+              <button type="button" data-routine="guard_inventory" class="btn btn-outline btn-sm cluster-routine-btn">Test Trigger Tồn kho âm</button>
+            </div>
+          </div>
+
+          ${rtRes ? `
+            <div id="cluster-routine-output" style="padding:12px;border-radius:10px;background:var(--surface-low);border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:13px;color:var(--primary);">${escHtml(rtRes.routine || '')}</strong>
+                <span class="badge badge-info">${escHtml(rtRes.node || '')}</span>
+              </div>
+              <div class="mono" style="font-size:12px;color:var(--tertiary);">${escHtml(rtRes.sql || '')}</div>
+              <div style="font-size:12.5px;">${escHtml(rtRes.message || '')}</div>
+              <div class="mono" style="font-size:11.5px;max-height:140px;overflow:auto;background:var(--surface);padding:8px;border-radius:6px;border:1px solid var(--border);">${escHtml(JSON.stringify(rtRes.rows || [], null, 2))}</div>
+            </div>
+          ` : ''}
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+            <div style="min-width:0;">
+              <div class="fw-600" style="font-size:13px;margin-bottom:6px;">Stored Procedures đã cài (${procs.length})</div>
+              <div class="table-wrap table-navy">
+                <table>
+                  <thead><tr><th>Node</th><th>Stored Procedure</th><th>Tham số</th></tr></thead>
+                  <tbody>
+                    ${procs.length ? procs.map(p => `<tr><td class="mono">${escHtml(p.node)}</td><td class="mono fw-600" style="color:var(--tertiary);">${escHtml(p.name)}</td><td class="mono muted" style="font-size:11.5px;white-space:normal;">${escHtml(p.args || '—')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted">Đang tải từ PostgreSQL...</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div style="min-width:0;">
+              <div class="fw-600" style="font-size:13px;margin-bottom:6px;">Database Triggers đang kích hoạt (${trgs.length})</div>
+              <div class="table-wrap table-navy">
+                <table>
+                  <thead><tr><th>Node</th><th>Trigger</th><th>Bảng</th></tr></thead>
+                  <tbody>
+                    ${trgs.length ? trgs.map(t => `<tr><td class="mono">${escHtml(t.node)}</td><td class="mono fw-600" style="color:var(--primary);">${escHtml(t.name)}</td><td class="mono">${escHtml(t.table_name)}</td></tr>`).join('') : '<tr><td colspan="3" class="muted">Đang tải từ PostgreSQL...</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="fw-600" style="font-size:13px;margin-bottom:6px;">Nhật ký Audit tự động từ Triggers (<code>hq_audit_logs</code> &amp; <code>shard_audit_logs</code>)</div>
+            <div class="table-wrap table-navy">
+              <table>
+                <thead><tr><th>Node</th><th>Bảng</th><th>Mã thực thể</th><th>Sự kiện Trigger</th><th>Chi tiết JSONB</th></tr></thead>
+                <tbody class="tabular">
+                  ${logs.length ? logs.slice(0, 8).map(l => `<tr><td class="mono">${escHtml(l.node)}</td><td class="mono">${escHtml(l.table)}</td><td class="mono fw-600">${escHtml(l.entityId)}</td><td><span class="badge badge-info">${escHtml(l.action)}</span></td><td class="mono muted" style="font-size:11.5px;white-space:normal;">${escHtml(JSON.stringify(l.detail))}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Chưa có bản ghi audit.</td></tr>'}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -3837,6 +3915,28 @@ function bindViewEvents() {
     };
   });
 
+  document.querySelectorAll('.cluster-routine-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const routine = btn.dataset.routine;
+      const bSel = document.getElementById('cluster-demo-branch');
+      const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 1;
+      try {
+        const r = await fetch('/api/cluster/run-routine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ routine, branch_id: branchId })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        state.clusterRoutineResult = await r.json();
+        await refreshClusterStatus();
+        render();
+        showToast(state.clusterRoutineResult.message || 'Đã chạy Stored Procedure / Trigger trên PostgreSQL!');
+      } catch (err) {
+        showToast('Lỗi thực thi routine: ' + (err.message || err), 'error');
+      }
+    };
+  });
+
   const uniForm = document.getElementById('unified-search-form');
   if (uniForm) {
     uniForm.onsubmit = (e) => {
@@ -3885,7 +3985,7 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     render();
     if (targetTab === 'unified' && state.unifiedResults === null) {
       runUnifiedSearch();
-    } else if (targetTab === 'cluster' && !state.clusterStatus) {
+    } else if (targetTab === 'cluster') {
       refreshClusterStatus();
     }
   };

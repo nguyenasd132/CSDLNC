@@ -896,9 +896,10 @@ def _sync_customer_tiers_from_shards() -> None:
                     pass
             for c in custs:
                 cid = c["customer_id"]
-                new_tier = _calc_tier(by_id.get(cid, 0), c.get("tier") or "Thành viên")
+                spend_val = by_id.get(cid, 0)
+                new_tier = _calc_tier(spend_val, c.get("tier") or "Thành viên")
                 if new_tier != (c.get("tier") or "Thành viên"):
-                    execute(hq, "UPDATE customers SET tier = %s WHERE customer_id = %s", (new_tier, cid))
+                    execute(hq, "CALL sp_cap_nhat_hang_khach_hang(%s, %s)", (cid, spend_val))
     except Exception:
         pass
 
@@ -1072,7 +1073,7 @@ def get_customer_profile(customer_id: str) -> Optional[Dict[str, Any]]:
     if new_tier != (cust.get("tier") or "Thành viên"):
         try:
             with connect_hq() as hq:
-                execute(hq, "UPDATE customers SET tier = %s WHERE customer_id = %s", (new_tier, customer_id))
+                execute(hq, "CALL sp_cap_nhat_hang_khach_hang(%s, %s)", (customer_id, spend))
             cust["tier"] = new_tier
         except Exception:
             pass
@@ -1106,4 +1107,163 @@ def update_customer_profile(customer_id: str, name: str, phone: str, email: str 
         if not row:
             return {"ok": False, "message": "Không tìm thấy khách hàng."}
     return {"ok": True, "customer": _cust_dict(row)}
+
+
+def get_db_routines_status() -> Dict[str, Any]:
+    triggers: List[Dict[str, Any]] = []
+    procedures: List[Dict[str, Any]] = []
+    audit_logs: List[Dict[str, Any]] = []
+
+    with connect_hq() as hq:
+        for r in fetch_all(
+            hq,
+            """
+            SELECT t.tgname AS name, c.relname AS table_name, p.proname AS func_name
+            FROM pg_trigger t
+            JOIN pg_class c ON c.oid = t.tgrelid
+            JOIN pg_proc p ON p.oid = t.tgfoid
+            WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace
+            ORDER BY t.tgname
+            """,
+        ):
+            triggers.append({"node": "pg-hq", **r})
+        for r in fetch_all(
+            hq,
+            """
+            SELECT p.proname AS name, CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS kind,
+                   pg_get_function_identity_arguments(p.oid) AS args
+            FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+              AND (p.proname LIKE 'sp_%' OR p.proname LIKE 'fn_%')
+            ORDER BY kind DESC, p.proname
+            """,
+        ):
+            procedures.append({"node": "pg-hq", **r})
+        for r in fetch_all(
+            hq,
+            "SELECT log_id, target_table, entity_id, action, detail, created_at FROM hq_audit_logs ORDER BY log_id DESC LIMIT 12",
+        ):
+            audit_logs.append({
+                "node": "pg-hq",
+                "logId": r["log_id"],
+                "table": r["target_table"],
+                "entityId": r["entity_id"],
+                "action": r["action"],
+                "detail": _safe_json(r.get("detail"), {}),
+                "createdAt": str(r["created_at"])[:19],
+            })
+
+    # Query branch shard routines from pg-cn1 (representative) and aggregate shard_audit_logs across all 5 shards
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                if bn.branch_id == 1:
+                    for r in fetch_all(
+                        cn,
+                        """
+                        SELECT t.tgname AS name, c.relname AS table_name, p.proname AS func_name
+                        FROM pg_trigger t
+                        JOIN pg_class c ON c.oid = t.tgrelid
+                        JOIN pg_proc p ON p.oid = t.tgfoid
+                        WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace
+                        ORDER BY t.tgname
+                        """,
+                    ):
+                        triggers.append({"node": "pg-cn1..5", **r})
+                    for r in fetch_all(
+                        cn,
+                        """
+                        SELECT p.proname AS name, CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS kind,
+                               pg_get_function_identity_arguments(p.oid) AS args
+                        FROM pg_proc p
+                        WHERE p.pronamespace = 'public'::regnamespace
+                          AND (p.proname LIKE 'sp_%' OR p.proname LIKE 'fn_%')
+                        ORDER BY kind DESC, p.proname
+                        """,
+                    ):
+                        procedures.append({"node": "pg-cn1..5", **r})
+                for r in fetch_all(
+                    cn,
+                    "SELECT log_id, branch_id, target_table, entity_id, action, detail, created_at FROM shard_audit_logs ORDER BY log_id DESC LIMIT 4",
+                ):
+                    audit_logs.append({
+                        "node": bn.service,
+                        "logId": r["log_id"],
+                        "table": r["target_table"],
+                        "entityId": r["entity_id"],
+                        "action": r["action"],
+                        "detail": _safe_json(r.get("detail"), {}),
+                        "createdAt": str(r["created_at"])[:19],
+                    })
+        except Exception:
+            pass
+
+    audit_logs.sort(key=lambda x: x["createdAt"], reverse=True)
+    return {
+        "triggers": triggers,
+        "procedures": [p for p in procedures if p["kind"] == "PROCEDURE"],
+        "functions": [p for p in procedures if p["kind"] == "FUNCTION"],
+        "auditLogs": audit_logs[:20],
+    }
+
+
+def run_db_routine_demo(routine: str, branch_id: int = 1) -> Dict[str, Any]:
+    branch_id = max(1, min(5, int(branch_id or 1)))
+    if routine == "upgrade_tiers":
+        _sync_customer_tiers_from_shards()
+        with connect_hq() as hq:
+            rows = fetch_all(hq, "SELECT customer_id, name, tier FROM customers ORDER BY customer_id")
+            logs = fetch_all(hq, "SELECT log_id, entity_id, action, detail FROM hq_audit_logs ORDER BY log_id DESC LIMIT 5")
+        return {
+            "ok": True,
+            "routine": "CALL sp_cap_nhat_hang_khach_hang(customer_id, total_spend)",
+            "node": "pg-hq (Master -> Logical Replication)",
+            "sql": "CALL sp_cap_nhat_hang_khach_hang(p_customer_id, p_total_spend);",
+            "message": f"Đã thực thi Stored Procedure kiểm tra & nâng hạng cho {len(rows)} khách hàng trên pg-hq.",
+            "rows": rows[:6],
+            "logs": logs,
+        }
+
+    if routine == "guard_inventory":
+        caught_error = ""
+        with connect_branch(branch_id) as cn:
+            cur = cn.cursor()
+            cur.execute("SAVEPOINT sp_guard_test")
+            try:
+                cur.execute("UPDATE branch_inventory SET qty = -5 WHERE branch_id = %s AND sku = 'CPU-AMD7800X3D'", (branch_id,))
+            except Exception as exc:
+                caught_error = str(exc).strip().splitlines()[0]
+                cur.execute("ROLLBACK TO SAVEPOINT sp_guard_test")
+            cur.close()
+        return {
+            "ok": True,
+            "routine": "BEFORE UPDATE ON branch_inventory -> trg_shard_guard_inventory",
+            "node": f"pg-cn{branch_id}",
+            "sql": f"UPDATE branch_inventory SET qty = -5 WHERE branch_id = {branch_id} AND sku = 'CPU-AMD7800X3D';",
+            "message": f"Trigger đã chặn thành công thao tác ghi âm tồn kho: \"{caught_error}\"",
+            "rows": [{"blockedError": caught_error}],
+        }
+
+    if routine == "build_pc_bom":
+        bom_json = json.dumps([{"sku": "CPU-AMD7800X3D", "qty": 1}, {"sku": "GPU-NV4070S", "qty": 1}])
+        with connect_branch(branch_id) as cn:
+            before = fetch_all(cn, "SELECT sku, qty FROM branch_inventory WHERE branch_id = %s AND sku IN ('CPU-AMD7800X3D', 'GPU-NV4070S') ORDER BY sku", (branch_id,))
+            cur = cn.cursor()
+            cur.execute("SAVEPOINT sp_bom_demo")
+            cur.execute("CALL sp_build_pc_bom(%s, %s, %s, %s::jsonb)", (branch_id, "TTY-PC-SP-TEST", 1, bom_json))
+            cur.execute("SELECT sku, qty FROM branch_inventory WHERE branch_id = %s AND sku IN ('CPU-AMD7800X3D', 'GPU-NV4070S', 'TTY-PC-SP-TEST') ORDER BY sku", (branch_id,))
+            after_cols = [d[0] for d in cur.description]
+            during = [dict(zip(after_cols, r)) for r in cur.fetchall()]
+            cur.execute("ROLLBACK TO SAVEPOINT sp_bom_demo")
+            cur.close()
+        return {
+            "ok": True,
+            "routine": "CALL sp_build_pc_bom(branch_id, pc_sku, build_qty, bom_jsonb)",
+            "node": f"pg-cn{branch_id}",
+            "sql": f"CALL sp_build_pc_bom({branch_id}, 'TTY-PC-SP-TEST', 1, '{bom_json}'::jsonb);",
+            "message": f"Đã kiểm chứng trừ kho BOM nguyên tử trên pg-cn{branch_id} (CPU & VGA giảm 1, PC tăng 1; rollback savepoint giữ nguyên tồn kho mẫu).",
+            "rows": [{"before": before, "afterInsideTx": during}],
+        }
+
+    raise ValueError(f"Unsupported routine: {routine}")
 

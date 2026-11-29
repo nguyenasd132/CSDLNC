@@ -16,7 +16,9 @@ from backend.service import (
     get_bridge_state,
     get_cluster_status,
     get_customer_profile,
+    get_db_routines_status,
     reset_cluster_data,
+    run_db_routine_demo,
     run_query_demo,
     sync_bridge_state,
     update_customer_profile,
@@ -104,6 +106,26 @@ def api_cluster_status():
 def api_cluster_query_demo(req: QueryDemoReq):
     try:
         return run_query_demo(req.mode, req.branch_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class RoutineDemoReq(BaseModel):
+    routine: str = "upgrade_tiers"
+    branch_id: int = 1
+
+
+@app.get("/api/cluster/routines")
+def api_cluster_routines():
+    _ensure_ready()
+    return get_db_routines_status()
+
+
+@app.post("/api/cluster/run-routine")
+def api_cluster_run_routine(req: RoutineDemoReq):
+    _ensure_ready()
+    try:
+        return run_db_routine_demo(req.routine, req.branch_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
