@@ -220,7 +220,15 @@ const state = {
     oldPrice: 53990000,
     price: 48680000,
     image: 'assets/products/PC-WHITE.jpg',
-    images: ['assets/products/PC-WHITE.jpg']
+    images: ['assets/products/PC-WHITE.jpg'],
+    branch: 'HCM01',
+    buildQty: 1,
+    bom: [
+      { sku: 'CPU-AMD7800X3D', qty: 1 },
+      { sku: 'GPU-NV4070S', qty: 1 },
+      { sku: 'RAM-COR32D5', qty: 1 },
+      { sku: 'SSD-SAM990P1T', qty: 1 }
+    ]
   }
 };
 
@@ -593,7 +601,9 @@ function pushToBridge(customProduct, deletedSku, options = {}) {
       br.productEdits[p.sku] = {
         name: p.name, category: p.category, brand: p.brand, price: p.price,
         oldPrice: p.oldPrice || null, warranty: p.warranty, minStock: p.minStock || 4,
-        segment: p.segment || p.category, chipSpecs: Array.isArray(p.chipSpecs) ? [...p.chipSpecs] : undefined
+        segment: p.segment || p.category, chipSpecs: Array.isArray(p.chipSpecs) ? [...p.chipSpecs] : undefined,
+        bom: Array.isArray(p.bom) ? p.bom : undefined,
+        assemblyBranch: p.assemblyBranch || undefined
       };
       const ci = br.customProducts.findIndex(cp => cp.sku === p.sku);
       if (ci !== -1) br.customProducts[ci] = { ...br.customProducts[ci], ...p };
@@ -1323,6 +1333,57 @@ function renderPCTemplates() {
               <input id="tpl-price" name="price" type="number" min="1000000" step="10000" class="text-input tabular" value="${curP}" required />
             </div>
           </div>
+
+          <!-- BOM: Xuất linh kiện từ kho để lắp ráp khi đăng lên Storefront -->
+          ${(() => {
+            const compList = PRODUCTS.filter(p => p.section !== 'pc' && p.category !== 'Laptop' && p.category !== 'PC Gaming');
+            const brId = d.branch || (state.branch === 'ALL' ? 'HCM01' : state.branch);
+            const qtyToBuild = isEditing ? (Number(d.extraQty) || 0) : Math.max(1, Number(d.buildQty) || 1);
+            const bom = Array.isArray(d.bom) && d.bom.length ? d.bom : [{ sku: compList[0]?.sku || 'CPU-AMD7800X3D', qty: 1 }];
+            const needMap = {};
+            bom.forEach(item => { if (item.sku) needMap[item.sku] = (needMap[item.sku] || 0) + Math.max(1, Number(item.qty) || 1) * qtyToBuild; });
+            const missing = Object.entries(needMap).filter(([s, need]) => need > getStock(s, brId));
+            return `
+              <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <span class="fw-600" style="font-size:13.5px;">Xuất linh kiện từ kho để lắp PC (Trừ kho khi đăng Storefront)</span>
+                  <span id="tpl-bom-status" class="badge ${missing.length ? 'badge-error' : 'badge-success'}">${qtyToBuild === 0 ? 'Chỉ sửa thông tin (không trừ kho)' : (missing.length ? `Thiếu tồn kho ${missing.map(([s]) => s).join(', ')}` : `Đủ linh kiện lắp ${qtyToBuild} bộ tại ${branchCode(brId)}`)}</span>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="tpl-branch">Chi nhánh xuất linh kiện &amp; lưu PC</label>
+                    <select id="tpl-branch" name="branch" class="select-input">
+                      ${BRANCHES.map(b => `<option value="${b.id}" ${b.id === brId ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="tpl-build-qty">${isEditing ? 'Lắp thêm số bộ từ kho (0 = giữ nguyên)' : 'Số bộ PC lắp mở bán'}</label>
+                    <input id="tpl-build-qty" name="buildQty" type="number" min="${isEditing ? 0 : 1}" max="20" class="text-input tabular" value="${qtyToBuild}" />
+                  </div>
+                </div>
+                <div id="tpl-bom-rows" style="display:flex;flex-direction:column;gap:8px;">
+                  ${bom.map((item, idx) => {
+                    const avail = getStock(item.sku, brId);
+                    const need = Math.max(1, Number(item.qty) || 1) * qtyToBuild;
+                    const ok = avail >= need;
+                    return `
+                      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <select data-bom-idx="${idx}" class="select-input tpl-bom-sku" data-search="Gõ SKU hoặc tên linh kiện để tìm..." style="flex:1 1 220px;">
+                          ${compList.map(p => `<option value="${p.sku}" ${p.sku === item.sku ? 'selected' : ''}>${p.sku} — ${p.name} (Tồn ${getStock(p.sku, brId)})</option>`).join('')}
+                        </select>
+                        <input data-bom-qty="${idx}" type="number" min="1" max="10" value="${Math.max(1, Number(item.qty) || 1)}" class="text-input tabular tpl-bom-qty" style="width:68px;" title="Số lượng/bộ" />
+                        <span class="mono" style="font-size:11.5px;white-space:nowrap;color:${ok ? 'var(--success)' : 'var(--primary)'};">Tồn ${avail}${qtyToBuild > 0 ? ` / Cần ${need}` : ''}</span>
+                        ${bom.length > 1 ? `<button type="button" data-bom-rm="${idx}" class="icon-btn tpl-bom-rm" aria-label="Xóa linh kiện" style="color:var(--primary);">&times;</button>` : ''}
+                      </div>`;
+                  }).join('')}
+                </div>
+                <div>
+                  <button type="button" id="tpl-add-bom-btn" class="btn btn-outline btn-sm">+ Thêm linh kiện xuất kho</button>
+                </div>
+              </div>
+            `;
+          })()}
+
           <div class="modal-actions" style="justify-content:flex-start;">
             <button id="tpl-publish-btn" type="submit" class="btn btn-primary">
               <span class="material-symbols-outlined" aria-hidden="true">${isEditing ? 'save' : 'publish'}</span>
@@ -3383,17 +3444,84 @@ function bindViewEvents() {
         }
       };
     });
+    const compList = PRODUCTS.filter(p => p.section !== 'pc' && p.category !== 'Laptop' && p.category !== 'PC Gaming');
+    const bomBranchEl = document.getElementById('tpl-branch');
+    const bomQtyEl = document.getElementById('tpl-build-qty');
+    if (bomBranchEl) bomBranchEl.onchange = () => { state.tplDraft.branch = bomBranchEl.value; render(); };
+    if (bomQtyEl) bomQtyEl.onchange = () => {
+      const val = Math.max(state.editingTplSku ? 0 : 1, parseInt(bomQtyEl.value, 10) || 0);
+      if (state.editingTplSku) state.tplDraft.extraQty = val;
+      else state.tplDraft.buildQty = val;
+      render();
+    };
+    document.querySelectorAll('.tpl-bom-sku').forEach(sel => {
+      sel.onchange = () => {
+        const idx = Number(sel.dataset.bomIdx);
+        if (state.tplDraft.bom && state.tplDraft.bom[idx]) state.tplDraft.bom[idx].sku = sel.value;
+        render();
+      };
+    });
+    document.querySelectorAll('.tpl-bom-qty').forEach(inp => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.bomQty);
+        if (state.tplDraft.bom && state.tplDraft.bom[idx]) state.tplDraft.bom[idx].qty = Math.max(1, parseInt(inp.value, 10) || 1);
+        render();
+      };
+    });
+    document.querySelectorAll('.tpl-bom-rm').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.bomRm);
+        if (state.tplDraft.bom && state.tplDraft.bom.length > 1) {
+          state.tplDraft.bom.splice(idx, 1);
+          render();
+        }
+      };
+    });
+    const addBomBtn = document.getElementById('tpl-add-bom-btn');
+    if (addBomBtn) {
+      addBomBtn.onclick = () => {
+        if (!Array.isArray(state.tplDraft.bom)) state.tplDraft.bom = [];
+        const unused = compList.find(p => !state.tplDraft.bom.some(b => b.sku === p.sku)) || compList[0];
+        if (unused) state.tplDraft.bom.push({ sku: unused.sku, qty: 1 });
+        render();
+      };
+    }
+
     const cancelEditBtn = document.getElementById('tpl-cancel-edit-btn');
     if (cancelEditBtn) {
       cancelEditBtn.onclick = () => {
         state.editingTplSku = null;
+        state.tplDraft.extraQty = 0;
         render();
       };
     }
+
+    const deductBomInventory = (bom, brId, pcUnits) => {
+      if (!pcUnits || pcUnits <= 0) return { ok: true };
+      const needMap = {};
+      (bom || []).forEach(it => {
+        if (it.sku) needMap[it.sku] = (needMap[it.sku] || 0) + Math.max(1, Number(it.qty) || 1) * pcUnits;
+      });
+      for (const [compSku, need] of Object.entries(needMap)) {
+        const avail = getStock(compSku, brId);
+        if (avail < need) {
+          const pName = findProduct(compSku)?.name || compSku;
+          return { ok: false, message: `Kho ${branchCode(brId)} không đủ linh kiện "${pName}" (Cần ${need}, còn ${avail})!` };
+        }
+      }
+      for (const [compSku, need] of Object.entries(needMap)) {
+        if (!INVENTORY[compSku]) INVENTORY[compSku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+        INVENTORY[compSku][brId] = Math.max(0, (INVENTORY[compSku][brId] || 0) - need);
+      }
+      return { ok: true, deducted: Object.keys(needMap).length };
+    };
+
     pcTplForm.onsubmit = (e) => {
       e.preventDefault();
       syncDraftPreview();
       const d = state.tplDraft;
+      const brId = d.branch || (state.branch === 'ALL' ? 'HCM01' : state.branch);
+      const bom = (Array.isArray(d.bom) ? d.bom : []).filter(it => it && it.sku).map(it => ({ sku: it.sku, qty: Math.max(1, Number(it.qty) || 1) }));
       const cpuL = d.cpu.toLowerCase();
       const pcCat = (cpuL.includes('ryzen') || cpuL.includes('amd') || /^r[579]\b/i.test(d.cpu)) ? 'ryzen'
         : (cpuL.includes('i7') || cpuL.includes('i9') || cpuL.includes('ultra')) ? 'i7' : 'i5';
@@ -3401,6 +3529,13 @@ function bindViewEvents() {
       if (state.editingTplSku) {
         const existing = findProduct(state.editingTplSku);
         if (existing) {
+          const extraUnits = Math.max(0, parseInt(d.extraQty, 10) || 0);
+          if (extraUnits > 0) {
+            const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
+            if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
+            if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+            INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
+          }
           existing.name = d.name;
           existing.segment = d.segment;
           existing.pcCat = pcCat;
@@ -3409,14 +3544,26 @@ function bindViewEvents() {
           existing.image = d.image;
           existing.gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
           existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
+          if (bom.length) existing.bom = bom;
+          existing.assemblyBranch = brId;
           const editSku = state.editingTplSku;
           state.editingTplSku = null;
+          state.tplDraft.extraQty = 0;
           pushToBridge();
           render();
-          showToast(`Đã cập nhật cấu hình ${editSku} lên Storefront!`);
+          showToast(extraUnits > 0
+            ? `Đã lắp thêm ${extraUnits} bộ ${editSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
+            : `Đã cập nhật cấu hình ${editSku} lên Storefront!`);
           return;
         }
         state.editingTplSku = null;
+      }
+
+      const buildQty = Math.max(1, parseInt(d.buildQty, 10) || 1);
+      const resBom = deductBomInventory(bom, brId, buildQty);
+      if (!resBom.ok) {
+        showToast(resBom.message, 'error');
+        return;
       }
 
       let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
@@ -3435,13 +3582,16 @@ function bindViewEvents() {
         minStock: 3,
         image: d.image,
         gallery: Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image],
-        chipSpecs: [d.cpu, d.vga, d.ram, d.ssd]
+        chipSpecs: [d.cpu, d.vga, d.ram, d.ssd],
+        bom,
+        assemblyBranch: brId
       };
       PRODUCTS.unshift(prod);
-      INVENTORY[sku] = { HCM01: 6, HCM02: 4, HN01: 5, HN02: 3, DN01: 2 };
+      INVENTORY[sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+      INVENTORY[sku][brId] = buildQty;
       pushToBridge(prod);
       render();
-      showToast(`Đã đăng bán ${d.name} (${sku}) lên Storefront!`);
+      showToast(`Đã lắp ${buildQty} bộ ${d.name} (${sku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
     };
   }
   document.querySelectorAll('.edit-tpl-btn').forEach(btn => {
@@ -3460,7 +3610,16 @@ function bindViewEvents() {
         oldPrice: p.oldPrice || 0,
         price: p.price,
         image: p.image || 'assets/products/PC-WHITE.jpg',
-        images: (Array.isArray(p.gallery) && p.gallery.length) ? [...p.gallery] : [p.image || 'assets/products/PC-WHITE.jpg']
+        images: (Array.isArray(p.gallery) && p.gallery.length) ? [...p.gallery] : [p.image || 'assets/products/PC-WHITE.jpg'],
+        branch: p.assemblyBranch || (state.branch === 'ALL' ? 'HCM01' : state.branch),
+        buildQty: 1,
+        extraQty: 0,
+        bom: Array.isArray(p.bom) && p.bom.length ? p.bom.map(b => ({ ...b })) : [
+          { sku: 'CPU-AMD7800X3D', qty: 1 },
+          { sku: 'GPU-NV4070S', qty: 1 },
+          { sku: 'RAM-COR32D5', qty: 1 },
+          { sku: 'SSD-SAM990P1T', qty: 1 }
+        ]
       };
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3476,12 +3635,26 @@ function bindViewEvents() {
       }
       const idx = PRODUCTS.findIndex(p => p.sku === sku);
       if (idx !== -1) {
+        const prod = PRODUCTS[idx];
+        // Restore unsold BOM components back into branch inventory when unpublishing
+        if (Array.isArray(prod.bom) && INVENTORY[sku]) {
+          BRANCHES.forEach(b => {
+            const rem = INVENTORY[sku][b.id] || 0;
+            if (rem > 0) {
+              prod.bom.forEach(it => {
+                if (it.sku && INVENTORY[it.sku]) {
+                  INVENTORY[it.sku][b.id] = (INVENTORY[it.sku][b.id] || 0) + rem * Math.max(1, Number(it.qty) || 1);
+                }
+              });
+            }
+          });
+        }
         PRODUCTS.splice(idx, 1);
         delete INVENTORY[sku];
         if (state.editingTplSku === sku) state.editingTplSku = null;
         pushToBridge(null, sku);
         render();
-        showToast(`Đã gỡ cấu hình PC ${sku} khỏi trang bán hàng.`);
+        showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
       }
     };
   });

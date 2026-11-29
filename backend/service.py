@@ -324,6 +324,10 @@ def get_bridge_state() -> Dict[str, Any]:
             prod_obj["chipSpecs"] = specs["chipSpecs"]
         if specs.get("isCustom"):
             prod_obj["isCustom"] = True
+        if isinstance(specs.get("bom"), list):
+            prod_obj["bom"] = specs["bom"]
+        if specs.get("assemblyBranch"):
+            prod_obj["assemblyBranch"] = specs["assemblyBranch"]
         if media.get("gallery"):
             prod_obj["gallery"] = media["gallery"]
             product_media[sku] = {"image": prod_obj["image"], "gallery": media["gallery"]}
@@ -344,6 +348,10 @@ def get_bridge_state() -> Dict[str, Any]:
             product_edits[sku]["pcCat"] = prod_obj["pcCat"]
         if "chipSpecs" in prod_obj:
             product_edits[sku]["chipSpecs"] = prod_obj["chipSpecs"]
+        if "bom" in prod_obj:
+            product_edits[sku]["bom"] = prod_obj["bom"]
+        if "assemblyBranch" in prod_obj:
+            product_edits[sku]["assemblyBranch"] = prod_obj["assemblyBranch"]
         if sku not in BASE_SKU_SET or specs.get("isCustom"):
             custom_products.append(prod_obj)
 
@@ -592,6 +600,8 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "section": ed.get("section") or cp.get("section") or old_specs.get("section") or ("pc" if category == "PC Gaming" else "component"),
                 "pcCat": ed.get("pcCat") or cp.get("pcCat") or old_specs.get("pcCat"),
                 "chipSpecs": ed.get("chipSpecs") or cp.get("chipSpecs") or old_specs.get("chipSpecs"),
+                "bom": ed.get("bom") if isinstance(ed.get("bom"), list) else (cp.get("bom") if isinstance(cp.get("bom"), list) else old_specs.get("bom")),
+                "assemblyBranch": ed.get("assemblyBranch") or cp.get("assemblyBranch") or old_specs.get("assemblyBranch"),
                 "isCustom": bool(cp.get("isCustom") or old_specs.get("isCustom") or (sku not in BASE_SKU_SET)),
             }
             new_media = {"image": image, "gallery": gallery}

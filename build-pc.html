@@ -341,13 +341,17 @@
           const row = document.createElement('div');
           row.className = 'slot-row';
           if (item) {
+            const tot = totalStock(item.sku);
+            const loc = getStock(item.sku, bridge.branch);
+            const stColor = tot > 0 ? 'var(--success)' : 'var(--primary)';
+            const stLabel = tot > 0 ? `Còn ${tot} SP (${loc} tại ${findBranch(bridge.branch).code}) • Trừ kho khi thanh toán` : 'Tạm hết hàng toàn chuỗi';
             row.innerHTML = `
               <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                 <div class="slot-thumb"><img src="${item.img}" alt="${item.name}" /></div>
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
                   <span class="muted">${slot.label} · <span class="mono">${item.sku}</span></span>
                   <div class="fw-600" style="font-size:14px;">${item.name}</div>
-                  <span style="font-size:11.5px;font-weight:600;color:var(--success);">Còn hàng • Bảo hành 36 tháng</span>
+                  <span style="font-size:11.5px;font-weight:600;color:${stColor};">${stLabel}</span>
                 </div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;">
@@ -420,6 +424,7 @@
 
         BUILD_CATALOG[slotKey].forEach(item => {
           const isSelected = currentBuild[slotKey] === item.id;
+          const tot = totalStock(item.sku);
           const el = document.createElement('div');
           el.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;';
           el.innerHTML = `
@@ -427,12 +432,12 @@
               <img src="${item.img}" alt="${item.name}" style="width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px;flex-shrink:0;" />
               <div style="min-width:0;">
                 <div class="fw-600" style="font-size:13.5px;">${item.name}</div>
-                <div class="mono muted">${item.sku}${item.socket ? ' · Socket ' + item.socket : ''}${item.capacity ? ' · ' + item.capacity + 'W' : ''}</div>
+                <div class="mono muted">${item.sku}${item.socket ? ' · Socket ' + item.socket : ''}${item.capacity ? ' · ' + item.capacity + 'W' : ''} · <strong style="color:${tot > 0 ? 'var(--success)' : 'var(--primary)'};">Tồn ${tot}</strong></div>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
               <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(item.price)}</span>
-              <button type="button" class="pick-item-btn btn btn-sm ${isSelected ? 'btn-navy' : 'btn-primary'}">${isSelected ? 'Đang chọn' : 'Chọn'}</button>
+              <button type="button" class="pick-item-btn btn btn-sm ${isSelected ? 'btn-navy' : 'btn-primary'}" ${tot <= 0 ? 'disabled' : ''}>${tot <= 0 ? 'Hết hàng' : (isSelected ? 'Đang chọn' : 'Chọn')}</button>
             </div>
           `;
           el.querySelector('.pick-item-btn').onclick = () => {
@@ -466,10 +471,11 @@
       document.getElementById('add-build-to-cart').onclick = () => {
         const chosen = BUILD_SLOTS.map(s => findItem(s.key, currentBuild[s.key])).filter(Boolean);
         if (chosen.length === 0) { showStoreToast('Vui lòng chọn ít nhất 1 linh kiện!'); return; }
+        let added = 0;
         chosen.forEach(item => {
-          addItemToCart({ sku: item.sku, name: item.name, price: item.price, image: item.img, qty: 1 });
+          if (addItemToCart({ sku: item.sku, name: item.name, price: item.price, image: item.img, qty: 1 })) added++;
         });
-        showStoreToast(`Đã thêm ${chosen.length} linh kiện cấu hình PC vào giỏ hàng!`);
+        if (added > 0) showStoreToast(`Đã thêm ${added} linh kiện vào giỏ hàng (tồn kho sẽ trừ khi hoàn tất đặt mua)!`);
       };
 
       document.getElementById('save-quote-btn').onclick = () => {

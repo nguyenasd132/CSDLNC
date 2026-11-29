@@ -207,7 +207,9 @@ def run_tests():
             page.locator("#save-quote-btn").click()
             check(not page.locator("#store-modal-root").evaluate("el => el.classList.contains('hidden')"), "Saved builds modal opens")
             page.locator("#store-modal-close").click()
+            cpu_before_cart = page.evaluate("() => totalStock('CPU-IN-14400F')")
             page.locator("#add-build-to-cart").click()
+            check(page.evaluate("() => totalStock('CPU-IN-14400F')") == cpu_before_cart, "Customer Build PC does not deduct component stock before purchase")
 
             # Buy-now flow: product -> directly Step 2 with product list above heading
             page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
@@ -277,6 +279,7 @@ def run_tests():
             confirm_text = page.locator("#cart-left-panel").inner_text()
             check("DH-WEB-" in confirm_text, "Order confirmation shows DH-WEB order ID")
             check(page.locator("#cart-count").inner_text() == "0", "Cart cleared to 0 after checkout")
+            check(page.evaluate("() => totalStock('CPU-IN-14400F')") == cpu_before_cart - 1, "Purchasing Build PC deducts corresponding component inventory")
             wait_sync(page)
 
             # Verify Track Orders modal on shop.html sees DH-WEB order
@@ -392,8 +395,9 @@ def run_tests():
             page.locator('.nav-btn[data-tab="orders"]').click()
             check("Đã hủy" in page.locator('tr:has-text("DH-2611-080")').inner_text(), "Order updates & POS orders survive F5 reload")
 
-            # PC Templates creator -> upload photo -> publish -> Edit -> verify on Storefront & product.html -> delete
+            # PC Templates creator -> upload photo -> publish (deducts BOM) -> Edit -> verify on Storefront -> delete (restores BOM)
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
+            bom_before = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
                 page.locator("#tpl-upload-input").set_input_files("/home/antigravity/nguyenasd132/CSDLNC/assets/products/PC-BLACK.jpg")
             page.locator("#tpl-gallery-strip .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
@@ -404,12 +408,16 @@ def run_tests():
             page.locator("#tpl-price").fill("62990000")
             page.locator("#tpl-publish-btn").click()
             check("PC Test RTX 5080 Phantom" in page.locator("#view-container").inner_text(), "Published PC template appears in Admin table")
+            bom_after_pub = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
+            check(bom_after_pub["cpu"] == bom_before["cpu"] - 1 and bom_after_pub["gpu"] == bom_before["gpu"] - 1, "Publishing PC template to Storefront deducts BOM component stock")
 
-            # Edit newly published PC template
+            # Edit newly published PC template (metadata/price only -> no extra deduction)
             page.locator(".edit-tpl-btn").first.click()
             page.locator("#tpl-price").fill("59990000")
             page.locator("#tpl-publish-btn").click()
             check("59.990.000" in page.locator("#view-container").inner_text(), "Edited PC template price updated")
+            bom_after_edit = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
+            check(bom_after_edit == bom_after_pub, "Editing PC template price without extra builds preserves component stock")
 
             wait_sync(page)
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
@@ -425,6 +433,8 @@ def run_tests():
             page.locator(".del-tpl-btn").first.click()
             wait_sync(page)
             check("PC Test RTX 5080 Phantom" not in page.locator("#view-container").inner_text(), "Unpublished PC template removed from table")
+            bom_after_del = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
+            check(bom_after_del == bom_before, "Unpublishing unsold PC template restores BOM component inventory")
 
             # Partners CRUD (Edit Customer + Add Supplier + Import NCC)
             page.locator('.nav-btn[data-tab="partners"]').click()
@@ -667,6 +677,7 @@ def run_tests():
             fresh_page.locator("#unified-search-input").fill("Cinebench")
             with fresh_page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
                 fresh_page.locator("#unified-search-btn").click()
+            fresh_page.locator('.unified-result-card', has_text="DH-WEB-").first.wait_for(state="visible", timeout=5000)
             uni_txt1 = fresh_page.locator("#view-container").inner_text()
             check("DH-WEB-" in uni_txt1 and "MongoDB" in uni_txt1 and "PostgreSQL" in uni_txt1, "Unified Search finds DH-WEB order via MongoDB technical note & joins PG + MinIO")
 
