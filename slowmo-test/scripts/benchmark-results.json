@@ -1,72 +1,72 @@
 {
-  "benchmarkedAt": "2026-12-01T20:58:15+0700",
+  "benchmarkedAt": "2026-12-01T22:07:45+0700",
   "indexBenchmark": {
     "rows": 20000,
     "iterations": 30,
     "beforeIndex": {
       "count": 30,
       "minMs": 1.62,
-      "avgMs": 1.7,
-      "p95Ms": 1.89,
-      "maxMs": 1.91,
-      "rps": 588.29,
+      "avgMs": 1.76,
+      "p95Ms": 2.03,
+      "maxMs": 2.49,
+      "rps": 568.3,
       "scanType": "Seq Scan"
     },
     "afterIndex": {
       "count": 30,
-      "minMs": 0.03,
-      "avgMs": 0.04,
-      "p95Ms": 0.05,
-      "maxMs": 0.07,
-      "rps": 25380.71,
+      "minMs": 0.04,
+      "avgMs": 0.05,
+      "p95Ms": 0.07,
+      "maxMs": 0.08,
+      "rps": 18915.51,
       "scanType": "Index Scan"
     },
-    "speedupFactor": 42.5
+    "speedupFactor": 35.2
   },
   "distributedAndConcurrency": {
     "localPartitionPruning": {
       "count": 25,
-      "minMs": 13.92,
-      "avgMs": 16.55,
-      "p95Ms": 20.37,
-      "maxMs": 21.34,
-      "rps": 60.17
+      "minMs": 16.03,
+      "avgMs": 18.03,
+      "p95Ms": 20.03,
+      "maxMs": 21.39,
+      "rps": 55.23
     },
     "crossNodeFdw": {
       "count": 25,
-      "minMs": 40.83,
-      "avgMs": 45.03,
-      "p95Ms": 49.7,
-      "maxMs": 49.71,
-      "rps": 22.18
+      "minMs": 39.93,
+      "avgMs": 45.06,
+      "p95Ms": 49.81,
+      "maxMs": 50.47,
+      "rps": 22.16
     },
     "concurrentStorefront50": {
       "count": 50,
-      "minMs": 405.47,
-      "avgMs": 752.04,
-      "p95Ms": 1054.26,
-      "maxMs": 1077.29,
-      "rps": 27.88,
+      "minMs": 427.08,
+      "avgMs": 767.46,
+      "p95Ms": 1021.39,
+      "maxMs": 1048.21,
+      "rps": 29.39,
       "success": 50,
       "total": 50
     },
     "concurrentUnifiedSearch30": {
       "count": 30,
-      "minMs": 356.75,
-      "avgMs": 518.12,
-      "p95Ms": 678.87,
-      "maxMs": 690.15,
-      "rps": 25.87,
+      "minMs": 462.2,
+      "avgMs": 673.08,
+      "p95Ms": 856.68,
+      "maxMs": 869.27,
+      "rps": 20.7,
       "success": 30,
       "total": 30
     },
     "concurrentMongoWrite20": {
       "count": 20,
-      "minMs": 9.47,
-      "avgMs": 12.27,
-      "p95Ms": 15.48,
-      "maxMs": 15.82,
-      "rps": 751.16,
+      "minMs": 7.8,
+      "avgMs": 11.26,
+      "p95Ms": 13.53,
+      "maxMs": 14.68,
+      "rps": 808.98,
       "success": 20,
       "total": 20
     }

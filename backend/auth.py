@@ -23,6 +23,7 @@ from backend.config import (
 AUTH_SECRET = os.environ.get("TECHCORE_AUTH_SECRET", "techcore-csdlnc-rbac-secret-2026")
 TOKEN_TTL_SECONDS = int(os.environ.get("TECHCORE_TOKEN_TTL", "86400"))
 STAFF_COOKIE_NAME = "techcore_staff_token"
+APP_MODE = os.environ.get("TECHCORE_APP_MODE", "all").strip().lower()
 
 _revoked_jtis: Dict[str, int] = {}
 _revoke_lock = threading.Lock()
@@ -194,12 +195,43 @@ def _middleware_role_check(path: str, method: str, role: str) -> Optional[str]:
     return None
 
 
+_STOREFRONT_EXACT_PATHS = {
+    "/",
+    "/shop.html",
+    "/product.html",
+    "/build-pc.html",
+    "/cart.html",
+    "/account.html",
+    "/styles.css",
+    "/shop.css",
+    "/shop.js",
+    "/store-data.js",
+    "/api/health",
+}
+
+
+def _is_storefront_allowed_path(path: str, method: str) -> bool:
+    if method == "OPTIONS":
+        return True
+    if path in _STOREFRONT_EXACT_PATHS:
+        return True
+    if path.startswith("/assets/"):
+        return True
+    if path.startswith("/api/storefront/") or path.startswith("/api/customer/"):
+        return True
+    if path.startswith("/api/media/hash/") and method == "GET":
+        return True
+    return False
+
+
 class RBACMiddleware(BaseHTTPMiddleware):
     """Middleware bảo vệ lớp 1: xác thực phiên đăng nhập (401) và kiểm tra vai trò (403)."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         method = request.method.upper()
+        if APP_MODE == "storefront" and not _is_storefront_allowed_path(path, method):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
         if _is_public_api(path, method):
             return await call_next(request)
 

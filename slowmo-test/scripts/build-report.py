@@ -75,16 +75,16 @@ SCENARIO_META = [
     {
         "file": "04-chuc-nang-web-va-tach-giao-dien.webm",
         "group": "StorefrontUX",
-        "badge": "Video 04 · Storefront & Tách giao diện",
+        "badge": "Video 04 · Storefront (:8080) & Tách cổng (:8081)",
         "title": "Chức năng bán hàng thực tế & Tách sạch khỏi cổng quản trị CSDL",
-        "goal": "Xác minh trang bán hàng hoàn toàn tự nhiên như website TMĐT thực tế (không lộ link/thuật ngữ ERP, Node, Shard) và hoạt động đầy đủ luồng mua hàng.",
+        "goal": "Xác minh trang bán hàng chạy độc lập trên cổng công khai :8080 hoàn toàn tách biệt với cổng quản trị nội bộ :8081 (trả 404 với /index.html, /app.js, /docs, /openapi.json và API nội bộ), không lộ thuật ngữ ERP/Node/Shard.",
         "steps": [
-            "Mở http://127.0.0.1:8080/shop.html không có phiên nhân viên; kiểm tra DOM chứa 0 liên kết index.html và 0 thuật ngữ nội bộ (ERP/CSDL/Shard/PG/Mongo).",
+            "Mở http://127.0.0.1:8080/shop.html không có phiên nhân viên; kiểm tra DOM 0 link index.html, 0 từ khóa kỹ thuật, đồng thời gọi thử /index.html, /app.js, /docs, /openapi.json, /api/staff/login, /api/cluster/status đều trả HTTP 404.",
             "Tìm kiếm 'Laptop', xem trang chi tiết product.html, bấm thêm vào giỏ hàng và kiểm tra thông báo toast tiếng Việt tự nhiên.",
             "Vào cart.html, tăng số lượng, điền thông tin giao hàng Nguyễn Minh Quân và đặt hàng thành công.",
             "Đăng nhập tài khoản khách hàng (0908 412 889) trên account.html, xem lịch sử đơn hàng và tra cứu bảo hành."
         ],
-        "inputs": "Từ khóa: 'Laptop' · Khách đặt hàng: Nguyễn Minh Quân (0912345678) · Khách đăng nhập: KH-001 (0908 412 889).",
+        "inputs": "Storefront :8080 · Từ khóa: 'Laptop' · Khách đặt hàng: Nguyễn Minh Quân (0912345678) · Khách đăng nhập: KH-001 (0908 412 889).",
         "proofs": [
             ("./screenshots/04-storefront-ux.png", "Màn hình đặt hàng thành công thân thiện, không lộ thông tin nội bộ"),
         ],
@@ -654,9 +654,9 @@ def main():
           <p class="muted" style="margin:0;">MongoDB lưu thông số kỹ thuật động, nhật ký Build PC/RMA kèm trọng số tìm kiếm toàn văn <strong>$text Index</strong>. Ảnh và tài liệu lưu trên MinIO bucket <code>techcore-media</code> định danh theo mã băm <strong>SHA-256</strong> giúp chống trùng lặp tệp.</p>
         </div>
         <div class="card">
-          <span class="badge badge-crimson">Bảo mật RBAC 2 Lớp</span>
-          <h3 style="margin:8px 0 6px;font-size:16px;">Tách giao diện &amp; Chặn API 401/403</h3>
-          <p class="muted" style="margin:0;">Trang bán hàng (`shop.html`, `product.html`, `cart.html`, `account.html`) tách sạch dấu vết ERP/CSDL. Cổng nội bộ (`index.html`) xác thực token HMAC-SHA256 qua <code>RBACMiddleware</code> + Route Guard tự động chuyển hướng khi vào URL không đủ quyền.</p>
+          <span class="badge badge-crimson">Bảo mật 2 Cổng &amp; RBAC 2 Lớp</span>
+          <h3 style="margin:8px 0 6px;font-size:16px;">Tách cổng :8080 / :8081 &amp; Chặn 401/403</h3>
+          <p class="muted" style="margin:0;">Storefront công khai (<code>:8080</code>) tách container riêng, tắt Swagger/OpenAPI và trả <code>404</code> với mọi đường dẫn quản trị. Cổng nội bộ (<code>127.0.0.1:8081</code>) xác thực token HMAC-SHA256 qua <code>RBACMiddleware</code> + Route Guard.</p>
         </div>
       </div>
 

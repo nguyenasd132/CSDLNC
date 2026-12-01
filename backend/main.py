@@ -1,3 +1,4 @@
+import os
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -65,8 +66,15 @@ from backend.unstructured import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+APP_MODE = os.environ.get("TECHCORE_APP_MODE", "all").strip().lower()
 
-app = FastAPI(title="TechToYou Distributed Polyglot DB & Web API", version="2.1.0")
+app = FastAPI(
+    title="TechToYou Storefront API" if APP_MODE == "storefront" else "TechToYou Distributed Polyglot DB & Web API",
+    version="2.1.0",
+    docs_url=None if APP_MODE == "storefront" else "/docs",
+    redoc_url=None if APP_MODE == "storefront" else "/redoc",
+    openapi_url=None if APP_MODE == "storefront" else "/openapi.json",
+)
 
 # RBACMiddleware registered before CORSMiddleware (Starlette executes LIFO so CORS wraps 401/403 too)
 app.add_middleware(RBACMiddleware)
@@ -105,7 +113,7 @@ def on_startup():
 
 @app.get("/api/health")
 def api_health():
-    return {"ok": True, "clusterBootstrapped": _cluster_ready.is_set()}
+    return {"ok": True, "appMode": APP_MODE, "clusterBootstrapped": _cluster_ready.is_set()}
 
 
 @app.get("/api/storefront/state")
@@ -649,24 +657,39 @@ def api_customer_profile_put(customer_id: str, req: CustomerProfileUpdateRequest
 if (BASE_DIR / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="assets")
 
-ALLOWED_STATIC = {
+STOREFRONT_STATIC = {
     "shop.html",
     "product.html",
     "build-pc.html",
     "cart.html",
     "account.html",
-    "index.html",
     "styles.css",
     "shop.css",
-    "app.js",
     "shop.js",
     "store-data.js",
 }
+ADMIN_STATIC = {
+    "index.html",
+    "styles.css",
+    "app.js",
+}
+ALLOWED_STATIC = (
+    STOREFRONT_STATIC
+    if APP_MODE == "storefront"
+    else (ADMIN_STATIC if APP_MODE == "admin" else (STOREFRONT_STATIC | ADMIN_STATIC))
+)
 
 
 @app.get("/")
 def root_redirect():
-    return RedirectResponse(url="/shop.html")
+    return RedirectResponse(url="/index.html" if APP_MODE == "admin" else "/shop.html")
+
+
+@app.get("/admin")
+def admin_redirect():
+    if APP_MODE == "storefront":
+        raise HTTPException(status_code=404, detail="Not found")
+    return RedirectResponse(url="/index.html")
 
 
 @app.get("/{filename}")

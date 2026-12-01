@@ -7,7 +7,9 @@ const SLOWMO_ROOT = path.resolve(SCRIPTS_DIR, '..');
 const REPO_ROOT = path.resolve(SLOWMO_ROOT, '..');
 const VIDEOS_DIR = path.join(SLOWMO_ROOT, 'videos');
 const SCREENSHOTS_DIR = path.join(SLOWMO_ROOT, 'screenshots');
-const BASE_URL = process.env.TECHCORE_URL || 'http://127.0.0.1:8080';
+const STOREFRONT_URL = process.env.TECHCORE_STOREFRONT_URL || 'http://127.0.0.1:8080';
+const ADMIN_URL = process.env.TECHCORE_ADMIN_URL || process.env.TECHCORE_URL || 'http://127.0.0.1:8081';
+const BASE_URL = ADMIN_URL;
 
 fs.mkdirSync(VIDEOS_DIR, { recursive: true });
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -227,6 +229,8 @@ async function renderTerminalProofPng(chromium, title, subtitle, blocks, outFile
 
 module.exports = {
   BASE_URL,
+  STOREFRONT_URL,
+  ADMIN_URL,
   REPO_ROOT,
   SLOWMO_ROOT,
   VIDEOS_DIR,

@@ -1,5 +1,5 @@
 {
-  "collectedAt": "2026-12-01T20:57:49+0700",
+  "collectedAt": "2026-12-01T22:07:18+0700",
   "postgres": {
     "onlineNodes": 6,
     "totalNodes": 6,
@@ -108,10 +108,14 @@
   },
   "minio": {
     "bucket": "techcore-media",
-    "objectCount": 0,
-    "totalBytes": 0,
-    "totalKB": 0.0,
-    "dedup": {}
+    "objectCount": 5,
+    "totalBytes": 671676,
+    "totalKB": 655.93,
+    "dedup": {
+      "uniqueObjects": 2,
+      "totalReferences": 2,
+      "savedDuplicates": 0
+    }
   },
   "staffAccounts": [
     {

@@ -199,6 +199,7 @@ services:
     container_name: techcore-backend
     environment:
       TECHCORE_IN_DOCKER: "1"
+      TECHCORE_APP_MODE: "storefront"
       PG_PASS: techcore_pass
       PG_USER: postgres
       PG_DB: techcore
@@ -210,6 +211,43 @@ services:
       MINIO_BUCKET: techcore-media
     ports:
       - "8080:8080"
+    depends_on:
+      pg-hq:
+        condition: service_healthy
+      pg-cn1:
+        condition: service_healthy
+      pg-cn2:
+        condition: service_healthy
+      pg-cn3:
+        condition: service_healthy
+      pg-cn4:
+        condition: service_healthy
+      pg-cn5:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - techcore-net
+
+  admin:
+    build: .
+    container_name: techcore-admin
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      TECHCORE_APP_MODE: "admin"
+      PG_PASS: techcore_pass
+      PG_USER: postgres
+      PG_DB: techcore
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: techcore_docs
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: techcore_minio
+      MINIO_SECRET_KEY: techcore_minio_pass
+      MINIO_BUCKET: techcore-media
+    ports:
+      - "127.0.0.1:8081:8080"
     depends_on:
       pg-hq:
         condition: service_healthy

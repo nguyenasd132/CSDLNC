@@ -12,7 +12,9 @@ import urllib.error
 import urllib.request
 import uuid
 
-BASE_URL = os.environ.get("TECHCORE_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
+STOREFRONT_URL = os.environ.get("TECHCORE_STOREFRONT_URL", "http://127.0.0.1:8080").rstrip("/")
+ADMIN_URL = os.environ.get("TECHCORE_ADMIN_URL", os.environ.get("TECHCORE_BASE_URL", "http://127.0.0.1:8081")).rstrip("/")
+BASE_URL = ADMIN_URL
 
 ACCOUNTS = {
     "admin": ("admin@techtoyou.vn", "Admin@123"),
@@ -23,8 +25,8 @@ ACCOUNTS = {
 failures = []
 
 
-def req(method: str, path: str, body=None, token: str = "", headers=None):
-    url = f"{BASE_URL}{path}"
+def req(method: str, path: str, body=None, token: str = "", headers=None, base_url: str = None):
+    url = f"{(base_url or BASE_URL).rstrip('/')}{path}"
     hdrs = dict(headers or {})
     data = None
     if body is not None:
@@ -89,13 +91,34 @@ def check(cond: bool, msg: str):
 
 
 def run():
-    print(f"=== RBAC Verification against {BASE_URL} ===")
+    print(f"=== RBAC & Port Isolation Verification (Storefront={STOREFRONT_URL}, Admin={ADMIN_URL}) ===")
+
+    # 0. Storefront Hard Isolation (:8080 must return 404 for all admin/docs/internal paths)
+    print("\n[0] Storefront Hard Isolation (:8080 -> 404 for Admin & Docs)")
+    for sf_method, sf_path, sf_body in [
+        ("GET", "/index.html", None),
+        ("GET", "/app.js", None),
+        ("GET", "/admin", None),
+        ("GET", "/docs", None),
+        ("GET", "/redoc", None),
+        ("GET", "/openapi.json", None),
+        ("POST", "/api/staff/login", {"identifier": "admin@techtoyou.vn", "password": "Admin@123"}),
+        ("GET", "/api/cluster/status", None),
+        ("GET", "/api/bridge/state", None),
+    ]:
+        st_sf, _ = req(sf_method, sf_path, sf_body, base_url=STOREFRONT_URL)
+        check(st_sf == 404, f"Storefront {sf_method} {sf_path} -> 404 (got {st_sf})")
+
+    st_shop, _ = req("GET", "/shop.html", base_url=STOREFRONT_URL)
+    check(st_shop == 200, f"Storefront GET /shop.html -> 200 (got {st_shop})")
 
     # 1. Public endpoints work without token & do not leak internal tables
     print("\n[1] Public Health & Storefront Isolation")
-    st, d = req("GET", "/api/health")
-    check(st == 200 and d.get("ok") is True, "GET /api/health -> 200")
-    st, sf = req("GET", "/api/storefront/state")
+    st, d = req("GET", "/api/health", base_url=STOREFRONT_URL)
+    check(st == 200 and d.get("ok") is True and d.get("appMode") == "storefront", "Storefront /api/health -> 200")
+    st_adm_h, d_adm_h = req("GET", "/api/health", base_url=ADMIN_URL)
+    check(st_adm_h == 200 and d_adm_h.get("ok") is True and d_adm_h.get("appMode") == "admin", "Admin /api/health -> 200")
+    st, sf = req("GET", "/api/storefront/state", base_url=STOREFRONT_URL)
     check(
         st == 200
         and "inventory" in sf

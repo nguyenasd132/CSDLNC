@@ -24,7 +24,9 @@ SLOWMO_ROOT = SCRIPTS_DIR.parent
 SCREENSHOTS_DIR = SLOWMO_ROOT / "screenshots"
 SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-BASE_URL = "http://127.0.0.1:8080"
+STOREFRONT_URL = "http://127.0.0.1:8080"
+ADMIN_URL = "http://127.0.0.1:8081"
+BASE_URL = ADMIN_URL
 
 
 def colima_exec(cmd: str) -> str:
@@ -66,7 +68,7 @@ def psql_exec(container: str, sql: str) -> str:
     return res.stdout.strip()
 
 
-def api_request(method: str, path: str, body: Any = None, token: str = None) -> Tuple[int, float, Any]:
+def api_request(method: str, path: str, body: Any = None, token: str = None, base_url: str = None) -> Tuple[int, float, Any]:
     headers = {}
     data = None
     if body is not None:
@@ -74,7 +76,7 @@ def api_request(method: str, path: str, body: Any = None, token: str = None) -> 
         headers["Content-Type"] = "application/json"
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(f"{BASE_URL}{path}", data=data, headers=headers, method=method)
+    req = urllib.request.Request(f"{(base_url or BASE_URL).rstrip('/')}{path}", data=data, headers=headers, method=method)
     t0 = time.perf_counter()
     with urllib.request.urlopen(req, timeout=30) as resp:
         raw = resp.read().decode("utf-8")
@@ -124,7 +126,7 @@ def collect_demo_stats(admin_token: str) -> Dict[str, Any]:
     )
     mongo_stats = json.loads(mongo_raw)
 
-    unstruct = cluster.get("unstructured", {})
+    unstruct = cluster.get("polyglot", {})
     minio_stats = unstruct.get("minio", {})
     dedup_stats = unstruct.get("dedup", {})
 
@@ -247,7 +249,7 @@ def benchmark_distributed_and_concurrency(admin_token: str) -> Dict[str, Any]:
         return calc_stats(samples, wall_sec=wall), ok_cnt
 
     store_stats, store_ok = run_concurrent(
-        lambda _: api_request("GET", "/api/storefront/state")[:2], 50, 25
+        lambda _: api_request("GET", "/api/storefront/state", base_url=STOREFRONT_URL)[:2], 50, 25
     )
     unified_stats, unified_ok = run_concurrent(
         lambda _: api_request("GET", "/api/unified/search?q=RTX", token=admin_token)[:2], 30, 15

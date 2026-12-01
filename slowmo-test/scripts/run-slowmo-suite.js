@@ -3,6 +3,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 const {
   BASE_URL,
+  STOREFRONT_URL,
   REPO_ROOT,
   SCREENSHOTS_DIR,
   SCRIPTS_DIR,
@@ -521,24 +522,42 @@ async function runScenario4() {
   const tempWebOrders = [];
 
   try {
-    await page.goto(`${BASE_URL}/shop.html`, { waitUntil: 'networkidle' });
+    await page.goto(`${STOREFRONT_URL}/shop.html`, { waitUntil: 'networkidle' });
     await page.locator('#laptop-grid .product-card').first().waitFor({ state: 'visible', timeout: 15000 });
     await pauseResult(page, 1200);
 
-    // Assert storefront isolation (no admin links / no DB jargon)
-    const leakCheck = await page.evaluate(() => {
+    // Assert storefront isolation (no admin links, no DB jargon, and :8080 returns 404 for all admin/docs/internal APIs)
+    const leakCheck = await page.evaluate(async () => {
       const adminLinks = document.querySelectorAll('a[href*="index.html"]').length;
       const bodyText = document.body.innerText || '';
       const badTerms = ['Quản trị ERP', 'Quản trị CSDL', 'PostgreSQL', 'MongoDB', 'MinIO', 'Shard', '3NF'];
       const foundTerms = badTerms.filter((t) => bodyText.toLowerCase().includes(t.toLowerCase()));
-      return { adminLinks, foundTerms };
+      const probes = [
+        ['/index.html', 'GET'],
+        ['/app.js', 'GET'],
+        ['/docs', 'GET'],
+        ['/openapi.json', 'GET'],
+        ['/api/staff/login', 'POST'],
+        ['/api/cluster/status', 'GET'],
+      ];
+      const probeResults = {};
+      for (const [p, m] of probes) {
+        const r = await fetch(p, {
+          method: m,
+          headers: m === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+          body: m === 'POST' ? JSON.stringify({ identifier: 'a', password: 'b' }) : undefined,
+        });
+        probeResults[p] = r.status;
+      }
+      const all404 = Object.values(probeResults).every((st) => st === 404);
+      return { adminLinks, foundTerms, probeResults, all404 };
     });
     recordCase(
       'StorefrontUX',
       'TC-14',
-      'Trang bán hàng tách sạch khỏi trang quản trị CSDL (0 link admin, 0 từ khóa kỹ thuật)',
-      leakCheck.adminLinks === 0 && leakCheck.foundTerms.length === 0,
-      `adminLinks=${leakCheck.adminLinks}, leakedTerms=${JSON.stringify(leakCheck.foundTerms)}`
+      'Trang bán hàng (:8080) tách sạch khỏi cổng quản trị (:8081) — 0 link ERP, 0 leak, /index.html & /docs trả 404',
+      leakCheck.adminLinks === 0 && leakCheck.foundTerms.length === 0 && leakCheck.all404,
+      `adminLinks=${leakCheck.adminLinks}, probes404=${JSON.stringify(leakCheck.probeResults)}`
     );
 
     // Search & filter laptop
@@ -551,10 +570,10 @@ async function runScenario4() {
     await page.locator('#add-detail-cart').waitFor({ state: 'visible', timeout: 15000 });
     await pauseResult(page, 1200);
 
-    // Add to cart & verify natural toast
+    // Add to cart & verify natural toast (read clean text from #store-toast-msg)
     await hlClick(page, '#add-detail-cart');
     await page.locator('#store-toast').waitFor({ state: 'visible', timeout: 8000 });
-    const addToast = await page.locator('#store-toast').innerText();
+    const addToast = (await page.locator('#store-toast-msg').innerText()).trim();
     await pauseResult(page, 1200);
     recordCase(
       'StorefrontUX',
@@ -587,7 +606,7 @@ async function runScenario4() {
     const checkoutText = await page.locator('#cart-left-panel').innerText();
     const orderMatch = checkoutText.match(/DH-WEB-\d+/);
     if (orderMatch) tempWebOrders.push(orderMatch[0]);
-    const toastCo = await page.locator('#store-toast').innerText().catch(() => '');
+    const toastCo = await page.locator('#store-toast-msg').innerText().catch(() => '');
     const naturalCheckout =
       checkoutText.includes('Đặt hàng thành công') &&
       !checkoutText.includes('Admin ERP') &&
@@ -601,7 +620,7 @@ async function runScenario4() {
     );
 
     // Customer account login -> order history -> warranty
-    await page.goto(`${BASE_URL}/account.html`, { waitUntil: 'networkidle' });
+    await page.goto(`${STOREFRONT_URL}/account.html`, { waitUntil: 'networkidle' });
     await hlClick(page, '#open-auth-btn');
     await page.locator('#form-login').waitFor({ state: 'visible' });
     await hlFill(page, '#form-login input >> nth=0', '0908 412 889');

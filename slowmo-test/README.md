@@ -39,7 +39,7 @@ slowmo-test/
 
 ## Chạy lại kiểm thử & benchmark (tùy chọn)
 
-Đảm bảo cụm Docker (`docker compose up -d`) đang chạy ở cổng `8080`, sau đó:
+Đảm bảo cụm Docker (`docker compose up -d`) đang chạy (`Storefront` ở `:8080`, `Admin ERP` ở `:8081`), sau đó:
 
 ```bash
 cd slowmo-test/scripts

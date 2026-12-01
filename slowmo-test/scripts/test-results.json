@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-01T13:54:46.474Z",
-  "finishedAt": "2026-12-01T13:55:34.839Z",
+  "startedAt": "2026-12-01T15:06:23.644Z",
+  "finishedAt": "2026-12-01T15:07:17.797Z",
   "total": 21,
   "passed": 21,
   "failed": 0,
@@ -22,8 +22,8 @@
     },
     "scenario4": {
       "filename": "04-chuc-nang-web-va-tach-giao-dien.webm",
-      "sizeBytes": 8900129,
-      "sizeMB": 8.49
+      "sizeBytes": 9093178,
+      "sizeMB": 8.67
     },
     "scenario5": {
       "filename": "05-phan-quyen-3-vai-tro.webm",
@@ -126,23 +126,23 @@
     {
       "group": "StorefrontUX",
       "id": "TC-14",
-      "name": "Trang bán hàng tách sạch khỏi trang quản trị CSDL (0 link admin, 0 từ khóa kỹ thuật)",
+      "name": "Trang bán hàng (:8080) tách sạch khỏi cổng quản trị (:8081) — 0 link ERP, 0 leak, /index.html & /docs trả 404",
       "status": "PASS",
-      "detail": "adminLinks=0, leakedTerms=[]"
+      "detail": "adminLinks=0, probes404={\"/index.html\":404,\"/app.js\":404,\"/docs\":404,\"/openapi.json\":404,\"/api/staff/login\":404,\"/api/cluster/status\":404}"
     },
     {
       "group": "StorefrontUX",
       "id": "TC-15",
       "name": "Xem chi tiết & thêm Laptop vào giỏ hàng với thông báo tự nhiên",
       "status": "PASS",
-      "detail": "check_circle\nĐã thêm \"ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070\" vào giỏ hàng!"
+      "detail": "Đã thêm \"ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070\" vào giỏ hàng!"
     },
     {
       "group": "StorefrontUX",
       "id": "TC-16",
       "name": "Đặt hàng thành công với thông báo thân thiện, không lộ thông tin nội bộ",
       "status": "PASS",
-      "detail": "DH-WEB-240"
+      "detail": "DH-WEB-302"
     },
     {
       "group": "StorefrontUX",
