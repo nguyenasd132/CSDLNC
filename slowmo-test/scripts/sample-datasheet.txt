@@ -1,0 +1,9 @@
+TechToYou Technical Datasheet (MinIO S3 + MongoDB Verification)
+==================================================================
+SKU: LAP-ROG16G
+Model: ASUS ROG Zephyrus G16 OLED (2026 QA Verification)
+Display: 16-inch 2.5K 240Hz OLED, 100% DCI-P3, G-Sync
+GPU: NVIDIA GeForce RTX 4070 Laptop 8GB GDDR6 (105W Max TGP + MUX Switch)
+Thermal: ROG Intelligent Cooling Vapor Chamber + Tri-Fan + Liquid Metal
+Wireless: Wi-Fi 6E + Bluetooth 5.3
+Verification: Stored in MinIO bucket techcore-media with SHA-256 content-addressing.

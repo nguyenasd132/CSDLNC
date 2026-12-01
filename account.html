@@ -96,10 +96,6 @@
             <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
             <span>Tra cứu đơn hàng</span>
           </button>
-          <a href="index.html" class="utility-link highlight">
-            <span class="material-symbols-outlined" aria-hidden="true">database</span>
-            <span>Quản trị ERP / CSDL</span>
-          </a>
         </div>
         <div class="utility-links">
           <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
@@ -581,7 +577,7 @@
             const valid = end ? end >= new Date() : true;
             const state = s.status === 'BaoHanh' ? ['Đang bảo hành sửa chữa', 'badge-info'] : (valid ? ['Còn bảo hành', 'badge-success'] : ['Hết hạn', 'badge-error']);
             return `<tr><td class="mono" style="color:#0369A1;">${esc(s.serial)}</td><td class="wrap fw-600">${esc(findProduct(s.sku)?.name || s.sku)}</td><td>${esc(s.soldDate)}</td><td>${esc(s.warrantyEnd)}</td><td><span class="badge ${state[1]}">${state[0]}</span></td></tr>`;
-          }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;white-space:normal;">${serials.length ? 'Không tìm thấy thiết bị khớp từ khóa.' : 'Chưa có thiết bị nào được cấp Serial. Serial được cấp khi đơn hàng được duyệt và xuất kho tại ERP.'}</td></tr>`;
+          }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;white-space:normal;">${serials.length ? 'Không tìm thấy thiết bị khớp từ khóa.' : 'Chưa có thiết bị nào được cấp Serial. Serial sẽ hiển thị ngay khi đơn hàng được xuất kho.'}</td></tr>`;
         };
         document.getElementById('war-q').oninput = e => { warrantyQuery = e.target.value; draw(); };
         draw();

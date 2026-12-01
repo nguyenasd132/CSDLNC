@@ -1,0 +1,3 @@
+TechToYou QA Unified Lifecycle Unique Datasheet (LAP-DEMO-QA01)
+Unique-Token: QA-UNIFIED-LIFECYCLE-2026-PG-MONGO-MINIO
+This file verifies end-to-end MinIO upload, MongoDB media_assets linking, PG media_registry sync, and clean deletion integrity.

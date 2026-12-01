@@ -335,6 +335,8 @@ def upsert_unstructured_record(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
     if payload.get("diagnostics") is not None:
         doc_set["diagnostics"] = payload["diagnostics"]
+    if payload.get("specs") is not None:
+        doc_set["specs"] = payload["specs"]
     if payload.get("author"):
         doc_set["author"] = payload["author"]
 
@@ -353,6 +355,27 @@ def get_unstructured_record(entity_type: str, entity_id: str) -> Optional[Dict[s
         {"entity_type": entity_type, "entity_id": entity_id},
         {"_id": 0},
     )
+
+
+def get_media_assets_for_entity(entity_type: str, entity_id: str) -> List[Dict[str, Any]]:
+    med_col = get_mongo_db()["media_assets"]
+    out: List[Dict[str, Any]] = []
+    for m in med_col.find(
+        {"linked_entities": {"$elemMatch": {"entity_type": entity_type, "entity_id": entity_id}}},
+        {"_id": 0},
+    ):
+        out.append({
+            "sha256": m["sha256"],
+            "url": f"/api/media/hash/{m['sha256']}",
+            "objectKey": m.get("object_key", ""),
+            "filename": m.get("filename", ""),
+            "mimeType": m.get("mime_type", "application/octet-stream"),
+            "sizeBytes": m.get("size_bytes", 0),
+            "caption": m.get("caption", ""),
+            "tags": m.get("tags", []),
+            "updatedAt": m.get("updated_at", ""),
+        })
+    return out
 
 
 def seed_unstructured_defaults():
@@ -468,6 +491,8 @@ def unified_search(
     branch_code: str = "ALL",
     entity_type: str = "ALL",
     bridge_state: Optional[Dict[str, Any]] = None,
+    allowed_branches: Optional[List[str]] = None,
+    allowed_entity_types: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Federated search merging:
@@ -479,8 +504,18 @@ def unified_search(
     rec_col = db["unstructured_records"]
     med_col = db["media_assets"]
     kw = (q or "").strip()
+    allowed_br_set = set(allowed_branches) if allowed_branches is not None else None
+    allowed_type_set = set(allowed_entity_types) if allowed_entity_types is not None else None
 
     records_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    def _is_entry_allowed(etype: str, br: Optional[str]) -> bool:
+        if allowed_type_set is not None and etype not in allowed_type_set:
+            return False
+        if allowed_br_set is not None and etype != "product":
+            if br and br not in allowed_br_set:
+                return False
+        return True
 
     def ensure_entry(etype: str, eid: str) -> Dict[str, Any]:
         k = (etype, eid)
@@ -502,8 +537,17 @@ def unified_search(
     mongo_filter: Dict[str, Any] = {}
     if branch_code and branch_code != "ALL":
         mongo_filter["branch_code"] = branch_code
+    elif allowed_br_set is not None:
+        mongo_filter["$or"] = [
+            {"entity_type": "product"},
+            {"branch_code": {"$in": list(allowed_br_set)}},
+        ]
     if entity_type and entity_type != "ALL":
+        if allowed_type_set is not None and entity_type not in allowed_type_set:
+            return {"query": kw, "count": 0, "results": []}
         mongo_filter["entity_type"] = entity_type
+    elif allowed_type_set is not None:
+        mongo_filter["entity_type"] = {"$in": list(allowed_type_set)}
 
     mongo_hits: List[Dict[str, Any]] = []
     if kw:
@@ -565,6 +609,8 @@ def unified_search(
                     continue
                 if entity_type != "ALL" and etype != entity_type:
                     continue
+                if not _is_entry_allowed(etype, link.get("branch_code")):
+                    continue
                 ent = ensure_entry(etype, eid)
                 ent["branch"] = link.get("branch_code") or ent["branch"]
                 if "MinIO (SHA-256)" not in ent["matchSources"]:
@@ -595,6 +641,7 @@ def unified_search(
             "notes": doc.get("notes", ""),
             "tags": doc.get("tags", []),
             "diagnostics": doc.get("diagnostics"),
+            "specs": doc.get("specs"),
             "author": doc.get("author"),
             "updatedAt": doc.get("updated_at"),
         }
@@ -608,7 +655,7 @@ def unified_search(
                 })
 
     # 2. Search PostgreSQL Structured Tables (pg_trgm + tsvector products)
-    if kw and entity_type in ("ALL", "product"):
+    if kw and entity_type in ("ALL", "product") and (allowed_type_set is None or "product" in allowed_type_set):
         with connect_hq() as hq:
             pg_prods = fetch_all(
                 hq,
@@ -691,6 +738,7 @@ def unified_search(
                     "notes": mongo_doc.get("notes", ""),
                     "tags": mongo_doc.get("tags", []),
                     "diagnostics": mongo_doc.get("diagnostics"),
+                    "specs": mongo_doc.get("specs"),
                     "author": mongo_doc.get("author"),
                     "updatedAt": mongo_doc.get("updated_at"),
                 }
@@ -742,6 +790,8 @@ def unified_search(
                 if not any("PostgreSQL" in s for s in ent["matchSources"]):
                     ent["matchSources"].append("PostgreSQL (3NF)")
 
+        if not _is_entry_allowed(etype, ent.get("branch")):
+            continue
         results.append(ent)
 
     results.sort(key=lambda x: x["score"], reverse=True)
@@ -808,3 +858,63 @@ def get_unstructured_cluster_stats() -> Dict[str, Any]:
             "savedDuplicates": max(0, pg_media_info["totalRefs"] - pg_media_info["uniqueFiles"]),
         },
     }
+
+
+def cleanup_unstructured_for_entity(entity_type: str, entity_id: str) -> Dict[str, Any]:
+    """Remove unstructured MongoDB records and orphan MinIO/media_registry objects when an entity is deleted."""
+    records_deleted = 0
+    media_removed = 0
+    try:
+        db = get_mongo_db()
+        mc = get_minio_client()
+        res = db["unstructured_records"].delete_many(
+            {"entity_type": entity_type, "entity_id": entity_id}
+        )
+        records_deleted = int(res.deleted_count or 0)
+
+        med_col = db["media_assets"]
+        linked_docs = list(
+            med_col.find(
+                {
+                    "linked_entities": {
+                        "$elemMatch": {"entity_type": entity_type, "entity_id": entity_id}
+                    }
+                }
+            )
+        )
+        for doc in linked_docs:
+            med_col.update_one(
+                {"_id": doc["_id"]},
+                {"$pull": {"linked_entities": {"entity_type": entity_type, "entity_id": entity_id}}},
+            )
+            updated = med_col.find_one({"_id": doc["_id"]})
+            remaining_links = (updated or {}).get("linked_entities") or []
+            sha = doc.get("sha256")
+            if not remaining_links:
+                obj_key = doc.get("object_key")
+                if obj_key:
+                    try:
+                        mc.remove_object(MINIO_BUCKET, obj_key)
+                    except Exception:
+                        pass
+                med_col.delete_one({"_id": doc["_id"]})
+                if sha:
+                    try:
+                        with connect_hq() as hq:
+                            execute(hq, "DELETE FROM media_registry WHERE sha256 = %s", (sha,))
+                    except Exception:
+                        pass
+                media_removed += 1
+            elif sha:
+                try:
+                    with connect_hq() as hq:
+                        execute(
+                            hq,
+                            "UPDATE media_registry SET ref_count = %s WHERE sha256 = %s",
+                            (len(remaining_links), sha),
+                        )
+                except Exception:
+                    pass
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "recordsDeleted": records_deleted, "mediaRemoved": media_removed}
+    return {"ok": True, "recordsDeleted": records_deleted, "mediaRemoved": media_removed}

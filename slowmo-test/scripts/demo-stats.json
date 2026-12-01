@@ -1,0 +1,145 @@
+{
+  "collectedAt": "2026-12-01T20:57:49+0700",
+  "postgres": {
+    "onlineNodes": 6,
+    "totalNodes": 6,
+    "fdwPartitionsCount": 15,
+    "nodes": [
+      {
+        "node": "pg-hq",
+        "role": "HQ Master + postgres_fdw",
+        "branchCode": "HQ-MASTER",
+        "online": true,
+        "counts": {
+          "products": 33,
+          "customers": 7,
+          "transfers": 2
+        }
+      },
+      {
+        "node": "pg-cn1",
+        "role": "Shard CN1 (HCM01)",
+        "branchCode": "CN-HCM01",
+        "online": true,
+        "counts": {
+          "orders": 1,
+          "inventorySkus": 33,
+          "inventoryUnits": 399,
+          "serials": 6,
+          "warranties": 1,
+          "replicatedProducts": 33
+        }
+      },
+      {
+        "node": "pg-cn2",
+        "role": "Shard CN2 (HCM02)",
+        "branchCode": "CN-HCM02",
+        "online": true,
+        "counts": {
+          "orders": 1,
+          "inventorySkus": 33,
+          "inventoryUnits": 227,
+          "serials": 2,
+          "warranties": 0,
+          "replicatedProducts": 33
+        }
+      },
+      {
+        "node": "pg-cn3",
+        "role": "Shard CN3 (HN01)",
+        "branchCode": "CN-HN01",
+        "online": true,
+        "counts": {
+          "orders": 1,
+          "inventorySkus": 33,
+          "inventoryUnits": 303,
+          "serials": 5,
+          "warranties": 1,
+          "replicatedProducts": 33
+        }
+      },
+      {
+        "node": "pg-cn4",
+        "role": "Shard CN4 (HN02)",
+        "branchCode": "CN-HN02",
+        "online": true,
+        "counts": {
+          "orders": 1,
+          "inventorySkus": 33,
+          "inventoryUnits": 172,
+          "serials": 3,
+          "warranties": 0,
+          "replicatedProducts": 33
+        }
+      },
+      {
+        "node": "pg-cn5",
+        "role": "Shard CN5 (DN01)",
+        "branchCode": "CN-DN01",
+        "online": true,
+        "counts": {
+          "orders": 1,
+          "inventorySkus": 33,
+          "inventoryUnits": 117,
+          "serials": 1,
+          "warranties": 0,
+          "replicatedProducts": 33
+        }
+      }
+    ]
+  },
+  "mongodb": {
+    "unstructured_records": 6,
+    "media_assets": 2,
+    "rec_indexes": [
+      "_id_",
+      "unstructured_fts_idx",
+      "entity_unique_idx",
+      "branch_updated_idx",
+      "tags_multikey_idx"
+    ],
+    "med_indexes": [
+      "_id_",
+      "media_sha256_unique",
+      "media_sha256_hashed",
+      "media_entity_multikey",
+      "media_tags_multikey"
+    ]
+  },
+  "minio": {
+    "bucket": "techcore-media",
+    "objectCount": 0,
+    "totalBytes": 0,
+    "totalKB": 0.0,
+    "dedup": {}
+  },
+  "staffAccounts": [
+    {
+      "staffId": "ADMIN-01",
+      "email": "admin@techtoyou.vn",
+      "name": "Quản trị viên Hệ thống",
+      "rbacRole": "admin",
+      "region": "ALL",
+      "branch": "HCM01",
+      "isActive": true
+    },
+    {
+      "staffId": "NV-02",
+      "email": "kythuat@techtoyou.vn",
+      "name": "Nguyễn Gia Bảo",
+      "rbacRole": "ky_thuat_vien",
+      "region": "NAM",
+      "branch": "HCM01",
+      "isActive": true
+    },
+    {
+      "staffId": "NV-05",
+      "email": "nhanvien@techtoyou.vn",
+      "name": "Phạm Thu Hà",
+      "rbacRole": "nhan_vien",
+      "region": "BAC",
+      "branch": "HN01",
+      "isActive": true
+    }
+  ]
+}

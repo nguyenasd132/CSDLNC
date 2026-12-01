@@ -12,7 +12,44 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app" class="app-shell">
+  <!-- Staff Login Gate -->
+  <section id="auth-gate" class="auth-gate">
+    <div class="card auth-gate-card">
+      <div class="auth-gate-brand">
+        <div class="auth-gate-logo" aria-hidden="true">
+          <span class="material-symbols-outlined icon-fill" style="font-size:24px;">shield_person</span>
+        </div>
+        <div>
+          <h1 class="font-display" style="margin:0;font-size:24px;line-height:1.15;">TechToYou ERP</h1>
+          <div class="muted">Đăng nhập Hệ thống Quản trị &amp; Phân quyền RBAC</div>
+        </div>
+      </div>
+
+      <div id="auth-gate-error" class="auth-gate-error hidden"></div>
+
+      <form id="auth-gate-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="field-group">
+          <label class="field-label" for="gate-identifier">Email hoặc Mã nhân viên</label>
+          <input id="gate-identifier" type="text" required autocomplete="username" placeholder="VD: admin@techtoyou.vn" class="text-input" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="gate-password">Mật khẩu</label>
+          <input id="gate-password" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu..." class="text-input" />
+        </div>
+        <button id="gate-submit-btn" type="submit" class="btn btn-primary btn-lg full-width">
+          <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">login</span>
+          <span>Đăng nhập hệ thống</span>
+        </button>
+      </form>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;">
+        <span class="muted">Chỉ dành cho nhân sự nội bộ</span>
+        <a href="shop.html" class="link-btn">Về trang bán hàng →</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="app" class="app-shell hidden">
     <!-- Mobile Header -->
     <header class="mobile-header">
       <div class="mobile-brand">
@@ -53,70 +90,60 @@
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">dashboard</span>
               <span>Tổng quan &amp; Thống kê</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="inventory" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">inventory_2</span>
               <span>Sản phẩm &amp; Tồn kho</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="orders" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">receipt_long</span>
               <span>Đơn hàng &amp; Xác nhận</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="pc-templates" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">desktop_windows</span>
-              <span>Tạo PC mẫu đăng bán</span>
+              <span>Cấu hình PC mẫu</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="partners" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">group</span>
               <span>Khách hàng &amp; NCC</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="branches" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">storefront</span>
               <span>Chi nhánh &amp; Nhân sự</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="warranty" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">verified_user</span>
               <span>Bảo hành &amp; Serial</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="unified" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">manage_search</span>
               <span>Tra cứu Hợp nhất</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="rbac" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">shield_person</span>
-              <span>Phân quyền &amp; Vai trò</span>
+              <span>Phân quyền &amp; Tài khoản</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
           <button type="button" data-tab="cluster" class="nav-btn">
             <span class="nav-btn-label">
               <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">dns</span>
-              <span>Cụm Phân tán DB</span>
+              <span>Giám sát &amp; Demo CSDL</span>
             </span>
-            <span class="nav-lock hidden material-symbols-outlined" aria-hidden="true">lock</span>
           </button>
         </nav>
       </div>
@@ -129,6 +156,10 @@
         <button id="theme-toggle-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">contrast</span>
           <span>Giao diện Sáng / Tối</span>
+        </button>
+        <button id="staff-logout-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
+          <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">logout</span>
+          <span>Đăng xuất</span>
         </button>
         <a href="shop.html" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">arrow_back</span>
@@ -148,11 +179,11 @@
         <div class="topbar-actions">
           <select id="branch-select" aria-label="Lọc theo chi nhánh" class="select-input" style="width:auto;">
             <option value="ALL">Tất cả chi nhánh (5 CN)</option>
-            <option value="HCM01">CN-HCM01 · Quận 1, TP.HCM</option>
-            <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM</option>
-            <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội</option>
-            <option value="HN02">CN-HN02 · Hai Bà Trưng, HN</option>
-            <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng</option>
+            <option value="HCM01">CN-HCM01 · Quận 1, TP.HCM (Nam)</option>
+            <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM (Nam)</option>
+            <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội (Bắc)</option>
+            <option value="HN02">CN-HN02 · Hai Bà Trưng, HN (Bắc)</option>
+            <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng (Trung)</option>
           </select>
 
           <button id="open-transfer-btn" type="button" class="btn btn-outline btn-sm">
@@ -171,22 +202,14 @@
           </button>
 
           <div class="admin-profile">
-            <div class="avatar">QT</div>
+            <div class="avatar" id="user-avatar-initials">QT</div>
             <div>
-              <div class="user-name">Quản trị viên</div>
-              <div class="user-role">admin@techtoyou.vn</div>
+              <div class="user-name" id="topbar-user-name">Quản trị viên</div>
+              <div class="user-role" id="topbar-user-meta">admin@techtoyou.vn</div>
             </div>
           </div>
         </div>
       </header>
-
-      <div id="role-preview-banner" class="hidden" style="margin:14px 24px 0;padding:10px 14px;border-radius:10px;background:var(--surface-low);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
-          <span class="material-symbols-outlined" style="font-size:18px;color:var(--warning);" aria-hidden="true">verified_user</span>
-          <span id="role-preview-text" class="fw-600">Đang đăng nhập phiên vai trò hạn chế</span>
-        </div>
-        <button id="switch-admin-auth-btn" type="button" class="btn btn-outline btn-sm">Đăng nhập Quản trị viên</button>
-      </div>
 
       <div id="view-container" class="view-container"></div>
     </main>

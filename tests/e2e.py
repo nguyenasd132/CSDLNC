@@ -6,6 +6,7 @@ Admin ERP (Overview, Inventory CRUD, POS, Transfers, Partners, Branches, RMA),
 Cross-Page localStorage Sync, and Responsive Viewport Overflow Checks.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -24,13 +25,34 @@ def wait_for_backend():
         try:
             with urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=2) as resp:
                 if resp.status == 200:
-                    req = urllib.request.Request(f"{BASE_URL}/api/cluster/reset", method="POST")
+                    login_req = urllib.request.Request(
+                        f"{BASE_URL}/api/staff/login",
+                        data=json.dumps({"identifier": "admin@techtoyou.vn", "password": "Admin@123"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(login_req, timeout=10) as lr:
+                        token = json.loads(lr.read().decode("utf-8"))["token"]
+                    req = urllib.request.Request(
+                        f"{BASE_URL}/api/cluster/reset",
+                        headers={"Authorization": f"Bearer {token}"},
+                        method="POST",
+                    )
                     with urllib.request.urlopen(req, timeout=30) as r2:
                         if r2.status == 200:
                             return
         except Exception:
             time.sleep(0.5)
     raise RuntimeError("FastAPI backend did not become ready in time")
+
+
+def staff_login_ui(page, email, password):
+    page.locator("#gate-identifier").wait_for(state="visible", timeout=5000)
+    page.locator("#gate-identifier").fill(email)
+    page.locator("#gate-password").fill(password)
+    page.locator("#gate-submit-btn").click()
+    page.locator("#app").wait_for(state="visible", timeout=8000)
+    wait_sync(page)
 
 
 def wait_sync(page):
@@ -295,6 +317,7 @@ def run_tests():
             # ------------------------------------------------------------------
             print("\n[Scenario 5] Admin ERP Dashboard (index.html)")
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            staff_login_ui(page, "admin@techtoyou.vn", "Admin@123")
 
             # Live Distributed PostgreSQL DB pill & Overview KPI checks
             pill_txt = page.locator(".db-status-pill").inner_text()
@@ -496,43 +519,45 @@ def run_tests():
             page.locator('.nav-btn[data-tab="warranty"]').click()
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "RMA ticket & status survive F5 reload")
 
-            # RBAC: Matrix toggle while Admin -> Switch to Sales -> verify Topbar guards, auto-redirect & persistence across F5 -> Auth PIN restore
+            # RBAC: Matrix + Account Creation + Role Login & UI/Route Guard for nhan_vien & ky_thuat_vien
             page.locator('.nav-btn[data-tab="rbac"]').click()
             check(page.locator(".role-card").count() == 3, "RBAC renders 3 role cards")
-            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
-            check(page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').is_checked(), "RBAC matrix checkbox toggles ON cleanly")
-            page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
-            page.locator('.role-switch-btn[data-role-switch="tech"]').click()
-            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Role switched to Tech")
-            check(page.locator("#open-pos-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar POS button hidden for Tech")
-            check(page.locator("#open-transfer-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar Transfer button hidden for Tech")
-            check(page.locator('.nav-btn[data-tab="rbac"]').evaluate("el => el.classList.contains('locked')"), "RBAC tab locked for Tech")
-            page.locator('.nav-btn[data-tab="rbac"]').click()
-            check("không có quyền" in page.locator("#toast-msg").inner_text(), "Locked tab click shows error toast")
-            page.reload(wait_until="networkidle")
-            page.wait_for_selector("#sidebar-role-tag")
-            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Restricted role persists across F5 reload")
-
-            # Staff login via #switch-admin-auth-btn using newly created staff email + password
-            page.locator("#switch-admin-auth-btn").click()
-            page.locator("#staff-login-id").fill("test.nv@techtoyou.vn")
-            page.locator("#admin-pin-input").fill("nvpass123")
-            page.locator('#admin-auth-form button[type="submit"]').click()
+            page.locator("#open-create-staff-acc-btn").click()
+            page.locator('#create-staff-acc-form input[name="staffId"]').fill("NV-99")
+            page.locator('#create-staff-acc-form input[name="name"]').fill("Nhân Viên RBAC")
+            page.locator('#create-staff-acc-form input[name="email"]').fill("rbac.nv@techtoyou.vn")
+            page.locator('#create-staff-acc-form input[name="password"]').fill("nvpass123")
+            page.locator('#create-staff-acc-form select[name="rbacRole"]').select_option("nhan_vien")
+            page.locator('#create-staff-acc-form select[name="branch"]').select_option("HN01")
+            page.locator('#create-staff-acc-form button[type="submit"]').click()
             page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
-            wait_sync(page)
-            role_tag_txt = page.locator("#sidebar-role-tag").inner_text()
-            check("NHÂN VIÊN BÁN HÀNG" in role_tag_txt, f"Staff login switches to assigned RBAC role (got: {role_tag_txt})")
 
-            # Try clicking Admin profile without PIN -> requires auth modal -> wrong PIN blocked -> correct PIN restores Admin
-            page.locator(".admin-profile").click()
-            page.locator("#staff-login-id").fill("")
-            page.locator("#admin-pin-input").fill("wrongpin")
-            page.locator('#admin-auth-form button[type="submit"]').click()
-            check("Sai mật khẩu" in page.locator("#toast-msg").inner_text(), "Wrong Admin PIN rejected")
-            page.locator("#staff-login-id").fill("")
-            page.locator("#admin-pin-input").fill("admin123")
-            page.locator('#admin-auth-form button[type="submit"]').click()
-            check(page.locator(".nav-btn.locked").count() == 0, "Admin PIN auth restores full Admin privileges")
+            # Test ky_thuat_vien UI Guard + URL Guard
+            page.locator("#staff-logout-btn").click()
+            staff_login_ui(page, "kythuat@techtoyou.vn", "KyThuat@123")
+            check(page.locator("#open-pos-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar POS button hidden for ky_thuat_vien")
+            check(page.locator("#open-add-sku-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar Add SKU button hidden for ky_thuat_vien")
+            check(page.locator('.nav-btn[data-tab="cluster"]').evaluate("el => el.classList.contains('hidden')"), "Cluster tab hidden for ky_thuat_vien")
+            check(page.locator('.nav-btn[data-tab="orders"]').evaluate("el => el.classList.contains('hidden')"), "Orders tab hidden for ky_thuat_vien")
+            page.goto(f"{BASE_URL}/index.html#cluster", wait_until="networkidle")
+            check("index.html#inventory" in page.url, f"Direct #cluster URL redirects ky_thuat_vien to default tab (url={page.url})")
+            check("không có quyền" in page.locator("#toast-msg").inner_text(), "Unauthorized URL redirect displays Vietnamese warning toast")
+
+            # Test nhan_vien UI Guard + Region scope + URL Guard
+            page.locator("#staff-logout-btn").click()
+            staff_login_ui(page, "nhanvien@techtoyou.vn", "NhanVien@123")
+            check(page.locator("#open-add-sku-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar Add SKU hidden for nhan_vien")
+            check(page.locator('.nav-btn[data-tab="rbac"]').evaluate("el => el.classList.contains('hidden')"), "RBAC tab hidden for nhan_vien")
+            check(page.locator('.nav-btn[data-tab="warranty"]').evaluate("el => el.classList.contains('hidden')"), "Warranty tab hidden for nhan_vien")
+            branch_opts = page.locator("#branch-select option").all_inner_texts()
+            check(len(branch_opts) == 2 and all("HN" in o for o in branch_opts), f"nhan_vien BAC branch-select scoped to HN01/HN02 ({branch_opts})")
+            page.goto(f"{BASE_URL}/index.html#rbac", wait_until="networkidle")
+            check("index.html#orders" in page.url, f"Direct #rbac URL redirects nhan_vien to default tab (url={page.url})")
+
+            # Restore Admin login for remaining scenarios
+            page.locator("#staff-logout-btn").click()
+            staff_login_ui(page, "admin@techtoyou.vn", "Admin@123")
+            check(page.locator('.nav-btn.hidden').count() == 0, "Admin sees all navigation tabs")
 
             # ------------------------------------------------------------------
             # SCENARIO 6: Responsive Overflow Checks (Desktop 1366 & Mobile 390)
@@ -594,6 +619,10 @@ def run_tests():
             page.locator("#cluster-routine-output", has_text="Không đủ tồn kho").wait_for(state="visible", timeout=5000)
             check("Không đủ tồn kho" in page.locator("#cluster-routine-output").inner_text(), "Live test of trg_shard_guard_inventory blocks negative stock")
 
+            with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+                page.locator('.cluster-demo-btn[data-mode="fault_tolerance"]').click()
+            check("Autonomous Read/Write OK" in page.locator("#view-container").inner_text(), "Fault tolerance demo checks all 5 branch shards")
+
             browser.close()
 
             # Verify cross-browser persistence directly from PostgreSQL (fresh browser instance with empty localStorage)
@@ -603,6 +632,7 @@ def run_tests():
             fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))
             fresh_page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {fresh_page.url}: {msg.text}") if msg.type == "error" else None)
             fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            staff_login_ui(fresh_page, "admin@techtoyou.vn", "Admin@123")
             fresh_page.locator('.nav-btn[data-tab="orders"]').click()
             fresh_orders_txt = fresh_page.locator("#view-container").inner_text()
             check("DH-WEB-" in fresh_orders_txt and "Đã hủy" in fresh_orders_txt, "Fresh browser with empty localStorage loads persisted DH-WEB & cancelled order from PostgreSQL")
@@ -647,7 +677,7 @@ def run_tests():
             fresh_page.locator("#buy-now-btn").click()
             fresh_page.locator("#co-name").wait_for(state="visible")
             check(fresh_page.locator("#co-name").input_value() == "Khách Test Hồ Sơ" and "12 Nguyễn Huệ" in fresh_page.locator("#co-address").input_value(), "Checkout prefilled from logged-in profile")
-            with fresh_page.expect_response(lambda r: "/api/bridge/sync" in r.url and r.status == 200):
+            with fresh_page.expect_response(lambda r: "/api/storefront/checkout" in r.url and r.status == 200):
                 fresh_page.locator('#checkout-form button[type="submit"]').click()
             check("Hạng Kim Cương" in fresh_page.locator("#open-auth-btn").inner_text(), "Header auto-upgrades tier to Kim Cương after >= 100M order")
             fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
@@ -686,6 +716,7 @@ def run_tests():
             check("SN-NV4070S-8821" in fresh_page.locator("#acc-panel").inner_text(), "Warranty tab displays KH-001 shard serial SN-NV4070S-8821")
 
             fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            staff_login_ui(fresh_page, "admin@techtoyou.vn", "Admin@123")
 
             # ------------------------------------------------------------------
             # SCENARIO 8: Polyglot Unified Management (PostgreSQL + MongoDB + MinIO + SHA-256)
@@ -725,9 +756,10 @@ def run_tests():
 
             # Verify SHA-256 Content Deduplication on repeated upload
             dedup_res = fresh_page.evaluate("""async () => {
+              const tok = localStorage.getItem('techcore_staff_token') || '';
               const b64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-              const r1 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel1.png', entityType:'product', entityId:'GPU-NV4070S', tags:['pixel'] }) }).then(r=>r.json());
-              const r2 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel2.png', entityType:'product', entityId:'CPU-AMD7800X3D', tags:['pixel'] }) }).then(r=>r.json());
+              const r1 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json', 'Authorization': 'Bearer ' + tok}, body: JSON.stringify({ dataUrl: b64, filename:'pixel1.png', entityType:'product', entityId:'GPU-NV4070S', tags:['pixel'] }) }).then(r=>r.json());
+              const r2 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json', 'Authorization': 'Bearer ' + tok}, body: JSON.stringify({ dataUrl: b64, filename:'pixel2.png', entityType:'product', entityId:'CPU-AMD7800X3D', tags:['pixel'] }) }).then(r=>r.json());
               return { sameHash: r1.sha256 === r2.sha256, d1: r1.deduplicated, d2: r2.deduplicated, ref2: r2.refCount };
             }""")
             check(dedup_res["sameHash"] and dedup_res["d2"] and dedup_res["ref2"] >= 2, f"SHA-256 deduplicates identical uploads on MinIO ({dedup_res})")

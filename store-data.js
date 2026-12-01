@@ -544,7 +544,7 @@ function syncStoreToBackend(snapshot) {
     orderBuildPhotos: snapshot.orderBuildPhotos
   };
   _storeSyncChain = _storeSyncChain.then(() =>
-    fetch('/api/bridge/sync', {
+    fetch('/api/storefront/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -570,7 +570,7 @@ function hydrateStoreFromBackend(forceRefresh = false) {
   if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
     return Promise.resolve(false);
   }
-  const run = () => fetch('/api/bridge/state', { cache: 'no-store' })
+  const run = () => fetch('/api/storefront/state', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(remote => {
       if (!remote || remote.clusterMode !== 'postgres_distributed') return false;

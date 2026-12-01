@@ -1,7 +1,9 @@
+import hashlib
 import json
+import os
 import time
 import psycopg2
-from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID, PG_DB, PG_PASS, PG_USER, get_hq_dsn, get_branch_dsn
+from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID, PG_DB, PG_PASS, PG_USER, get_hq_dsn, get_branch_dsn, normalize_region, normalize_role
 from backend.db import connect_hq, connect_branch, execute, fetch_one
 from backend import seed_data
 
@@ -35,12 +37,16 @@ CREATE TABLE IF NOT EXISTS customers (
     email       TEXT,
     province    TEXT,
     address     TEXT,
+    region      TEXT,
+    branch_code VARCHAR(15),
     password_hash TEXT,
     tier        TEXT NOT NULL DEFAULT 'Thành viên',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS address TEXT;
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS province TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS region TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS branch_code VARCHAR(15);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS password_hash TEXT;
 
 CREATE TABLE IF NOT EXISTS products (
@@ -113,8 +119,18 @@ CREATE TABLE IF NOT EXISTS staff_accounts (
     staff_id      VARCHAR(20) PRIMARY KEY,
     email         TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    rbac_role     VARCHAR(30) NOT NULL DEFAULT 'nhan_vien',
+    region        VARCHAR(20) NOT NULL DEFAULT 'NAM',
+    branch_code   VARCHAR(15) NOT NULL DEFAULT 'HCM01',
+    full_name     TEXT,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS rbac_role VARCHAR(30) NOT NULL DEFAULT 'nhan_vien';
+ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS region VARCHAR(20) NOT NULL DEFAULT 'NAM';
+ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS branch_code VARCHAR(15) NOT NULL DEFAULT 'HCM01';
+ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS full_name TEXT;
+ALTER TABLE staff_accounts ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 """
 
 
@@ -134,11 +150,12 @@ CREATE TABLE IF NOT EXISTS staff (
     name        TEXT NOT NULL,
     email       TEXT,
     role_title  TEXT,
-    rbac_role   VARCHAR(20) NOT NULL DEFAULT 'sales',
+    rbac_role   VARCHAR(30) NOT NULL DEFAULT 'nhan_vien',
     shift       TEXT,
     performance TEXT,
     PRIMARY KEY (branch_id, staff_id)
 );
+ALTER TABLE staff ALTER COLUMN rbac_role TYPE VARCHAR(30);
 
 CREATE TABLE IF NOT EXISTS orders (
     branch_id        INT NOT NULL CHECK (branch_id = {branch_id}),
@@ -229,7 +246,7 @@ CREATE TABLE IF NOT EXISTS staff (
     name        TEXT NOT NULL,
     email       TEXT,
     role_title  TEXT,
-    rbac_role   VARCHAR(20) NOT NULL DEFAULT 'sales',
+    rbac_role   VARCHAR(30) NOT NULL DEFAULT 'nhan_vien',
     shift       TEXT,
     performance TEXT
 ) PARTITION BY LIST (branch_id);
@@ -311,6 +328,73 @@ def wait_for_nodes(timeout_sec: int = 45):
                 time.sleep(1.0)
 
 
+def _hash_password_bootstrap(password: str) -> str:
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, 100_000)
+    return f"pbkdf2${salt.hex()}${dk.hex()}"
+
+
+def ensure_default_staff_accounts(hq_conn, force: bool = False):
+    """Đảm bảo 3 tài khoản test (admin, nhan_vien, ky_thuat_vien) và ma trận rbac_perms luôn sẵn sàng."""
+    for acc in seed_data.SEED_STAFF_ACCOUNTS:
+        pw_hash = _hash_password_bootstrap(acc["password"])
+        role = normalize_role(acc["rbacRole"])
+        region = normalize_region(acc.get("region", ""), acc.get("branch", "HCM01"))
+        if role == "admin":
+            region = "ALL"
+        conflict_sql = (
+            """
+            ON CONFLICT (staff_id) DO UPDATE SET
+              email = EXCLUDED.email,
+              password_hash = EXCLUDED.password_hash,
+              rbac_role = EXCLUDED.rbac_role,
+              region = EXCLUDED.region,
+              branch_code = EXCLUDED.branch_code,
+              full_name = EXCLUDED.full_name,
+              is_active = TRUE,
+              updated_at = NOW()
+            """
+            if force
+            else """
+            ON CONFLICT (staff_id) DO UPDATE SET
+              rbac_role = COALESCE(NULLIF(staff_accounts.rbac_role, ''), EXCLUDED.rbac_role),
+              region = COALESCE(NULLIF(staff_accounts.region, ''), EXCLUDED.region),
+              branch_code = COALESCE(NULLIF(staff_accounts.branch_code, ''), EXCLUDED.branch_code),
+              full_name = COALESCE(NULLIF(staff_accounts.full_name, ''), EXCLUDED.full_name)
+            """
+        )
+        execute(
+            hq_conn,
+            f"""
+            INSERT INTO staff_accounts (staff_id, email, password_hash, rbac_role, region, branch_code, full_name, is_active, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
+            {conflict_sql}
+            """,
+            (
+                acc["staffId"],
+                acc["email"].strip().lower(),
+                pw_hash,
+                role,
+                region,
+                acc.get("branch", "HCM01"),
+                acc["name"],
+            ),
+        )
+
+    for r in seed_data.RBAC_PERMS:
+        execute(
+            hq_conn,
+            """
+            INSERT INTO rbac_perms (perm_id, tab, title, description, admin_allowed, sales_allowed, tech_allowed)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (perm_id) DO UPDATE SET
+              title = EXCLUDED.title, description = EXCLUDED.description,
+              sales_allowed = EXCLUDED.sales_allowed, tech_allowed = EXCLUDED.tech_allowed
+            """,
+            (r["id"], r["tab"], r["title"], r["desc"], r["admin"], r["sales"], r["tech"]),
+        )
+
+
 def seed_global_hq(conn, force: bool = False):
     meta = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v1'")
     if meta and not force:
@@ -346,16 +430,18 @@ def seed_global_hq(conn, force: bool = False):
         )
 
     for c in seed_data.CUSTOMERS:
+        c_region = c.get("region") or normalize_region("", c.get("branch", "HCM01"))
+        c_branch = c.get("branch") or "HCM01"
         execute(
             conn,
             """
-            INSERT INTO customers (customer_id, name, phone, email, address, tier)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO customers (customer_id, name, phone, email, address, region, branch_code, tier)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (customer_id) DO UPDATE SET
               name = EXCLUDED.name, phone = EXCLUDED.phone, email = EXCLUDED.email,
-              address = EXCLUDED.address, tier = EXCLUDED.tier
+              address = EXCLUDED.address, region = EXCLUDED.region, branch_code = EXCLUDED.branch_code, tier = EXCLUDED.tier
             """,
-            (c["id"], c["name"], c["phone"], c.get("email"), c.get("address", ""), c.get("tier", "Thành viên")),
+            (c["id"], c["name"], c["phone"], c.get("email"), c.get("address", ""), c_region, c_branch, c.get("tier", "Thành viên")),
         )
 
     for p in seed_data.PRODUCTS:
@@ -392,6 +478,7 @@ def seed_global_hq(conn, force: bool = False):
             INSERT INTO rbac_perms (perm_id, tab, title, description, admin_allowed, sales_allowed, tech_allowed)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (perm_id) DO UPDATE SET
+              title = EXCLUDED.title, description = EXCLUDED.description,
               sales_allowed = EXCLUDED.sales_allowed, tech_allowed = EXCLUDED.tech_allowed
             """,
             (r["id"], r["tab"], r["title"], r["desc"], r["admin"], r["sales"], r["tech"]),
@@ -440,7 +527,7 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
                 ON CONFLICT (branch_id, staff_id) DO UPDATE SET
                   name = EXCLUDED.name, role_title = EXCLUDED.role_title, rbac_role = EXCLUDED.rbac_role
                 """,
-                (branch_id, st["id"], st["name"], st.get("email"), st["role"], st["rbacRole"], st["shift"], st["performance"]),
+                (branch_id, st["id"], st["name"], st.get("email"), st["role"], normalize_role(st["rbacRole"]), st["shift"], st["performance"]),
             )
 
     for o in seed_data.ORDERS:
@@ -875,12 +962,18 @@ $$;
 def bootstrap_cluster(force_reseed: bool = False):
     wait_for_nodes()
 
+    # 0. Ensure branch shards have updated global schema columns before HQ replicates changes
+    for node in BRANCH_NODES:
+        with connect_branch(node.branch_id) as cn:
+            execute(cn, GLOBAL_TABLES_SQL)
+
     # 1. Initialize pg-hq global schema, routines, seed, and Logical Replication Publication
     with connect_hq() as hq:
         execute(hq, GLOBAL_TABLES_SQL)
         execute(hq, HQ_COORDINATOR_SQL)
         execute(hq, HQ_ROUTINES_SQL)
         seed_global_hq(hq, force=force_reseed)
+        ensure_default_staff_accounts(hq, force=force_reseed)
         execute(
             hq,
             """
@@ -900,6 +993,12 @@ def bootstrap_cluster(force_reseed: bool = False):
             execute(cn, shard_tables_sql(node.branch_id))
             execute(cn, SHARD_ROUTINES_SQL)
             seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
+            execute(cn, "UPDATE staff SET rbac_role = 'nhan_vien' WHERE rbac_role = 'sales'")
+            execute(cn, "UPDATE staff SET rbac_role = 'ky_thuat_vien' WHERE rbac_role = 'tech'")
+            if node.code_id == "HN01":
+                execute(cn, "UPDATE staff SET email = 'nhanvien@techtoyou.vn', rbac_role = 'nhan_vien' WHERE staff_id = 'NV-05'")
+            if node.code_id == "HCM01":
+                execute(cn, "UPDATE staff SET email = 'kythuat@techtoyou.vn', rbac_role = 'ky_thuat_vien' WHERE staff_id = 'NV-02'")
 
         # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
         with connect_branch(node.branch_id, autocommit=True) as cn_auto:

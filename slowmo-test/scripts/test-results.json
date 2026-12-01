@@ -1,0 +1,183 @@
+{
+  "startedAt": "2026-12-01T13:54:46.474Z",
+  "finishedAt": "2026-12-01T13:55:34.839Z",
+  "total": 21,
+  "passed": 21,
+  "failed": 0,
+  "videos": {
+    "scenario1": {
+      "filename": "01-he-thong-phan-tan.webm",
+      "sizeBytes": 10594822,
+      "sizeMB": 10.1
+    },
+    "scenario2": {
+      "filename": "02-du-lieu-phi-cau-truc.webm",
+      "sizeBytes": 5854436,
+      "sizeMB": 5.58
+    },
+    "scenario3": {
+      "filename": "03-quan-ly-du-lieu-hop-nhat.webm",
+      "sizeBytes": 10274781,
+      "sizeMB": 9.8
+    },
+    "scenario4": {
+      "filename": "04-chuc-nang-web-va-tach-giao-dien.webm",
+      "sizeBytes": 8900129,
+      "sizeMB": 8.49
+    },
+    "scenario5": {
+      "filename": "05-phan-quyen-3-vai-tro.webm",
+      "sizeBytes": 5297906,
+      "sizeMB": 5.05
+    }
+  },
+  "cases": [
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-01",
+      "name": "Đăng nhập Admin vào cổng quản trị CSDL",
+      "status": "PASS",
+      "detail": "Landing tab overview"
+    },
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-02",
+      "name": "Định tuyến đơn hàng Bắc/Trung/Nam đúng shard PostgreSQL (CN3/CN5/CN1)",
+      "status": "PASS",
+      "detail": "HN01=DH-2611-90 -> pg-cn3, DN01=DH-QA-TRUNG -> pg-cn5, HCM01=DH-QA-NAM -> pg-cn1"
+    },
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-03",
+      "name": "Kiểm chứng EXPLAIN Partition Pruning trên pg-hq",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-04",
+      "name": "Truy vấn tổng hợp liên node FDW toàn chuỗi 5 chi nhánh",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-05",
+      "name": "Kiểm tra Logical Replication từ pg-hq sang shard chi nhánh",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "HeThongPhanTan",
+      "id": "TC-06",
+      "name": "Chịu lỗi (Fault Tolerance): dừng pg-cn5 hệ thống vẫn phục vụ an toàn và tự phục hồi",
+      "status": "PASS",
+      "detail": "5/6 Nodes while pg-cn5 stopped -> recovered to 6/6 Nodes"
+    },
+    {
+      "group": "DuLieuPhiCauTruc",
+      "id": "TC-07",
+      "name": "Lưu thông số kỹ thuật phi cấu trúc Laptop lên MongoDB",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "DuLieuPhiCauTruc",
+      "id": "TC-08",
+      "name": "Upload ảnh/tài liệu lên MinIO S3, hiển thị preview và tải xuống qua SHA-256",
+      "status": "PASS",
+      "detail": "SHA256=b062504d1298c07f…, HTTP 200, 524 bytes"
+    },
+    {
+      "group": "DuLieuPhiCauTruc",
+      "id": "TC-09",
+      "name": "Tìm kiếm toàn văn MongoDB ($text) trả về Laptop kèm đối tượng MinIO",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "QuanLyHopNhat",
+      "id": "TC-10",
+      "name": "Tạo mẫu Laptop mới (LAP-DEMO-QA01) lưu PostgreSQL & nhân bản sang 5 shard",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "QuanLyHopNhat",
+      "id": "TC-11",
+      "name": "Đồng bộ dữ liệu hợp nhất của SKU mới trên cả PostgreSQL, MongoDB và MinIO",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "QuanLyHopNhat",
+      "id": "TC-12",
+      "name": "Cập nhật tên & giá bán Laptop trên UI đồng bộ PostgreSQL",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "QuanLyHopNhat",
+      "id": "TC-13",
+      "name": "Xóa sản phẩm đảm bảo toàn vẹn dọn sạch dữ liệu trên PG + MongoDB + MinIO",
+      "status": "PASS",
+      "detail": "PG is_deleted=t, Mongo records=0, MinIO orphan media=0"
+    },
+    {
+      "group": "StorefrontUX",
+      "id": "TC-14",
+      "name": "Trang bán hàng tách sạch khỏi trang quản trị CSDL (0 link admin, 0 từ khóa kỹ thuật)",
+      "status": "PASS",
+      "detail": "adminLinks=0, leakedTerms=[]"
+    },
+    {
+      "group": "StorefrontUX",
+      "id": "TC-15",
+      "name": "Xem chi tiết & thêm Laptop vào giỏ hàng với thông báo tự nhiên",
+      "status": "PASS",
+      "detail": "check_circle\nĐã thêm \"ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070\" vào giỏ hàng!"
+    },
+    {
+      "group": "StorefrontUX",
+      "id": "TC-16",
+      "name": "Đặt hàng thành công với thông báo thân thiện, không lộ thông tin nội bộ",
+      "status": "PASS",
+      "detail": "DH-WEB-240"
+    },
+    {
+      "group": "StorefrontUX",
+      "id": "TC-17",
+      "name": "Khách hàng xem lịch sử đơn hàng và tra cứu bảo hành trên account.html",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "RBAC",
+      "id": "TC-18",
+      "name": "Cổng đăng nhập chặn truy cập khi chưa xác thực",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "RBAC",
+      "id": "TC-19",
+      "name": "Admin xem được toàn bộ menu gồm Phân quyền RBAC và Giám sát CSDL",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "RBAC",
+      "id": "TC-20",
+      "name": "Nhân viên (Miền Bắc): ẩn menu cấm, chỉ thấy HN01/HN02, chặn URL ?tab=cluster & API 403",
+      "status": "PASS",
+      "detail": "branches=HN01,HN02, redirect=orders, api403=(403,403)"
+    },
+    {
+      "group": "RBAC",
+      "id": "TC-21",
+      "name": "Kỹ thuật viên: vào Bảo hành/Thông số, ẩn Đơn hàng/Khách hàng/CSDL, chặn URL ?tab=orders & API 403",
+      "status": "PASS",
+      "detail": "redirect=inventory, api403=(403,403)"
+    }
+  ]
+}

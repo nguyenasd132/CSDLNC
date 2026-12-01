@@ -1,0 +1,9 @@
+{
+  "name": "techtoyou-slowmo-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright Slow-Mo QA Automation Suite for TechToYou",
+  "dependencies": {
+    "playwright": "^1.50.0"
+  }
+}

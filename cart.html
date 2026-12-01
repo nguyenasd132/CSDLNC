@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Giỏ hàng & Thanh toán TechToYou — Giữ chỗ tồn kho chi nhánh và đồng bộ trực tiếp với hệ thống ERP." />
+  <meta name="description" content="Giỏ hàng & Thanh toán TechToYou — Giữ chỗ tồn kho chi nhánh và giao hàng nhanh toàn quốc." />
   <title>Giỏ hàng &amp; Thanh toán — TechToYou</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,10 +30,6 @@
             <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
             <span>Tra cứu đơn hàng</span>
           </button>
-          <a href="index.html" class="utility-link highlight">
-            <span class="material-symbols-outlined" aria-hidden="true">database</span>
-            <span>Quản trị ERP / CSDL</span>
-          </a>
         </div>
         <div class="utility-links">
           <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
@@ -299,14 +295,14 @@
               </div>
               <h2 class="font-display" style="margin:0;font-size:28px;">Đặt hàng thành công!</h2>
               <div class="badge badge-success" style="padding:8px 14px;font-size:13px;">
-                Mã đơn ${lastOrder.id} đã đồng bộ sang TechToYou Admin ERP (Trạng thái: Chờ xác nhận)
+                Mã đơn ${lastOrder.id} đã được tiếp nhận (Trạng thái: Chờ xác nhận)
               </div>
               <p style="margin:0;color:var(--text-muted);max-width:520px;">
                 Khách hàng <strong>${lastOrder.customerName}</strong> (${lastOrder.phone}) · Chi nhánh xử lý: <strong>${findBranch(lastOrder.branch).code}</strong> · Tổng thanh toán: <strong style="color:var(--primary);">${fmtVND(lastOrder.total)}</strong>.
               </p>
               <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding-top:8px;">
                 <a href="shop.html" class="btn btn-outline">Tiếp tục mua sắm</a>
-                <a href="index.html" class="btn btn-primary">Mở Admin ERP để duyệt đơn &amp; cấp Serial →</a>
+                <a href="account.html" class="btn btn-primary">Xem lịch sử đơn hàng →</a>
               </div>
             </div>
           `;
@@ -330,7 +326,7 @@
               ${orderListHtml}
             </div>
             <div class="card-head-navy">
-              <h2 style="margin:0;font-size:17px;font-weight:600;">Thông tin giao hàng &amp; Khách hàng (3NF)</h2>
+              <h2 style="margin:0;font-size:17px;font-weight:600;">Thông tin giao hàng &amp; Khách hàng</h2>
               <button type="button" id="back-to-cart-btn" class="btn btn-ghost-dark btn-sm">← Quay lại giỏ hàng</button>
             </div>
             <form id="checkout-form" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
@@ -478,7 +474,7 @@
             saveBridge(bridge);
             step = 3;
             renderLeftPanel();
-            showStoreToast(`Đã gửi đơn ${orderId} sang hệ thống ERP!`);
+            showStoreToast(`Đặt hàng thành công! Mã đơn của bạn là ${orderId}.`);
           };
           return;
         }

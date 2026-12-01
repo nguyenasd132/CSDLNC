@@ -3,22 +3,22 @@
 // =============================================================================
 
 const BRANCHES = [
-  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: 'Trần Minh Khôi', staffCount: 18, target: 4200, status: 'Hoạt động' },
-  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', manager: 'Lê Hoàng Nam', staffCount: 14, target: 3100, status: 'Hoạt động' },
-  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' },
-  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', manager: 'Đỗ Quang Dũng', staffCount: 15, target: 3400, status: 'Hoạt động' },
-  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', manager: 'Võ Thị Lan Anh', staffCount: 11, target: 2200, status: 'Bảo trì kho' }
+  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', region: 'NAM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: 'Trần Minh Khôi', staffCount: 18, target: 4200, status: 'Hoạt động' },
+  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', region: 'NAM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', manager: 'Lê Hoàng Nam', staffCount: 14, target: 3100, status: 'Hoạt động' },
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', region: 'BAC', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' },
+  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', region: 'BAC', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', manager: 'Đỗ Quang Dũng', staffCount: 15, target: 3400, status: 'Hoạt động' },
+  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', region: 'TRUNG', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', manager: 'Võ Thị Lan Anh', staffCount: 11, target: 2200, status: 'Bảo trì kho' }
 ];
 
 const STAFF = [
-  { id: 'NV-01', name: 'Trần Minh Khôi', email: 'khoi.tran@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
-  { id: 'NV-02', name: 'Nguyễn Gia Bảo', email: 'bao.nguyen@techtoyou.vn', role: 'Tư vấn Build PC', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
-  { id: 'NV-03', name: 'Lê Hoàng Nam', email: 'nam.le@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
-  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'tech', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
-  { id: 'NV-05', name: 'Phạm Thu Hà', email: 'ha.pham@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
-  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'sales', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
-  { id: 'NV-07', name: 'Đỗ Quang Dũng', email: 'dung.do@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
-  { id: 'NV-08', name: 'Võ Thị Lan Anh', email: 'anh.vo@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
+  { id: 'NV-01', name: 'Trần Minh Khôi', email: 'khoi.tran@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', region: 'ALL', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
+  { id: 'NV-02', name: 'Nguyễn Gia Bảo', email: 'kythuat@techtoyou.vn', role: 'Kỹ thuật viên Build PC & RMA', rbacRole: 'ky_thuat_vien', region: 'NAM', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
+  { id: 'NV-03', name: 'Lê Hoàng Nam', email: 'nam.le@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', region: 'ALL', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
+  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'ky_thuat_vien', region: 'NAM', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
+  { id: 'NV-05', name: 'Phạm Thu Hà', email: 'nhanvien@techtoyou.vn', role: 'Nhân viên kinh doanh Miền Bắc', rbacRole: 'nhan_vien', region: 'BAC', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
+  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'nhan_vien', region: 'BAC', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
+  { id: 'NV-07', name: 'Đỗ Quang Dũng', email: 'dung.do@techtoyou.vn', role: 'Nhân viên bán hàng', rbacRole: 'nhan_vien', region: 'BAC', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
+  { id: 'NV-08', name: 'Võ Thị Lan Anh', email: 'anh.vo@techtoyou.vn', role: 'Nhân viên bán hàng Miền Trung', rbacRole: 'nhan_vien', region: 'TRUNG', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
 ];
 
 const CUSTOMERS = [
@@ -184,29 +184,53 @@ const CATEGORY_REVENUE = [
   { label: 'Màn hình & Gaming Gear', amount: 240000000, pct: 9, color: 'var(--success)' }
 ];
 
+const STAFF_TOKEN_KEY = 'techcore_staff_token';
+
 const ROLE_LABELS = {
   admin: 'Quản trị viên',
-  sales: 'Nhân viên bán hàng',
-  tech: 'Kỹ thuật viên PC'
+  nhan_vien: 'Nhân viên bán hàng',
+  ky_thuat_vien: 'Kỹ thuật viên'
 };
 
+const ROLE_DEFAULT_TAB = {
+  admin: 'overview',
+  nhan_vien: 'orders',
+  ky_thuat_vien: 'inventory'
+};
+
+const REGION_LABELS = {
+  ALL: 'Toàn quốc (Bắc – Trung – Nam)',
+  BAC: 'Miền Bắc',
+  TRUNG: 'Miền Trung',
+  NAM: 'Miền Nam'
+};
+
+function normalizeRole(role) {
+  const r = String(role || '').trim().toLowerCase();
+  if (r === 'admin') return 'admin';
+  if (r === 'tech' || r === 'ky_thuat_vien' || r === 'kythuat') return 'ky_thuat_vien';
+  return 'nhan_vien';
+}
+
 const RBAC_PERMS = [
-  { id: 'overview', tab: 'overview', title: 'Xem báo cáo doanh thu & thống kê', desc: 'Truy cập KPI doanh thu, biểu đồ và chỉ số tài chính', admin: true, sales: false, tech: false },
-  { id: 'inventory', tab: 'inventory', title: 'Quản lý CSDL sản phẩm & tồn kho', desc: 'Xem tồn kho linh kiện, cập nhật giá và thêm SKU mới', admin: true, sales: true, tech: true },
-  { id: 'orders', tab: 'orders', title: 'Xác nhận & Tạo đơn hàng tại quầy', desc: 'Duyệt đơn đặt hàng online và lập hóa đơn POS trực tiếp', admin: true, sales: true, tech: false },
-  { id: 'pc-templates', tab: 'pc-templates', title: 'Dựng & Đăng cấu hình PC mẫu', desc: 'Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng', admin: true, sales: false, tech: true },
-  { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
-  { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
-  { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
-  { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, sales: true, tech: true },
-  { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
-  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (6 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
+  { id: 'overview', tab: 'overview', title: 'Xem báo cáo doanh thu & thống kê', desc: 'Truy cập KPI doanh thu toàn hệ thống, biểu đồ và chỉ số tài chính', admin: true, nhan_vien: false, ky_thuat_vien: false },
+  { id: 'inventory', tab: 'inventory', title: 'Sản phẩm, Tồn kho & Thông số kỹ thuật', desc: 'Tra cứu sản phẩm/tồn kho; KTV sửa thông số MongoDB, ảnh/tài liệu MinIO & Serial', admin: true, nhan_vien: true, ky_thuat_vien: true },
+  { id: 'orders', tab: 'orders', title: 'Tạo & Cập nhật Đơn hàng (Theo chi nhánh)', desc: 'Duyệt đơn online và lập hóa đơn POS trong phạm vi chi nhánh/khu vực', admin: true, nhan_vien: true, ky_thuat_vien: false },
+  { id: 'pc-templates', tab: 'pc-templates', title: 'Cấu hình PC mẫu & Tài liệu Build PC', desc: 'Cập nhật thông số cấu hình kỹ thuật và hình ảnh PC mẫu (chỉ Admin sửa giá/xóa)', admin: true, nhan_vien: false, ky_thuat_vien: true },
+  { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng (Theo khu vực)', desc: 'Tra cứu & cập nhật khách hàng thuộc khu vực; chỉ Admin quản lý NCC & nhập kho', admin: true, nhan_vien: true, ky_thuat_vien: false },
+  { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và quản lý hồ sơ nhân sự', admin: true, nhan_vien: false, ky_thuat_vien: false },
+  { id: 'warranty', tab: 'warranty', title: 'Bảo hành, Serial & Tài liệu RMA (MinIO)', desc: 'Tra cứu Serial, cập nhật trạng thái bảo hành và tải phiếu BH lên MinIO', admin: true, nhan_vien: false, ky_thuat_vien: true },
+  { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, nhan_vien: true, ky_thuat_vien: true },
+  { id: 'rbac', tab: 'rbac', title: 'Quản lý Tài khoản & Phân quyền (RBAC)', desc: 'Tạo tài khoản nhân sự, gán vai trò/khu vực và chỉnh sửa ma trận quyền', admin: true, nhan_vien: false, ky_thuat_vien: false },
+  { id: 'cluster', tab: 'cluster', title: 'Giám sát Hệ thống & Demo CSDL', desc: 'Theo dõi trạng thái node phân tán, sharding/replication và test chịu lỗi', admin: true, nhan_vien: false, ky_thuat_vien: false }
 ];
 
 const state = {
   tab: 'overview',
   branch: 'ALL',
-  activeRole: 'admin',
+  activeRole: 'nhan_vien',
+  currentUser: null,
+  staffAccounts: [],
   searchProduct: '',
   categoryFilter: 'ALL',
   stockStatusFilter: 'ALL',
@@ -320,24 +344,114 @@ function closeModal() {
   document.getElementById('modal-root').classList.add('hidden');
 }
 
+function getStaffToken() {
+  try { return localStorage.getItem(STAFF_TOKEN_KEY) || ''; } catch (_) { return ''; }
+}
+
+function setStaffToken(token) {
+  try {
+    if (token) localStorage.setItem(STAFF_TOKEN_KEY, token);
+    else localStorage.removeItem(STAFF_TOKEN_KEY);
+  } catch (_) {}
+}
+
+function showAuthGate(errorMsg = '') {
+  const gate = document.getElementById('auth-gate');
+  const appEl = document.getElementById('app');
+  const errEl = document.getElementById('auth-gate-error');
+  if (gate) gate.classList.remove('hidden');
+  if (appEl) appEl.classList.add('hidden');
+  if (errEl) {
+    if (errorMsg) {
+      errEl.textContent = errorMsg;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+}
+
+function showAppShell() {
+  const gate = document.getElementById('auth-gate');
+  const appEl = document.getElementById('app');
+  if (gate) gate.classList.add('hidden');
+  if (appEl) appEl.classList.remove('hidden');
+}
+
+async function apiFetch(url, options = {}) {
+  const tok = getStaffToken();
+  const headers = { ...(options.headers || {}) };
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const res = await fetch(url, { ...options, headers });
+  if (res.status === 401) {
+    setStaffToken('');
+    state.currentUser = null;
+    showAuthGate('Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.');
+    showToast('Vui lòng đăng nhập lại để tiếp tục.', 'warning');
+  } else if (res.status === 403) {
+    const errData = await res.clone().json().catch(() => ({}));
+    showToast(errData.detail || 'Tài khoản của bạn không có quyền thực hiện thao tác này.', 'error');
+  }
+  return res;
+}
+
 function isTabAllowed(tab, role) {
-  if (role === 'admin') return true;
+  const r = normalizeRole(role);
+  if (r === 'admin') return true;
   const perm = RBAC_PERMS.find(p => p.tab === tab);
-  return perm ? !!perm[role] : true;
+  return perm ? !!perm[r] : false;
 }
 
 function canPerform(action, role = state.activeRole) {
-  if (role === 'admin') return true;
-  if (action === 'create-pos' || action === 'cancel-order') return isTabAllowed('orders', role) && role !== 'tech';
-  if (action === 'manage-orders' || action === 'upload-build-photos') return isTabAllowed('orders', role);
-  if (action === 'manage-pc-templates') return isTabAllowed('pc-templates', role);
-  if (action === 'manage-customers') return isTabAllowed('partners', role);
-  if (action === 'manage-warranty') return isTabAllowed('warranty', role);
-  if (action === 'manage-serials') return isTabAllowed('inventory', role) && role === 'tech';
-  if (['manage-inventory', 'transfer-stock', 'import-stock', 'delete-customers', 'manage-suppliers', 'manage-branches', 'delete-warranty', 'manage-rbac'].includes(action)) {
-    return false;
-  }
+  const r = normalizeRole(role);
+  if (r === 'admin') return true;
+  if (action === 'create-pos' || action === 'manage-orders') return r === 'nhan_vien' && isTabAllowed('orders', r);
+  if (action === 'cancel-order') return r === 'nhan_vien' && isTabAllowed('orders', r);
+  if (action === 'manage-customers') return r === 'nhan_vien' && isTabAllowed('partners', r);
+  if (action === 'upload-build-photos') return false;
+  if (action === 'manage-pc-templates') return r === 'ky_thuat_vien' && isTabAllowed('pc-templates', r);
+  if (action === 'edit-tech-specs' || action === 'upload-tech-media') return r === 'ky_thuat_vien' && isTabAllowed('inventory', r);
+  if (action === 'manage-warranty' || action === 'manage-serials') return r === 'ky_thuat_vien' && isTabAllowed('warranty', r);
   return false;
+}
+
+function getRequestedTabFromUrl() {
+  try {
+    const u = new URL(window.location.href);
+    const qTab = u.searchParams.get('tab');
+    const hashTab = (window.location.hash || '').replace(/^#/, '').trim();
+    const candidate = (qTab || hashTab || '').trim();
+    if (candidate && RBAC_PERMS.some(p => p.tab === candidate)) return candidate;
+  } catch (_) {}
+  return null;
+}
+
+function enforceRouteGuard(requestedTab, { notify = true } = {}) {
+  const role = normalizeRole(state.activeRole);
+  const fallback = ROLE_DEFAULT_TAB[role] || 'inventory';
+  let target = requestedTab || state.tab || fallback;
+  if (!isTabAllowed(target, role)) {
+    target = isTabAllowed(fallback, role) ? fallback : (RBAC_PERMS.find(p => isTabAllowed(p.tab, role))?.tab || 'inventory');
+    if (notify) {
+      showToast('Tài khoản của bạn không có quyền truy cập mục này.', 'warning');
+    }
+  }
+  state.tab = target;
+  try {
+    const desiredHash = `#${target}`;
+    if (window.location.hash !== desiredHash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${desiredHash}`);
+    }
+  } catch (_) {}
+}
+
+function getAllowedBranchesForUser() {
+  if (!state.currentUser || state.activeRole !== 'nhan_vien') {
+    return BRANCHES.map(b => b.id);
+  }
+  const list = state.currentUser.allowedBranches;
+  return Array.isArray(list) && list.length ? list : [state.currentUser.branch || 'HN01'];
 }
 
 function getProductRefs(sku) {
@@ -361,22 +475,54 @@ function getSupplierRefs(sid) {
 }
 
 function applySidebarPermissions() {
+  const role = normalizeRole(state.activeRole);
+  const u = state.currentUser;
   const tag = document.getElementById('sidebar-role-tag');
   if (tag) {
-    tag.textContent = state.activeRole === 'admin' ? 'ADMIN & CSDL' : ROLE_LABELS[state.activeRole].toUpperCase();
+    tag.textContent = role === 'admin' ? 'ADMIN & CSDL' : (ROLE_LABELS[role] || 'ERP').toUpperCase();
   }
   document.querySelectorAll('.nav-btn').forEach(btn => {
-    const allowed = isTabAllowed(btn.dataset.tab, state.activeRole);
-    btn.classList.toggle('locked', !allowed);
-    const lock = btn.querySelector('.nav-lock');
-    if (lock) lock.classList.toggle('hidden', allowed);
+    const allowed = isTabAllowed(btn.dataset.tab, role);
+    btn.classList.toggle('hidden', !allowed);
+    btn.classList.remove('locked');
   });
-  const roleDesc = document.querySelector('.admin-profile .user-name');
-  const roleMail = document.querySelector('.admin-profile .user-role');
-  if (roleDesc && roleMail) {
-    roleDesc.textContent = ROLE_LABELS[state.activeRole];
-    roleMail.textContent = state.activeRole === 'admin' ? 'admin@techtoyou.vn' : (state.activeRole === 'sales' ? 'sales@techtoyou.vn · Phiên hạn chế' : 'tech@techtoyou.vn · Phiên hạn chế');
+
+  const dbPill = document.getElementById('db-status-pill');
+  if (dbPill) dbPill.classList.toggle('hidden', role !== 'admin');
+
+  const av = document.getElementById('user-avatar-initials');
+  const uName = document.getElementById('topbar-user-name');
+  const uMeta = document.getElementById('topbar-user-meta');
+  if (uName && uMeta) {
+    const displayName = (u && u.name) || ROLE_LABELS[role];
+    const regText = role === 'nhan_vien' && u?.region ? ` · ${REGION_LABELS[u.region] || u.region}` : '';
+    uName.textContent = displayName;
+    uMeta.textContent = `${(u && u.email) || ''} · ${ROLE_LABELS[role]}${regText}`;
+    if (av) {
+      const parts = displayName.trim().split(/\s+/);
+      av.textContent = parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : displayName.slice(0, 2).toUpperCase();
+    }
   }
+
+  const branchSel = document.getElementById('branch-select');
+  if (branchSel) {
+    const allowedBrs = getAllowedBranchesForUser();
+    if (role === 'nhan_vien') {
+      branchSel.innerHTML = BRANCHES
+        .filter(b => allowedBrs.includes(b.id))
+        .map(b => `<option value="${b.id}">${b.code} · ${b.name} (${REGION_LABELS[b.region] || b.region})</option>`)
+        .join('');
+      if (!allowedBrs.includes(state.branch)) {
+        state.branch = (u && allowedBrs.includes(u.branch)) ? u.branch : (allowedBrs[0] || 'HN01');
+      }
+      branchSel.value = state.branch;
+    } else {
+      branchSel.innerHTML = `<option value="ALL">Tất cả chi nhánh (${BRANCHES.length} CN)</option>` +
+        BRANCHES.map(b => `<option value="${b.id}">${b.code} · ${b.name}</option>`).join('');
+      branchSel.value = state.branch || 'ALL';
+    }
+  }
+
   const setHidden = (id, hide) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', hide);
@@ -385,15 +531,6 @@ function applySidebarPermissions() {
   setHidden('open-pos-btn', !canPerform('create-pos'));
   setHidden('mobile-pos-btn', !canPerform('create-pos'));
   setHidden('open-add-sku-btn', !canPerform('manage-inventory'));
-
-  const banner = document.getElementById('role-preview-banner');
-  const bannerTxt = document.getElementById('role-preview-text');
-  if (banner) {
-    banner.classList.toggle('hidden', state.activeRole === 'admin');
-    if (bannerTxt && state.activeRole !== 'admin') {
-      bannerTxt.textContent = `Đang xem giao diện vai trò: ${ROLE_LABELS[state.activeRole]} (các thao tác quản trị và phân quyền đã bị khóa)`;
-    }
-  }
 }
 
 function advanceOrderStatus(oid, nextStatus) {
@@ -492,7 +629,7 @@ async function uploadMediaToMinio(fileList, meta = {}) {
     const dataUrl = dataUrls[i];
     const fname = (files[i] && files[i].name) || `upload-${Date.now()}-${i}.jpg`;
     try {
-      const res = await fetch('/api/media/upload', {
+      const res = await apiFetch('/api/media/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -531,7 +668,7 @@ async function runUnifiedSearch() {
       branch: state.branch || 'ALL',
       entity_type: state.unifiedEntityType || 'ALL'
     });
-    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store' });
+    const res = await apiFetch('/api/unified/search?' + params.toString(), { cache: 'no-store' });
     if (res.ok) {
       state.unifiedResults = await res.json();
     }
@@ -571,7 +708,7 @@ function syncAdminToBackend(br) {
     return Promise.resolve();
   }
   _erpSyncChain = _erpSyncChain.then(() =>
-    fetch('/api/bridge/sync', {
+    apiFetch('/api/bridge/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(br)
@@ -606,8 +743,8 @@ function pushToBridge(customProduct, deletedSku, options = {}) {
     br.productMedia = br.productMedia && typeof br.productMedia === 'object' ? br.productMedia : {};
     br.productEdits = br.productEdits && typeof br.productEdits === 'object' ? br.productEdits : {};
     br.orderBuildPhotos = br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object' ? br.orderBuildPhotos : {};
-    br.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
-    br.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
+    br.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: !!p.nhan_vien, tech: !!p.ky_thuat_vien }));
+    br.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = normalizeRole(s.rbacRole); return acc; }, {});
     br.activeRole = state.activeRole;
 
     PRODUCTS.forEach(p => {
@@ -741,14 +878,14 @@ function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
   if (Array.isArray(br.rbacPerms)) {
     br.rbacPerms.forEach(saved => {
       const perm = RBAC_PERMS.find(p => p.id === saved.id);
-      if (perm) { perm.sales = !!saved.sales; perm.tech = !!saved.tech; }
+      if (perm) { perm.nhan_vien = !!saved.sales; perm.ky_thuat_vien = !!saved.tech; }
     });
   }
   if (br.staffRoles) {
-    STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = br.staffRoles[s.id]; });
+    STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = normalizeRole(br.staffRoles[s.id]); });
   }
-  if (!preserveActiveRole && br.activeRole && ROLE_LABELS[br.activeRole]) {
-    state.activeRole = br.activeRole;
+  if (!preserveActiveRole && br.activeRole && ROLE_LABELS[normalizeRole(br.activeRole)]) {
+    state.activeRole = normalizeRole(br.activeRole);
   }
 }
 
@@ -756,16 +893,17 @@ function syncFromStorefront() {
   try {
     const raw = localStorage.getItem(BRIDGE_KEY);
     if (!raw) return;
-    applyBridgeObject(JSON.parse(raw), { preserveActiveRole: false });
+    applyBridgeObject(JSON.parse(raw), { preserveActiveRole: true });
   } catch (_) {}
 }
 
 async function refreshClusterStatus() {
   if (!window.location || !window.location.protocol.startsWith('http')) return null;
+  if (state.activeRole !== 'admin') return null;
   try {
     const [res, rtRes] = await Promise.all([
-      fetch('/api/cluster/status', { cache: 'no-store' }),
-      fetch('/api/cluster/routines', { cache: 'no-store' }).catch(() => null)
+      apiFetch('/api/cluster/status', { cache: 'no-store' }),
+      apiFetch('/api/cluster/routines', { cache: 'no-store' }).catch(() => null)
     ]);
     if (!res.ok) return null;
     state.clusterStatus = await res.json();
@@ -779,16 +917,34 @@ async function refreshClusterStatus() {
   }
 }
 
+async function refreshStaffAccounts() {
+  if (state.activeRole !== 'admin') return;
+  try {
+    const res = await apiFetch('/api/staff/accounts', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.accounts)) state.staffAccounts = data.accounts;
+    }
+  } catch (_) {}
+}
+
 async function hydrateAdminFromBackend() {
   if (!window.location || !window.location.protocol.startsWith('http')) return;
+  if (!state.currentUser) return;
   try {
-    const [bridgeRes, clusterRes] = await Promise.all([
-      fetch('/api/bridge/state', { cache: 'no-store' }),
-      fetch('/api/cluster/status', { cache: 'no-store' })
-    ]);
+    const reqs = [apiFetch('/api/bridge/state', { cache: 'no-store' })];
+    if (state.activeRole === 'admin') {
+      reqs.push(apiFetch('/api/cluster/status', { cache: 'no-store' }));
+      reqs.push(apiFetch('/api/staff/accounts', { cache: 'no-store' }));
+    }
+    const [bridgeRes, clusterRes, accRes] = await Promise.all(reqs);
     if (clusterRes && clusterRes.ok) {
       state.clusterStatus = await clusterRes.json();
       state.backendOnline = true;
+    }
+    if (accRes && accRes.ok) {
+      const accData = await accRes.json();
+      if (Array.isArray(accData.accounts)) state.staffAccounts = accData.accounts;
     }
     if (bridgeRes && bridgeRes.ok) {
       const remote = await bridgeRes.json();
@@ -810,10 +966,7 @@ async function hydrateAdminFromBackend() {
 // =============================================================================
 
 function render() {
-  if (!isTabAllowed(state.tab, state.activeRole)) {
-    const firstAllowed = RBAC_PERMS.find(p => isTabAllowed(p.tab, state.activeRole))?.tab || 'inventory';
-    state.tab = firstAllowed;
-  }
+  enforceRouteGuard(state.tab, { notify: false });
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === state.tab);
@@ -824,13 +977,13 @@ function render() {
     overview: ['Tổng quan & Thống kê hệ thống', `Đồng bộ dữ liệu thời gian thực chuẩn 3NF tại ${branchName(state.branch)} · 29/11/2026`],
     inventory: ['Quản lý Sản phẩm & Tồn kho linh kiện', `Bảng SanPham, TonKhoChiNhanh & ThietBi_Serial tại ${branchName(state.branch)}`],
     orders: ['Quản lý Đơn hàng & Tạo đơn trực tiếp', `Xác nhận đơn online, tạo đơn POS tại quầy & cấp Serial tại ${branchName(state.branch)}`],
-    'pc-templates': ['Xây dựng Cấu hình PC Mẫu đăng trang bán hàng', 'Nhân viên kỹ thuật lắp sẵn cấu hình, định giá combo và xuất bản trực tiếp lên Trang Chủ TechToYou'],
-    partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
+    'pc-templates': ['Xây dựng & Cập nhật Cấu hình PC Mẫu', 'Cập nhật thông số kỹ thuật, hình ảnh MinIO và cấu hình PC mẫu trên Storefront'],
+    partners: ['Quản lý Khách hàng & Đối tác', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho theo phạm vi phân quyền'],
     branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 5 Showroom (ChiNhanh) và đội ngũ NhanVien'],
-    warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
-    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 6 node PostgreSQL'],
-    rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
-    cluster: ['Giám sát Cụm CSDL Phân tán (6 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
+    warranty: ['Bảo hành, Serial & Tài liệu RMA', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng, phiếu bảo hành MinIO & nhật ký MongoDB'],
+    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF'],
+    rbac: ['Phân quyền & Quản lý Tài khoản (RBAC)', 'Quản lý tài khoản nhân sự, gán vai trò/khu vực và cấu hình ma trận phân quyền'],
+    cluster: ['Giám sát Hệ thống & Demo CSDL', 'Trạng thái 6 node PostgreSQL 16 phân tán, sharding/replication, MongoDB, MinIO & Test chịu lỗi']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -1129,7 +1282,7 @@ function renderInventory() {
                   <td><span class="badge ${badge.cls}">${badge.label}</span></td>
                   <td class="text-right">
                     <div style="display:inline-flex;align-items:center;gap:6px;">
-                      <button data-sku="${p.sku}" type="button" class="btn btn-outline btn-sm view-stock-btn">Kho &amp; Serial</button>
+                      <button data-sku="${p.sku}" type="button" class="btn btn-outline btn-sm view-stock-btn">${(state.activeRole === 'ky_thuat_vien' || state.activeRole === 'admin') ? 'Thông số &amp; Kho' : 'Xem tồn kho'}</button>
                       ${canInvCrud ? `
                         <button data-edit-sku="${p.sku}" type="button" class="icon-btn edit-sku-btn" title="Sửa sản phẩm" aria-label="Sửa sản phẩm">
                           <span class="material-symbols-outlined" style="font-size:17px;">edit</span>
@@ -1154,20 +1307,21 @@ const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&qu
 
 function renderOrders() {
   const statuses = ['ALL', 'Chờ xác nhận', 'Đang lắp ráp', 'Đang giao 2h', 'Hoàn thành', 'Đã hủy'];
-  const scoped = state.branch === 'ALL' ? ORDERS : ORDERS.filter(o => o.branch === state.branch);
+  const allowedBrs = new Set(getAllowedBranchesForUser());
+  const roleScoped = ORDERS.filter(o => allowedBrs.has(o.branch));
+  const scoped = state.branch === 'ALL' ? roleScoped : roleScoped.filter(o => o.branch === state.branch);
   const cntPending = scoped.filter(o => o.status === 'Chờ xác nhận').length;
   const cntAssembling = scoped.filter(o => o.status === 'Đang lắp ráp').length;
   const cntShipping = scoped.filter(o => o.status === 'Đang giao 2h').length;
   const doneOrders = scoped.filter(o => o.status === 'Hoàn thành');
   const doneRev = doneOrders.reduce((s, o) => s + orderTotal(o), 0);
 
-  const filtered = ORDERS.filter(o => {
+  const filtered = scoped.filter(o => {
     const cust = findCustomer(o.customerId);
-    const matchBranch = state.branch === 'ALL' || o.branch === state.branch;
     const matchStatus = state.orderStatusFilter === 'ALL' || o.status === state.orderStatusFilter;
     const q = state.searchOrder.trim().toLowerCase();
     const matchSearch = !q || o.id.toLowerCase().includes(q) || (cust && (cust.name.toLowerCase().includes(q) || cust.phone.includes(q)));
-    return matchBranch && matchStatus && matchSearch;
+    return matchStatus && matchSearch;
   });
 
   return `
@@ -1247,6 +1401,9 @@ function renderOrders() {
               const cancelBtn = (canManageOrd && o.status !== 'Hoàn thành' && o.status !== 'Đã hủy')
                 ? `<button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm cancel-order-btn" style="color:var(--primary);">Hủy đơn</button>`
                 : '';
+              const delOrderBtn = state.activeRole === 'admin'
+                ? `<button data-del-oid="${o.id}" data-del-branch="${o.branch}" type="button" class="icon-btn del-order-btn" title="Xóa đơn hàng" aria-label="Xóa đơn hàng" style="border-color:transparent;color:var(--outline);"><span class="material-symbols-outlined" style="font-size:18px;">delete</span></button>`
+                : '';
               const photoBadge = Array.isArray(o.buildPhotos) && o.buildPhotos.length
                 ? `<span class="badge badge-info" style="margin-left:4px;">📷 ${o.buildPhotos.length} ảnh</span>`
                 : '';
@@ -1264,6 +1421,7 @@ function renderOrders() {
                       ${actionBtn}
                       ${cancelBtn}
                       <button data-oid="${o.id}" type="button" class="btn btn-outline btn-sm view-order-btn">Chi tiết</button>
+                      ${delOrderBtn}
                     </div>
                   </td>
                 </tr>
@@ -1284,14 +1442,17 @@ function renderPCTemplates() {
   const pcList = PRODUCTS.filter(p => p.section === 'pc');
   const imgs = Array.isArray(d.images) && d.images.length ? d.images : [d.image];
   const isEditing = Boolean(state.editingTplSku);
+  const isAdmin = state.activeRole === 'admin';
+  const canSubmitTpl = isAdmin || isEditing;
 
   return `
     <div class="grid-12">
       <div class="card" style="display:flex;flex-direction:column;gap:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <h2 style="margin:0;font-size:17px;font-weight:600;">${isEditing ? `Chỉnh sửa PC mẫu (${escHtml(state.editingTplSku)})` : 'Thông số cấu hình PC mẫu'}</h2>
-          <span class="badge ${isEditing ? 'badge-warning' : 'badge-info'}">${isEditing ? 'Đang chỉnh sửa' : 'Đồng bộ trực tiếp Storefront'}</span>
+          <span class="badge ${isEditing ? 'badge-warning' : 'badge-info'}">${isEditing ? 'Đang chỉnh sửa' : (isAdmin ? 'Đồng bộ trực tiếp Storefront' : 'KTV chỉ sửa thông số & ảnh mẫu đã có')}</span>
         </div>
+        ${!canSubmitTpl ? `<div style="padding:10px 12px;border-radius:8px;background:var(--warning-container);color:var(--on-warning-container);font-size:12.5px;">Vai trò Kỹ thuật viên không được tạo mới hoặc sửa giá SKU. Vui lòng bấm <strong>Sửa</strong> ở danh sách PC mẫu bên dưới để cập nhật thông số kỹ thuật &amp; ảnh.</div>` : ''}
         <form id="pc-tpl-form" style="display:flex;flex-direction:column;gap:12px;">
           <div class="field">
             <label for="tpl-name">Tên bộ PC hiển thị</label>
@@ -1350,12 +1511,12 @@ function renderPCTemplates() {
               <input id="tpl-ssd" name="ssd" class="text-input" value="${escHtml(d.ssd)}" required />
             </div>
             <div class="field">
-              <label for="tpl-old-price">Giá niêm yết (VNĐ)</label>
-              <input id="tpl-old-price" name="oldPrice" type="number" min="0" step="10000" class="text-input tabular" value="${oldP}" />
+              <label for="tpl-old-price">Giá niêm yết (VNĐ) ${!isAdmin ? '<span class="muted">(Chỉ Admin sửa)</span>' : ''}</label>
+              <input id="tpl-old-price" name="oldPrice" type="number" min="0" step="10000" class="text-input tabular" value="${oldP}" ${!isAdmin ? 'disabled' : ''} />
             </div>
             <div class="field">
-              <label for="tpl-price">Giá bán thực tế (VNĐ)</label>
-              <input id="tpl-price" name="price" type="number" min="1000000" step="10000" class="text-input tabular" value="${curP}" required />
+              <label for="tpl-price">Giá bán thực tế (VNĐ) ${!isAdmin ? '<span class="muted">(Chỉ Admin sửa)</span>' : ''}</label>
+              <input id="tpl-price" name="price" type="number" min="1000000" step="10000" class="text-input tabular" value="${curP}" required ${!isAdmin ? 'disabled' : ''} />
             </div>
           </div>
 
@@ -1410,7 +1571,7 @@ function renderPCTemplates() {
           })()}
 
           <div class="modal-actions" style="justify-content:flex-start;">
-            <button id="tpl-publish-btn" type="submit" class="btn btn-primary">
+            <button id="tpl-publish-btn" type="submit" class="btn btn-primary" ${!canSubmitTpl ? 'disabled' : ''}>
               <span class="material-symbols-outlined" aria-hidden="true">${isEditing ? 'save' : 'publish'}</span>
               ${isEditing ? 'Cập nhật cấu hình PC mẫu' : 'Đăng bán lên Trang chủ Storefront'}
             </button>
@@ -1485,7 +1646,7 @@ function renderPCTemplates() {
                     <div style="display:inline-flex;gap:6px;">
                       <button data-sku="${p.sku}" type="button" class="btn btn-outline btn-sm view-stock-btn">Kho</button>
                       <button data-edit-tpl="${p.sku}" type="button" class="btn btn-outline btn-sm edit-tpl-btn">Sửa</button>
-                      <button data-del-tpl="${p.sku}" type="button" class="btn btn-outline btn-sm del-tpl-btn" style="color:var(--primary);">Gỡ bán</button>
+                      ${isAdmin ? `<button data-del-tpl="${p.sku}" type="button" class="btn btn-outline btn-sm del-tpl-btn" style="color:var(--primary);">Gỡ bán</button>` : ''}
                     </div>
                   </td>
                 </tr>
@@ -1501,31 +1662,20 @@ function renderPCTemplates() {
 function renderRBAC() {
   const isAdmin = state.activeRole === 'admin';
   const roleMeta = {
-    admin: { badge: 'badge-crimson', tag: 'Toàn quyền CSDL', desc: 'Quản trị toàn bộ 5 chi nhánh, cấu hình phân quyền RBAC và báo cáo tài chính.' },
-    sales: { badge: 'badge-info', tag: 'Bán hàng & POS', desc: 'Tạo đơn POS tại quầy, xác nhận đơn online, CSKH và tra cứu bảo hành.' },
-    tech: { badge: 'badge-warning', tag: 'Kỹ thuật & Build PC', desc: 'Dựng cấu hình PC mẫu, xem tồn linh kiện và tiếp nhận kiểm tra RMA.' }
+    admin: { badge: 'badge-crimson', tag: 'Toàn quyền Hệ thống', desc: 'Quản trị tài khoản & RBAC, CRUD sản phẩm hợp nhất, đơn hàng & kho toàn quốc (Bắc – Trung – Nam), giám sát cụm CSDL.' },
+    nhan_vien: { badge: 'badge-info', tag: 'Khu vực Bắc / Trung / Nam', desc: 'Xem sản phẩm/tồn kho, tạo & cập nhật đơn hàng và quản lý khách hàng trong phạm vi chi nhánh/khu vực.' },
+    ky_thuat_vien: { badge: 'badge-warning', tag: 'Kỹ thuật & Bảo hành', desc: 'Cập nhật thông số MongoDB, tải ảnh & tài liệu MinIO, tra cứu và cập nhật trạng thái bảo hành/serial.' }
   };
+  const accounts = Array.isArray(state.staffAccounts) ? state.staffAccounts : [];
 
   return `
-    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <div>
-        <div class="fw-600" style="font-size:15px;">Chuyển phiên xem trước theo vai trò (Role Switcher)</div>
-        <div class="muted" style="font-size:12.5px;">Chọn vai trò để kiểm thử các nút &amp; tab bị khóa. Khi sang vai trò khác cần mật khẩu Admin (demo: <span class="mono fw-600">admin123</span>) để quay lại Admin.</div>
-      </div>
-      <div class="role-switcher-bar">
-        ${['admin', 'sales', 'tech'].map(r => `
-          <button data-role-switch="${r}" type="button" class="role-switch-btn ${state.activeRole === r ? 'active' : ''}" ${!isAdmin && r === 'admin' ? 'title="Cần xác thực Quản trị viên"' : ''}>${ROLE_LABELS[r]}</button>
-        `).join('')}
-      </div>
-    </div>
-
     <div class="role-cards-grid">
-      ${['admin', 'sales', 'tech'].map(r => {
+      ${['admin', 'nhan_vien', 'ky_thuat_vien'].map(r => {
         const meta = roleMeta[r];
         const allowedCnt = r === 'admin' ? RBAC_PERMS.length : RBAC_PERMS.filter(p => p[r]).length;
-        const staffCnt = STAFF.filter(s => s.rbacRole === r).length;
+        const staffCnt = accounts.filter(a => a.rbacRole === r).length || STAFF.filter(s => normalizeRole(s.rbacRole) === r).length;
         return `
-          <article data-role-card="${r}" class="card role-card ${state.activeRole === r ? 'active' : ''}">
+          <article class="card role-card ${state.activeRole === r ? 'active' : ''}" style="cursor:default;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <h3 style="margin:0;font-size:16px;font-weight:700;">${ROLE_LABELS[r]}</h3>
               <span class="badge ${meta.badge}">${meta.tag}</span>
@@ -1533,7 +1683,7 @@ function renderRBAC() {
             <p class="muted" style="margin:8px 0 12px;font-size:12.5px;line-height:1.45;">${meta.desc}</p>
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;border-top:1px solid var(--border);padding-top:10px;">
               <span style="color:var(--primary);">${allowedCnt}/${RBAC_PERMS.length} module được phép</span>
-              <span class="muted">${staffCnt} nhân sự</span>
+              <span class="muted">${staffCnt} tài khoản</span>
             </div>
           </article>
         `;
@@ -1542,17 +1692,63 @@ function renderRBAC() {
 
     <div class="card" style="display:flex;flex-direction:column;gap:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:17px;font-weight:600;">Tài khoản đăng nhập Hệ thống (${accounts.length})</h2>
+          <div class="muted" style="font-size:12px;">Quản lý tài khoản, vai trò RBAC và phạm vi khu vực (Bắc / Trung / Nam) lưu trực tiếp trên PostgreSQL</div>
+        </div>
+        ${isAdmin ? `<button id="open-create-staff-acc-btn" type="button" class="btn btn-primary btn-sm">+ Tạo / Cấp tài khoản</button>` : ''}
+      </div>
+      <div class="table-wrap table-navy">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã NV</th>
+              <th>Họ tên &amp; Email đăng nhập</th>
+              <th>Chi nhánh</th>
+              <th>Khu vực</th>
+              <th>Vai trò RBAC</th>
+              ${isAdmin ? '<th class="text-right">Thao tác</th>' : ''}
+            </tr>
+          </thead>
+          <tbody class="tabular">
+            ${accounts.length === 0 ? `<tr><td colspan="${isAdmin ? 6 : 5}" class="text-center muted">Đang tải danh sách tài khoản...</td></tr>` : accounts.map(acc => `
+              <tr>
+                <td class="mono fw-600" style="color:var(--tertiary);">${escHtml(acc.staffId)}</td>
+                <td><div class="fw-600">${escHtml(acc.name)}</div><div class="muted">${escHtml(acc.email)}</div></td>
+                <td>${branchCode(acc.branch)}</td>
+                <td><span class="badge badge-neutral">${REGION_LABELS[acc.region] || acc.region}</span></td>
+                <td>
+                  <select data-acc-sid="${escHtml(acc.staffId)}" data-acc-branch="${escHtml(acc.branch)}" class="select-input acc-role-sel" style="min-width:170px;" ${!isAdmin ? 'disabled' : ''}>
+                    <option value="admin" ${acc.rbacRole === 'admin' ? 'selected' : ''}>Quản trị viên (admin)</option>
+                    <option value="nhan_vien" ${acc.rbacRole === 'nhan_vien' ? 'selected' : ''}>Nhân viên (nhan_vien)</option>
+                    <option value="ky_thuat_vien" ${acc.rbacRole === 'ky_thuat_vien' ? 'selected' : ''}>Kỹ thuật viên (ky_thuat_vien)</option>
+                  </select>
+                </td>
+                ${isAdmin ? `
+                  <td class="text-right">
+                    ${acc.staffId !== 'ADMIN-01' ? `<button data-del-acc="${escHtml(acc.staffId)}" type="button" class="icon-btn del-acc-btn" title="Xóa tài khoản" style="border-color:transparent;color:var(--outline);"><span class="material-symbols-outlined" style="font-size:18px;">delete</span></button>` : '<span class="muted">Mặc định</span>'}
+                  </td>
+                ` : ''}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <h2 style="margin:0;font-size:17px;font-weight:600;">Ma trận phân quyền hệ thống (RBAC Matrix)</h2>
-        <span class="mono muted">${isAdmin ? 'Đồng bộ tức thời Sidebar &amp; LocalStorage' : 'Chỉ đọc (Chỉ Quản trị viên được sửa)'}</span>
+        <span class="mono muted">${isAdmin ? 'Đồng bộ tức thời Backend &amp; Sidebar' : 'Chỉ đọc'}</span>
       </div>
       <div class="table-wrap table-navy">
         <table>
           <thead>
             <tr>
               <th>Chức năng / Module ERP</th>
-              <th class="text-center">Quản trị viên</th>
-              <th class="text-center">Nhân viên bán hàng</th>
-              <th class="text-center">Kỹ thuật viên PC</th>
+              <th class="text-center">Quản trị viên (admin)</th>
+              <th class="text-center">Nhân viên (nhan_vien)</th>
+              <th class="text-center">Kỹ thuật viên (ky_thuat_vien)</th>
             </tr>
           </thead>
           <tbody>
@@ -1566,10 +1762,10 @@ function renderRBAC() {
                   <input type="checkbox" class="perm-check" checked disabled aria-label="Admin ${p.title}" />
                 </td>
                 <td class="text-center">
-                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="sales" ${p.sales ? 'checked' : ''} ${!isAdmin ? 'disabled' : ''} aria-label="Sales ${p.title}" />
+                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="nhan_vien" ${p.nhan_vien ? 'checked' : ''} ${!isAdmin ? 'disabled' : ''} aria-label="Nhân viên ${p.title}" />
                 </td>
                 <td class="text-center">
-                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="tech" ${p.tech ? 'checked' : ''} ${!isAdmin ? 'disabled' : ''} aria-label="Tech ${p.title}" />
+                  <input type="checkbox" class="perm-check perm-toggle" data-pid="${p.id}" data-role="ky_thuat_vien" ${p.ky_thuat_vien ? 'checked' : ''} ${!isAdmin ? 'disabled' : ''} aria-label="Kỹ thuật viên ${p.title}" />
                 </td>
               </tr>
             `).join('')}
@@ -1579,7 +1775,7 @@ function renderRBAC() {
     </div>
 
     <div class="card" style="display:flex;flex-direction:column;gap:14px;">
-      <h2 style="margin:0;font-size:17px;font-weight:600;">Phân công vai trò nhân sự chi nhánh (${STAFF.length})</h2>
+      <h2 style="margin:0;font-size:17px;font-weight:600;">Danh sách nhân sự chi nhánh (${STAFF.length})</h2>
       <div class="table-wrap table-navy">
         <table>
           <thead>
@@ -1592,21 +1788,24 @@ function renderRBAC() {
             </tr>
           </thead>
           <tbody class="tabular">
-            ${STAFF.map(s => `
-              <tr>
-                <td class="mono fw-600" style="color:var(--tertiary);">${s.id}</td>
-                <td><div class="fw-600">${s.name}</div><div class="muted">${s.email}</div></td>
-                <td>${branchCode(s.branch)}</td>
-                <td>${s.role}</td>
-                <td>
-                  <select data-sid="${s.id}" class="select-input staff-role-sel" style="min-width:165px;" ${!isAdmin ? 'disabled' : ''}>
-                    <option value="admin" ${s.rbacRole === 'admin' ? 'selected' : ''}>Quản trị viên</option>
-                    <option value="sales" ${s.rbacRole === 'sales' ? 'selected' : ''}>Nhân viên bán hàng</option>
-                    <option value="tech" ${s.rbacRole === 'tech' ? 'selected' : ''}>Kỹ thuật viên PC</option>
-                  </select>
-                </td>
-              </tr>
-            `).join('')}
+            ${STAFF.map(s => {
+              const sRole = normalizeRole(s.rbacRole);
+              return `
+                <tr>
+                  <td class="mono fw-600" style="color:var(--tertiary);">${s.id}</td>
+                  <td><div class="fw-600">${s.name}</div><div class="muted">${s.email}</div></td>
+                  <td>${branchCode(s.branch)}</td>
+                  <td>${s.role}</td>
+                  <td>
+                    <select data-sid="${s.id}" class="select-input staff-role-sel" style="min-width:165px;" ${!isAdmin ? 'disabled' : ''}>
+                      <option value="admin" ${sRole === 'admin' ? 'selected' : ''}>Quản trị viên</option>
+                      <option value="nhan_vien" ${sRole === 'nhan_vien' ? 'selected' : ''}>Nhân viên bán hàng</option>
+                      <option value="ky_thuat_vien" ${sRole === 'ky_thuat_vien' ? 'selected' : ''}>Kỹ thuật viên</option>
+                    </select>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
           </tbody>
         </table>
       </div>
@@ -1688,6 +1887,7 @@ function renderCluster() {
           <button type="button" data-mode="partition_pruning" class="btn btn-primary btn-sm cluster-demo-btn">EXPLAIN Partition Pruning</button>
           <button type="button" data-mode="logical_replication" class="btn btn-navy btn-sm cluster-demo-btn">Kiểm tra Logical Replication</button>
           <button type="button" data-mode="fdw_global" class="btn btn-outline btn-sm cluster-demo-btn">Tổng hợp FDW Toàn chuỗi</button>
+          <button type="button" data-mode="fault_tolerance" class="btn btn-outline btn-sm cluster-demo-btn">Test Chịu lỗi (Fault Tolerance)</button>
         </div>
       </div>
 
@@ -1700,6 +1900,7 @@ function renderCluster() {
           ${demo.hqProductsCount !== undefined ? `
             <div style="font-size:12.5px;">HQ Master (` + '`pg-hq`' + `): <strong>${demo.hqProductsCount}</strong> SKU ↔ Replica tại <strong>${escHtml(demo.branchNode)}</strong>: <strong>${demo.branchProductsCount}</strong> SKU</div>
           ` : ''}
+          ${demo.message ? `<div style="font-size:12.5px;font-weight:600;color:var(--success);">${escHtml(demo.message)}</div>` : ''}
           ${Array.isArray(demo.rows) ? `
             <div class="mono" style="font-size:11.5px;max-height:200px;overflow:auto;background:var(--surface-card);padding:8px;border-radius:6px;border:1px solid var(--border);">${escHtml(JSON.stringify(demo.rows, null, 2))}</div>
           ` : ''}
@@ -1969,12 +2170,13 @@ function renderUnified() {
 
 function renderPartners() {
   const q = state.searchPartner.trim().toLowerCase();
+  const canManageSup = canPerform('manage-suppliers');
+  if (!canManageSup) state.partnerSubTab = 'customers';
   const isCust = state.partnerSubTab === 'customers';
   const custRows = CUSTOMERS.filter(c => !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.phone.includes(q));
   const suppRows = SUPPLIERS.filter(s => !q || s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.taxCode.includes(q));
   const scopedPOs = state.branch === 'ALL' ? PURCHASE_ORDERS : PURCHASE_ORDERS.filter(p => p.branch === state.branch);
   const canDelCust = canPerform('delete-customers');
-  const canManageSup = canPerform('manage-suppliers');
   const canImport = canPerform('import-stock');
 
   return `
@@ -1982,7 +2184,7 @@ function renderPartners() {
       <div class="toolbar" style="margin-bottom:0;">
         <div class="toolbar-filters">
           <button data-sub="customers" type="button" class="btn btn-sm partner-sub-btn ${isCust ? 'btn-primary' : 'btn-outline'}">Khách hàng (${CUSTOMERS.length})</button>
-          <button data-sub="suppliers" type="button" class="btn btn-sm partner-sub-btn ${!isCust ? 'btn-primary' : 'btn-outline'}">Nhà cung cấp &amp; Nhập kho (${SUPPLIERS.length})</button>
+          ${canManageSup ? `<button data-sub="suppliers" type="button" class="btn btn-sm partner-sub-btn ${!isCust ? 'btn-primary' : 'btn-outline'}">Nhà cung cấp &amp; Nhập kho (${SUPPLIERS.length})</button>` : ''}
           <input id="partner-search" type="search" class="text-input" style="max-width:260px;" value="${escHtml(state.searchPartner)}" placeholder="${isCust ? 'Tìm tên, SĐT, mã KH...' : 'Tìm tên NCC, mã số thuế...'}" />
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2184,10 +2386,10 @@ function renderWarranty() {
       <div class="table-wrap table-navy">
         <table>
           <thead>
-            <tr><th>Mã RMA</th><th>Serial Number</th><th>Linh kiện (JOIN SP) &amp; Lỗi</th><th>Khách hàng (JOIN KH)</th><th>CN tiếp nhận</th><th>Hạn BH</th><th>Tiến độ</th>${canDelRma ? '<th class="text-right">Xóa</th>' : ''}</tr>
+            <tr><th>Mã RMA</th><th>Serial Number</th><th>Linh kiện (JOIN SP) &amp; Lỗi</th><th>Khách hàng (JOIN KH)</th><th>CN tiếp nhận</th><th>Hạn BH</th><th>Tiến độ</th><th class="text-right">Hồ sơ &amp; Thao tác</th></tr>
           </thead>
           <tbody class="tabular">
-            ${filtered.length === 0 ? `<tr><td colspan="${canDelRma ? 8 : 7}" class="text-center muted" style="padding:28px;">Không tìm thấy phiếu bảo hành khớp từ khóa.</td></tr>` : filtered.map(w => {
+            ${filtered.length === 0 ? `<tr><td colspan="8" class="text-center muted" style="padding:28px;">Không tìm thấy phiếu bảo hành khớp từ khóa.</td></tr>` : filtered.map(w => {
               const sInfo = lookupSerialInfo(w.serial);
               const cust = findCustomer(w.customerId);
               return `
@@ -2203,7 +2405,12 @@ function renderWarranty() {
                       ${rmaStatuses.map(st => `<option value="${st}" ${w.status === st ? 'selected' : ''}>${st}</option>`).join('')}
                     </select>
                   </td>
-                  ${canDelRma ? `<td class="text-right"><button data-del-rma="${w.id}" type="button" class="icon-btn del-rma-btn" title="Xóa phiếu RMA" aria-label="Xóa phiếu RMA" style="border-color:transparent;color:var(--outline);"><span class="material-symbols-outlined" style="font-size:18px;">delete</span></button></td>` : ''}
+                  <td class="text-right">
+                    <div style="display:inline-flex;align-items:center;gap:6px;">
+                      <button data-rma-detail="${w.id}" type="button" class="btn btn-outline btn-sm view-rma-detail-btn">Hồ sơ &amp; Phiếu BH</button>
+                      ${canDelRma ? `<button data-del-rma="${w.id}" type="button" class="icon-btn del-rma-btn" title="Xóa phiếu RMA" aria-label="Xóa phiếu RMA" style="border-color:transparent;color:var(--outline);"><span class="material-symbols-outlined" style="font-size:18px;">delete</span></button>` : ''}
+                    </div>
+                  </td>
                 </tr>
               `;
             }).join('')}
@@ -2277,13 +2484,15 @@ function openPOSModal() {
     showToast(`Vai trò "${ROLE_LABELS[state.activeRole]}" không có quyền tạo đơn POS!`, 'error');
     return;
   }
-  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  const allowedBrs = getAllowedBranchesForUser();
+  const branchOpts = BRANCHES.filter(b => allowedBrs.includes(b.id));
+  const defaultBranch = allowedBrs.includes(state.branch) ? state.branch : (branchOpts[0]?.id || 'HCM01');
   const posLines = [{ sku: PRODUCTS[0]?.sku || 'GPU-NV4070S', qty: 1 }];
 
   openModal('Tạo đơn bán hàng / Build PC (sp_TaoDonBanHang)', `
     <form id="pos-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select id="pos-branch-sel" name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select id="pos-branch-sel" name="branch" class="select-input">${branchOpts.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Loại đơn</label><select name="orderType" class="select-input"><option>Bán lẻ</option><option>Build PC</option><option>Doanh nghiệp</option></select></div>
       </div>
 
@@ -2459,7 +2668,8 @@ function openPOSModal() {
       if (ex) customerId = ex.id;
       else {
         customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
-        CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
+        const brObj = BRANCHES.find(b => b.id === branch);
+        CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, region: brObj?.region || 'NAM', branch, tier: custTier });
       }
     }
 
@@ -2485,7 +2695,7 @@ function openPOSModal() {
     });
 
     ORDERS.unshift({
-      id: newId, branch, customerId, staffId: 'NV-02',
+      id: newId, branch, customerId, staffId: state.currentUser?.id || 'NV-05',
       orderType: fd.get('orderType'), paymentMethod: fd.get('paymentMethod'),
       date: 'Vừa xong', status: 'Hoàn thành',
       items: orderItems
@@ -2568,7 +2778,9 @@ function openAddCustomerModal() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const id = 'KH-' + String(CUSTOMERS.length + 10).padStart(3, '0');
-    CUSTOMERS.unshift({ id, name: fd.get('name').trim(), phone: fd.get('phone').trim(), email: fd.get('email').trim() || '-', tier: fd.get('tier') });
+    const br = state.branch !== 'ALL' ? state.branch : (state.currentUser?.branch || 'HCM01');
+    const reg = state.activeRole === 'nhan_vien' ? (state.currentUser?.region || 'NAM') : (BRANCHES.find(b => b.id === br)?.region || 'NAM');
+    CUSTOMERS.unshift({ id, name: fd.get('name').trim(), phone: fd.get('phone').trim(), email: fd.get('email').trim() || '-', region: reg, branch: br, tier: fd.get('tier') });
     pushToBridge();
     closeModal(); render(); showToast(`Đã thêm khách hàng ${id}`);
   };
@@ -2678,6 +2890,7 @@ function openEditBranchModal(bid) {
 function openStaffModal(sid) {
   if (!canPerform('manage-branches')) { showToast('Chỉ Quản trị viên được quản lý nhân sự!', 'error'); return; }
   const st = sid ? findStaff(sid) : null;
+  const curRole = normalizeRole(st?.rbacRole || 'nhan_vien');
   openModal(st ? `Sửa nhân sự · ${st.id}` : 'Thêm nhân sự mới (NhanVien)', `
     <form id="staff-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
@@ -2685,8 +2898,8 @@ function openStaffModal(sid) {
         <div class="field-group"><label class="field-label">Email công ty</label><input name="email" type="email" value="${escHtml(st ? st.email : '')}" placeholder="hoang.le@techtoyou.vn" class="text-input" /></div>
       </div>
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Chức danh *</label><input name="role" required value="${escHtml(st ? st.role : 'Tư vấn bán hàng')}" class="text-input" /></div>
-        <div class="field-group"><label class="field-label">Vai trò RBAC</label><select name="rbacRole" class="select-input"><option value="sales" ${st?.rbacRole === 'sales' ? 'selected' : ''}>Nhân viên bán hàng</option><option value="tech" ${st?.rbacRole === 'tech' ? 'selected' : ''}>Kỹ thuật viên PC</option><option value="admin" ${st?.rbacRole === 'admin' ? 'selected' : ''}>Quản trị viên</option></select></div>
+        <div class="field-group"><label class="field-label">Chức danh *</label><input name="role" required value="${escHtml(st ? st.role : 'Nhân viên bán hàng')}" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Vai trò RBAC</label><select name="rbacRole" class="select-input"><option value="nhan_vien" ${curRole === 'nhan_vien' ? 'selected' : ''}>Nhân viên bán hàng (nhan_vien)</option><option value="ky_thuat_vien" ${curRole === 'ky_thuat_vien' ? 'selected' : ''}>Kỹ thuật viên (ky_thuat_vien)</option><option value="admin" ${curRole === 'admin' ? 'selected' : ''}>Quản trị viên (admin)</option></select></div>
       </div>
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Chi nhánh</label><select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${st?.branch === b.id ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
@@ -2710,14 +2923,17 @@ function openStaffModal(sid) {
       showToast('Mật khẩu tài khoản nhân viên phải có ít nhất 4 ký tự!', 'error');
       return;
     }
-    let targetId = st ? st.id : ('NV-' + String(STAFF.length + 10).padStart(2, '0'));
+    const targetId = st ? st.id : ('NV-' + String(STAFF.length + 10).padStart(2, '0'));
+    const nextRole = normalizeRole(fd.get('rbacRole'));
+    const nextBranch = fd.get('branch');
+    const nextName = fd.get('name').trim();
     let targetEmail = '';
     if (st) {
-      st.name = fd.get('name').trim();
+      st.name = nextName;
       st.email = fd.get('email').trim() || st.email;
       st.role = fd.get('role').trim();
-      st.rbacRole = fd.get('rbacRole');
-      st.branch = fd.get('branch');
+      st.rbacRole = nextRole;
+      st.branch = nextBranch;
       st.shift = fd.get('shift');
       st.performance = fd.get('performance').trim() || '100% KPI';
       targetEmail = st.email;
@@ -2726,10 +2942,10 @@ function openStaffModal(sid) {
     } else {
       targetEmail = fd.get('email').trim() || `${targetId.toLowerCase()}@techtoyou.vn`;
       STAFF.unshift({
-        id: targetId, name: fd.get('name').trim(),
+        id: targetId, name: nextName,
         email: targetEmail,
-        role: fd.get('role').trim(), rbacRole: fd.get('rbacRole'),
-        branch: fd.get('branch'), shift: fd.get('shift'),
+        role: fd.get('role').trim(), rbacRole: nextRole,
+        branch: nextBranch, shift: fd.get('shift'),
         performance: fd.get('performance').trim() || '100% KPI',
         hasAccount: Boolean(pwd)
       });
@@ -2738,18 +2954,21 @@ function openStaffModal(sid) {
     pushToBridge();
     if (pwd) {
       try {
-        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
-        localAccs[targetId] = { staffId: targetId, email: targetEmail.toLowerCase(), password: pwd };
-        localStorage.setItem('techcore_staff_accounts', JSON.stringify(localAccs));
-      } catch {}
-      try {
-        const res = await fetch('/api/staff/account', {
+        const res = await apiFetch('/api/staff/account', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ staffId: targetId, email: targetEmail, password: pwd })
+          body: JSON.stringify({
+            staffId: targetId,
+            name: nextName,
+            email: targetEmail,
+            password: pwd,
+            rbacRole: nextRole,
+            branch: nextBranch
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
+          await refreshStaffAccounts();
           showToast(`Đã cấp tài khoản đăng nhập ERP cho ${targetEmail}`, 'success');
         }
       } catch {}
@@ -2895,10 +3114,11 @@ function openProductStockModal(sku) {
   if (!p) return;
   const serialRows = SERIALS.filter(s => s.sku === sku && (state.branch === 'ALL' || s.branch === state.branch));
   const gallery = (Array.isArray(p.gallery) && p.gallery.length) ? p.gallery : [p.image];
-  const canEditMedia = state.activeRole === 'admin' || state.activeRole === 'tech';
+  const canEditMedia = state.activeRole === 'admin' || state.activeRole === 'ky_thuat_vien';
   const canSerialCrud = canPerform('manage-serials');
+  const serialStatuses = ['TrongKho', 'DaBan', 'BaoHanh', 'DangChuyen'];
 
-  openModal(`Kho, Serial & Hình ảnh · ${p.sku}`, `
+  openModal(`Kho, Serial, Thông số & Tài liệu · ${p.sku}`, `
     <div><div class="fw-600" style="font-size:15px;">${p.name}</div><div class="muted">${p.category} · ${p.brand} · ${fmtVND(p.price)} · BH ${p.warranty} tháng</div></div>
     <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -2906,7 +3126,7 @@ function openProductStockModal(sku) {
         ${canEditMedia ? `
           <label class="btn btn-outline btn-sm" for="sku-img-upload" style="cursor:pointer;">
             <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">add_a_photo</span>
-            Tải thêm ảnh
+            Tải thêm ảnh (MinIO)
             <input id="sku-img-upload" type="file" accept="image/*" multiple class="hidden" />
           </label>
         ` : ''}
@@ -2920,6 +3140,41 @@ function openProductStockModal(sku) {
         `).join('')}
       </div>
     </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span class="fw-600" style="font-size:13px;">Tài liệu kỹ thuật / Datasheet (MinIO S3)</span>
+        ${canEditMedia ? `
+          <label class="btn btn-outline btn-sm" for="sku-doc-upload" style="cursor:pointer;">
+            <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">upload_file</span>
+            Tải tài liệu kỹ thuật
+            <input id="sku-doc-upload" type="file" accept=".pdf,.doc,.docx,.txt,image/*" class="hidden" />
+          </label>
+        ` : ''}
+      </div>
+      <div id="sku-doc-list" class="muted" style="font-size:12px;">Đang tải danh sách tài liệu từ MinIO...</div>
+    </div>
+
+    ${canEditMedia ? `
+      <form id="sku-mongo-form" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="fw-600" style="font-size:13px;">Thông số kỹ thuật chi tiết (MongoDB Phi cấu trúc)</span>
+          <span class="mono muted" style="font-size:11px;">unstructured_records</span>
+        </div>
+        <input id="sku-mongo-summary" class="text-input" placeholder="Tóm tắt kỹ thuật (VD: Xung nhịp, TDP, tản nhiệt, chuẩn PCIe...)" />
+        <textarea id="sku-mongo-notes" rows="3" class="text-input" placeholder="Chi tiết thông số kỹ thuật, kết quả test, lưu ý tương thích phần cứng..."></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="sku-mongo-tags" class="text-input mono" style="flex:1 1 200px;" placeholder="Tags (cách nhau dấu phẩy): am5, ddr5, pcie4" />
+          <button type="submit" class="btn btn-primary btn-sm">Lưu thông số MongoDB</button>
+        </div>
+      </form>
+    ` : `
+      <div id="sku-mongo-readonly" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);font-size:12.5px;">
+        <div class="fw-600" style="margin-bottom:4px;">Thông số kỹ thuật chi tiết (MongoDB)</div>
+        <div id="sku-mongo-readonly-body" class="muted">Đang tải thông số...</div>
+      </div>
+    `}
+
     <div class="list-divide">
       ${BRANCHES.map(b => {
         const qty = getStock(sku, b.id);
@@ -2928,12 +3183,19 @@ function openProductStockModal(sku) {
       }).join('')}
     </div>
     <div class="fw-600" style="font-size:13px;">Serial đang theo dõi trong ThietBi_Serial (${serialRows.length})</div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+    <div style="display:flex;flex-direction:column;gap:6px;">
       ${serialRows.length === 0 ? `<span class="muted">Chưa có Serial chi tiết cho mã này.</span>` : serialRows.map(s => `
-        <span class="badge ${s.status === 'TrongKho' ? 'badge-success' : (s.status === 'DaBan' ? 'badge-neutral' : 'badge-warning')} mono" style="gap:6px;">
-          ${s.serial} (${branchCode(s.branch)} · ${s.status})
-          ${(canSerialCrud && s.status === 'TrongKho') ? `<button type="button" data-del-serial="${escHtml(s.serial)}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;font-weight:700;" title="Xóa Serial TrongKho">&times;</button>` : ''}
-        </span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-low);">
+          <span class="mono fw-600" style="font-size:12px;">${escHtml(s.serial)} <span class="muted">(${branchCode(s.branch)})</span></span>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            ${canSerialCrud ? `
+              <select data-serial-code="${escHtml(s.serial)}" data-serial-branch="${escHtml(s.branch)}" class="select-input serial-status-sel" style="width:auto;padding:3px 8px;font-size:11.5px;">
+                ${serialStatuses.map(st => `<option value="${st}" ${s.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+              ${s.status === 'TrongKho' ? `<button type="button" data-del-serial="${escHtml(s.serial)}" class="icon-btn" style="color:var(--primary);padding:2px 6px;" title="Xóa Serial TrongKho">&times;</button>` : ''}
+            ` : `<span class="badge ${s.status === 'TrongKho' ? 'badge-success' : (s.status === 'DaBan' ? 'badge-neutral' : 'badge-warning')} mono">${escHtml(s.status)}</span>`}
+          </div>
+        </div>
       `).join('')}
     </div>
     ${canSerialCrud ? `
@@ -2944,6 +3206,117 @@ function openProductStockModal(sku) {
       </form>
     ` : ''}
   `);
+
+  const loadDocList = () => {
+    const docListEl = document.getElementById('sku-doc-list');
+    if (!docListEl || !state.backendOnline) {
+      if (docListEl) docListEl.textContent = 'Chưa có tài liệu kỹ thuật đính kèm.';
+      return;
+    }
+    apiFetch(`/api/media/entity/product/${encodeURIComponent(p.sku)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        const items = (d && Array.isArray(d.items)) ? d.items : [];
+        if (!items.length) {
+          docListEl.textContent = 'Chưa có tài liệu kỹ thuật nào trên MinIO.';
+          return;
+        }
+        docListEl.innerHTML = items.map(it => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--border);">
+            <span><a href="${escHtml(it.url)}" target="_blank" class="link-btn fw-600">${escHtml(it.filename || it.caption || 'Tài liệu')}</a> <span class="mono muted">(${escHtml((it.sha256 || '').slice(0, 12))}…)</span></span>
+            <span class="muted">${Math.max(1, Math.round((it.sizeBytes || 0) / 1024))} KB</span>
+          </div>
+        `).join('');
+      }).catch(() => {});
+  };
+  loadDocList();
+
+  if (state.backendOnline) {
+    apiFetch(`/api/unstructured/record/product/${encodeURIComponent(p.sku)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d && d.found && d.record) {
+          const sumEl = document.getElementById('sku-mongo-summary');
+          const nEl = document.getElementById('sku-mongo-notes');
+          const tEl = document.getElementById('sku-mongo-tags');
+          const roEl = document.getElementById('sku-mongo-readonly-body');
+          if (sumEl) sumEl.value = d.record.summary || '';
+          if (nEl) nEl.value = d.record.notes || '';
+          if (tEl) tEl.value = (d.record.tags || []).join(', ');
+          if (roEl) roEl.innerHTML = `<div><strong>${escHtml(d.record.summary || '')}</strong></div><div style="margin-top:4px;">${escHtml(d.record.notes || 'Chưa có ghi chú chi tiết.')}</div>`;
+        } else {
+          const roEl = document.getElementById('sku-mongo-readonly-body');
+          if (roEl) roEl.textContent = 'Chưa có hồ sơ kỹ thuật chi tiết trên MongoDB.';
+        }
+      }).catch(() => {});
+  }
+
+  const skuMongoForm = document.getElementById('sku-mongo-form');
+  if (skuMongoForm) {
+    skuMongoForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const summary = (document.getElementById('sku-mongo-summary')?.value || '').trim();
+      const notes = (document.getElementById('sku-mongo-notes')?.value || '').trim();
+      const tags = (document.getElementById('sku-mongo-tags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const res = await apiFetch('/api/unstructured/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entityType: 'product',
+          entityId: p.sku,
+          branch: state.branch === 'ALL' ? 'HCM01' : state.branch,
+          title: `Hồ sơ kỹ thuật ${p.name}`,
+          summary: summary || `Thông số kỹ thuật ${p.sku}`,
+          notes,
+          tags,
+          author: state.currentUser?.id || 'NV-02'
+        })
+      });
+      if (res.ok) {
+        state.unifiedResults = null;
+        showToast(`Đã lưu thông số kỹ thuật ${p.sku} lên MongoDB!`);
+      }
+    };
+  }
+
+  const docUpload = document.getElementById('sku-doc-upload');
+  if (docUpload) {
+    docUpload.onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('entityType', 'product');
+      fd.append('entityId', p.sku);
+      fd.append('branch', state.branch === 'ALL' ? 'HCM01' : state.branch);
+      fd.append('tags', `${p.category.toLowerCase()},datasheet,tai-lieu`);
+      fd.append('caption', f.name);
+      const res = await apiFetch('/api/media/upload-file', { method: 'POST', body: fd });
+      if (res.ok) {
+        showToast(`Đã tải lên tài liệu "${f.name}" lên MinIO S3!`);
+        loadDocList();
+      }
+    };
+  }
+
+  document.querySelectorAll('.serial-status-sel').forEach(sel => {
+    sel.onchange = async () => {
+      const code = sel.dataset.serialCode;
+      const br = sel.dataset.serialBranch;
+      const nextSt = sel.value;
+      const srObj = SERIALS.find(x => x.serial === code);
+      if (srObj) srObj.status = nextSt;
+      if (state.backendOnline) {
+        await apiFetch(`/api/serials/${encodeURIComponent(code)}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextSt, branch: br })
+        });
+      }
+      pushToBridge();
+      showToast(`Đã cập nhật Serial ${code} → ${nextSt}`);
+    };
+  });
 
   const addSerialForm = document.getElementById('add-serial-form');
   if (addSerialForm) {
@@ -2990,6 +3363,7 @@ function openProductStockModal(sku) {
       pushToBridge();
       render();
       openProductStockModal(sku);
+      loadDocList();
       showToast(`Đã lưu ${uploaded.urls.length} ảnh lên MinIO S3 cho ${p.sku}!`);
     };
   }
@@ -3107,7 +3481,7 @@ function openOrderDetailModal(oid) {
     ` : ''}
   `);
   if (state.backendOnline) {
-    fetch(`/api/unstructured/record/order/${encodeURIComponent(o.id)}`)
+    apiFetch(`/api/unstructured/record/order/${encodeURIComponent(o.id)}`)
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (d && d.found && d.record) {
@@ -3125,7 +3499,7 @@ function openOrderDetailModal(oid) {
       const notes = (document.getElementById('order-mongo-notes')?.value || '').trim();
       const tags = (document.getElementById('order-mongo-tags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
       if (state.backendOnline) {
-        await fetch('/api/unstructured/record', {
+        const res = await apiFetch('/api/unstructured/record', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3136,11 +3510,13 @@ function openOrderDetailModal(oid) {
             summary: notes.slice(0, 120) || `Ghi chú kỹ thuật đơn ${o.id}`,
             notes,
             tags,
-            author: o.staffId || 'NV-02'
+            author: state.currentUser?.id || o.staffId || 'NV-02'
           })
         });
-        state.unifiedResults = null;
-        showToast(`Đã lưu nhật ký kỹ thuật đơn ${o.id} vào MongoDB!`);
+        if (res.ok) {
+          state.unifiedResults = null;
+          showToast(`Đã lưu nhật ký kỹ thuật đơn ${o.id} vào MongoDB!`);
+        }
       } else {
         showToast('Đang ở chế độ ngoại tuyến (cần Backend MongoDB)', 'warning');
       }
@@ -3286,82 +3662,202 @@ function openNewRMAModal() {
   };
 }
 
-function openAdminAuthModal() {
-  openModal('Đăng nhập ERP (Quản trị viên / Nhân viên)', `
-    <form id="admin-auth-form" style="display:flex;flex-direction:column;gap:12px;">
-      <p class="muted" style="margin:0;">Nhập <strong>Email / Mã NV</strong> và mật khẩu để đăng nhập tài khoản nhân viên, hoặc bỏ trống Email và nhập <strong>Admin PIN</strong> (<span class="mono">admin123</span>).</p>
-      <div class="field-group">
-        <label class="field-label">Email hoặc Mã nhân viên (bỏ trống nếu dùng PIN Admin)</label>
-        <input id="staff-login-id" type="text" placeholder="VD: hoang.le@techtoyou.vn hoặc NV-01" class="text-input" />
+function openWarrantyDetailModal(wid) {
+  const w = WARRANTIES.find(x => x.id === wid);
+  if (!w) return;
+  const sInfo = lookupSerialInfo(w.serial);
+  const cust = findCustomer(w.customerId);
+  const canEdit = state.activeRole === 'admin' || state.activeRole === 'ky_thuat_vien';
+
+  openModal(`Hồ sơ Bảo hành & Phiếu RMA · ${w.id}`, `
+    <div class="form-grid-2" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div><span class="muted">Serial:</span> <span class="mono fw-600">${escHtml(w.serial)}</span></div>
+      <div><span class="muted">Sản phẩm:</span> <span class="fw-600">${escHtml(sInfo?.product?.name || '-')}</span></div>
+      <div><span class="muted">Khách hàng:</span> <span class="fw-600">${escHtml(cust ? cust.name : (w.customerId || '-'))}</span></div>
+      <div><span class="muted">SĐT:</span> <span class="fw-600">${escHtml(cust ? cust.phone : '-')}</span></div>
+      <div><span class="muted">Chi nhánh:</span> <span class="fw-600">${branchName(w.branch)}</span></div>
+      <div><span class="muted">Hạn BH:</span> <span class="fw-600">${escHtml(sInfo?.warrantyEnd || '-')}</span></div>
+      <div style="grid-column:1/-1;"><span class="muted">Lỗi ghi nhận:</span> <span class="fw-600">${escHtml(w.issue)}</span></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span class="fw-600" style="font-size:13px;">Phiếu bảo hành, Ảnh lỗi &amp; Tài liệu (MinIO S3)</span>
+        ${canEdit ? `
+          <label class="btn btn-outline btn-sm" for="rma-doc-upload" style="cursor:pointer;">
+            <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">upload_file</span>
+            Tải phiếu BH / Ảnh lỗi
+            <input id="rma-doc-upload" type="file" accept=".pdf,.doc,.docx,.txt,image/*" class="hidden" />
+          </label>
+        ` : ''}
       </div>
-      <div class="field-group">
-        <label class="field-label">Mật khẩu / Admin PIN (Demo Admin: <span class="mono">admin123</span>)</label>
-        <input id="admin-pin-input" type="password" required placeholder="Nhập mật khẩu hoặc admin123..." class="text-input" autofocus />
+      <div id="rma-doc-list" class="muted" style="font-size:12px;">Đang tải tài liệu từ MinIO...</div>
+    </div>
+
+    <form id="rma-mongo-form" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span class="fw-600" style="font-size:13px;">Nhật ký chẩn đoán kỹ thuật (MongoDB)</span>
+        <span class="mono muted" style="font-size:11px;">unstructured_records</span>
       </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
-        <button type="submit" class="btn btn-primary">Xác nhận đăng nhập</button>
+      <input id="rma-mongo-summary" class="text-input" placeholder="Tóm tắt chẩn đoán (VD: Xác nhận lỗi quạt / khe RAM)" ${!canEdit ? 'disabled' : ''} />
+      <textarea id="rma-mongo-notes" rows="2" class="text-input" placeholder="Kết quả test kỹ thuật, linh kiện thay thế..." ${!canEdit ? 'disabled' : ''}></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="rma-mongo-tags" class="text-input mono" style="flex:1 1 200px;" placeholder="Tags: rma, fan-noise, vga" ${!canEdit ? 'disabled' : ''} />
+        ${canEdit ? `<button type="submit" class="btn btn-primary btn-sm">Lưu chẩn đoán MongoDB</button>` : ''}
       </div>
     </form>
   `);
-  document.getElementById('admin-auth-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const identifier = (document.getElementById('staff-login-id')?.value || '').trim();
-    const pin = document.getElementById('admin-pin-input').value.trim();
 
-    if (!identifier) {
-      if (pin !== 'admin123') {
-        showToast('Sai mật khẩu Quản trị viên (gợi ý demo: admin123)!', 'error');
-        return;
-      }
-      state.activeRole = 'admin';
-      state.tab = 'rbac';
-      pushToBridge();
-      closeModal(); render();
-      showToast('Xác thực thành công — Đã khôi phục quyền Quản trị viên!');
+  const loadRmaDocs = () => {
+    const el = document.getElementById('rma-doc-list');
+    if (!el || !state.backendOnline) {
+      if (el) el.textContent = 'Chưa có tệp đính kèm.';
       return;
     }
+    apiFetch(`/api/media/entity/warranty/${encodeURIComponent(w.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        const items = (d && Array.isArray(d.items)) ? d.items : [];
+        if (!items.length) {
+          el.textContent = 'Chưa có phiếu bảo hành hoặc ảnh lỗi nào trên MinIO.';
+          return;
+        }
+        el.innerHTML = items.map(it => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--border);">
+            <span><a href="${escHtml(it.url)}" target="_blank" class="link-btn fw-600">${escHtml(it.filename || it.caption || 'Tệp đính kèm')}</a> <span class="mono muted">(${escHtml((it.sha256 || '').slice(0, 12))}…)</span></span>
+            <span class="muted">${Math.max(1, Math.round((it.sizeBytes || 0) / 1024))} KB</span>
+          </div>
+        `).join('');
+      }).catch(() => {});
+  };
+  loadRmaDocs();
 
-    let authedStaff = null;
-    try {
-      const res = await fetch('/api/staff/login', {
+  if (state.backendOnline) {
+    apiFetch(`/api/unstructured/record/warranty/${encodeURIComponent(w.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d && d.found && d.record) {
+          const sumEl = document.getElementById('rma-mongo-summary');
+          const nEl = document.getElementById('rma-mongo-notes');
+          const tEl = document.getElementById('rma-mongo-tags');
+          if (sumEl) sumEl.value = d.record.summary || '';
+          if (nEl) nEl.value = d.record.notes || '';
+          if (tEl) tEl.value = (d.record.tags || []).join(', ');
+        }
+      }).catch(() => {});
+  }
+
+  const rmaDocInp = document.getElementById('rma-doc-upload');
+  if (rmaDocInp) {
+    rmaDocInp.onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('entityType', 'warranty');
+      fd.append('entityId', w.id);
+      fd.append('branch', w.branch || 'HCM01');
+      fd.append('tags', 'rma,phieu-bao-hanh');
+      fd.append('caption', f.name);
+      const res = await apiFetch('/api/media/upload-file', { method: 'POST', body: fd });
+      if (res.ok) {
+        showToast(`Đã tải phiếu/tài liệu "${f.name}" lên MinIO S3!`);
+        loadRmaDocs();
+      }
+    };
+  }
+
+  const rmaMongoForm = document.getElementById('rma-mongo-form');
+  if (rmaMongoForm) {
+    rmaMongoForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const summary = (document.getElementById('rma-mongo-summary')?.value || '').trim();
+      const notes = (document.getElementById('rma-mongo-notes')?.value || '').trim();
+      const tags = (document.getElementById('rma-mongo-tags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const res = await apiFetch('/api/unstructured/record', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password: pin })
+        body: JSON.stringify({
+          entityType: 'warranty',
+          entityId: w.id,
+          branch: w.branch || 'HCM01',
+          title: `Phiếu ${w.id} · ${w.serial}`,
+          summary: summary || w.issue,
+          notes,
+          tags,
+          author: state.currentUser?.id || 'NV-02'
+        })
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok && data.staff) {
-        authedStaff = data.staff;
-      } else if (res.status === 401 || res.status === 404 || res.status === 400) {
-        showToast(data.detail || 'Sai thông tin đăng nhập nhân viên!', 'error');
-        return;
+      if (res.ok) {
+        state.unifiedResults = null;
+        showToast(`Đã lưu nhật ký chẩn đoán ${w.id} vào MongoDB!`);
       }
-    } catch {}
+    };
+  }
+}
 
-    if (!authedStaff) {
-      try {
-        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
-        const idLower = identifier.toLowerCase();
-        const found = Object.values(localAccs).find(
-          a => (a.email === idLower || (a.staffId || '').toLowerCase() === idLower) && a.password === pin
-        );
-        if (found) {
-          const st = findStaff(found.staffId);
-          if (st) authedStaff = st;
-        }
-      } catch {}
+function openCreateStaffAccountModal() {
+  if (state.activeRole !== 'admin') {
+    showToast('Chỉ Quản trị viên được tạo tài khoản nhân sự!', 'error');
+    return;
+  }
+  openModal('Tạo / Cấp tài khoản đăng nhập ERP', `
+    <form id="create-staff-acc-form" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Mã nhân viên *</label><input name="staffId" required placeholder="VD: NV-09" class="text-input mono" /></div>
+        <div class="field-group"><label class="field-label">Họ và tên *</label><input name="name" required placeholder="VD: Trần Văn An" class="text-input" /></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Email đăng nhập *</label><input name="email" type="email" required placeholder="an.tran@techtoyou.vn" class="text-input" /></div>
+        <div class="field-group"><label class="field-label">Mật khẩu *</label><input name="password" type="password" required minlength="4" placeholder="Tối thiểu 4 ký tự" class="text-input" /></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label">Vai trò RBAC</label>
+          <select name="rbacRole" class="select-input">
+            <option value="nhan_vien">Nhân viên bán hàng (nhan_vien)</option>
+            <option value="ky_thuat_vien">Kỹ thuật viên (ky_thuat_vien)</option>
+            <option value="admin">Quản trị viên (admin)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Chi nhánh / Khu vực</label>
+          <select name="branch" class="select-input">
+            ${BRANCHES.map(b => `<option value="${b.id}">${b.code} · ${b.name} (${REGION_LABELS[b.region] || b.region})</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu tài khoản</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('create-staff-acc-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const res = await apiFetch('/api/staff/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        staffId: fd.get('staffId').trim(),
+        name: fd.get('name').trim(),
+        email: fd.get('email').trim(),
+        password: fd.get('password').trim(),
+        rbacRole: fd.get('rbacRole'),
+        branch: fd.get('branch')
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      await refreshStaffAccounts();
+      await hydrateAdminFromBackend();
+      closeModal();
+      render();
+      showToast(`Đã tạo tài khoản ${data.email} (${ROLE_LABELS[data.rbacRole] || data.rbacRole})!`);
+    } else {
+      showToast(data.detail || data.message || 'Không thể tạo tài khoản!', 'error');
     }
-
-    if (!authedStaff) {
-      showToast('Sai Email/Mã nhân viên hoặc mật khẩu!', 'error');
-      return;
-    }
-
-    state.activeRole = authedStaff.rbacRole || 'sales';
-    state.tab = state.activeRole === 'admin' ? 'rbac' : (state.activeRole === 'tech' ? 'pc-templates' : 'orders');
-    pushToBridge();
-    closeModal(); render();
-    showToast(`Đăng nhập thành công: ${authedStaff.name} (${authedStaff.role || state.activeRole})`);
   };
 }
 
@@ -3517,6 +4013,26 @@ function bindViewEvents() {
   });
   document.querySelectorAll('.view-order-btn').forEach(btn => {
     btn.onclick = () => openOrderDetailModal(btn.dataset.oid);
+  });
+  document.querySelectorAll('.del-order-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (state.activeRole !== 'admin') {
+        showToast('Chỉ Quản trị viên được xóa đơn hàng!', 'error');
+        return;
+      }
+      const oid = btn.dataset.delOid;
+      const br = btn.dataset.delBranch || '';
+      openConfirmModal('Xóa đơn hàng', `Xóa vĩnh viễn đơn hàng <strong>${escHtml(oid)}</strong> khỏi chi nhánh ${escHtml(br)}?`, async () => {
+        const res = await apiFetch(`/api/orders/${encodeURIComponent(oid)}?branch=${encodeURIComponent(br)}`, { method: 'DELETE' });
+        if (res.ok) {
+          const idx = ORDERS.findIndex(o => o.id === oid);
+          if (idx !== -1) ORDERS.splice(idx, 1);
+          pushToBridge(null, null, { skipRemote: true });
+          render();
+          showToast(`Đã xóa đơn hàng ${oid}`);
+        }
+      });
+    };
   });
 
   const pcTplForm = document.getElementById('pc-tpl-form');
@@ -3698,6 +4214,11 @@ function bindViewEvents() {
     pcTplForm.onsubmit = (e) => {
       e.preventDefault();
       syncDraftPreview();
+      const isAdmin = state.activeRole === 'admin';
+      if (!isAdmin && !state.editingTplSku) {
+        showToast('Kỹ thuật viên chỉ được chỉnh sửa thông số & ảnh của cấu hình PC mẫu đã có!', 'error');
+        return;
+      }
       const d = state.tplDraft;
       const brId = d.branch || (state.branch === 'ALL' ? 'HCM01' : state.branch);
       const bom = (Array.isArray(d.bom) ? d.bom : []).filter(it => it && it.sku).map(it => ({ sku: it.sku, qty: Math.max(1, Number(it.qty) || 1) }));
@@ -3718,8 +4239,10 @@ function bindViewEvents() {
           existing.name = d.name;
           existing.segment = d.segment;
           existing.pcCat = pcCat;
-          existing.price = d.price;
-          existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
+          if (isAdmin) {
+            existing.price = d.price;
+            existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
+          }
           existing.image = d.image;
           existing.gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
           existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
@@ -3838,23 +4361,49 @@ function bindViewEvents() {
     };
   });
 
-  const setPreviewRole = (role) => {
-    if (state.activeRole !== 'admin') {
-      if (role === 'admin') { openAdminAuthModal(); return; }
-      showToast('Chỉ Quản trị viên được chuyển đổi vai trò!', 'error');
-      return;
-    }
-    state.activeRole = role;
-    pushToBridge();
-    render();
-    showToast(`Đang xem giao diện vai trò: ${ROLE_LABELS[role]}`);
-  };
-  document.querySelectorAll('.role-switch-btn').forEach(btn => {
-    btn.onclick = () => setPreviewRole(btn.dataset.roleSwitch);
+  const createAccBtn = document.getElementById('open-create-staff-acc-btn');
+  if (createAccBtn) createAccBtn.onclick = openCreateStaffAccountModal;
+
+  document.querySelectorAll('.acc-role-sel').forEach(sel => {
+    sel.onchange = async () => {
+      if (state.activeRole !== 'admin') {
+        showToast('Chỉ Quản trị viên được đổi vai trò tài khoản!', 'error');
+        render();
+        return;
+      }
+      const sid = sel.dataset.accSid;
+      const br = sel.dataset.accBranch || 'HCM01';
+      const nextRole = normalizeRole(sel.value);
+      const res = await apiFetch(`/api/staff/${encodeURIComponent(sid)}/role`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rbacRole: nextRole, branch: br })
+      });
+      if (res.ok) {
+        const st = findStaff(sid);
+        if (st) st.rbacRole = nextRole;
+        await refreshStaffAccounts();
+        render();
+        showToast(`Đã cập nhật vai trò ${sid} → ${ROLE_LABELS[nextRole]}`);
+      }
+    };
   });
-  document.querySelectorAll('[data-role-card]').forEach(card => {
-    card.onclick = () => setPreviewRole(card.dataset.roleCard);
+
+  document.querySelectorAll('.del-acc-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (state.activeRole !== 'admin') return;
+      const sid = btn.dataset.delAcc;
+      openConfirmModal('Xóa tài khoản nhân sự', `Xóa tài khoản đăng nhập của <strong>${escHtml(sid)}</strong>?`, async () => {
+        const res = await apiFetch(`/api/staff/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+        if (res.ok) {
+          await refreshStaffAccounts();
+          render();
+          showToast(`Đã xóa tài khoản ${sid}`);
+        }
+      });
+    };
   });
+
   document.querySelectorAll('.perm-toggle').forEach(chk => {
     chk.onchange = () => {
       if (state.activeRole !== 'admin') {
@@ -3872,7 +4421,7 @@ function bindViewEvents() {
     };
   });
   document.querySelectorAll('.staff-role-sel').forEach(sel => {
-    sel.onchange = () => {
+    sel.onchange = async () => {
       if (state.activeRole !== 'admin') {
         showToast('Chỉ Quản trị viên được đổi vai trò nhân sự!', 'error');
         render();
@@ -3880,10 +4429,11 @@ function bindViewEvents() {
       }
       const st = findStaff(sel.dataset.sid);
       if (st) {
-        st.rbacRole = sel.value;
+        st.rbacRole = normalizeRole(sel.value);
         pushToBridge();
+        await refreshStaffAccounts();
         render();
-        showToast(`Đã đổi vai trò ${st.name} sang ${ROLE_LABELS[sel.value]}`);
+        showToast(`Đã đổi vai trò ${st.name} sang ${ROLE_LABELS[st.rbacRole]}`);
       }
     };
   });
@@ -3972,6 +4522,9 @@ function bindViewEvents() {
       showToast(`Đã cập nhật tiến độ ${w.id} → ${sel.value}`);
     };
   });
+  document.querySelectorAll('.view-rma-detail-btn').forEach(btn => {
+    btn.onclick = () => openWarrantyDetailModal(btn.dataset.rmaDetail);
+  });
   document.querySelectorAll('.del-rma-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('delete-warranty')) { showToast('Chỉ Quản trị viên được xóa phiếu RMA!', 'error'); return; }
@@ -4001,7 +4554,7 @@ function bindViewEvents() {
       const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 3;
       state.clusterDemoBranchId = branchId;
       try {
-        const r = await fetch('/api/cluster/query-demo', {
+        const r = await apiFetch('/api/cluster/query-demo', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ mode, branch_id: branchId })
@@ -4022,7 +4575,7 @@ function bindViewEvents() {
       const bSel = document.getElementById('cluster-demo-branch');
       const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 1;
       try {
-        const r = await fetch('/api/cluster/run-routine', {
+        const r = await apiFetch('/api/cluster/run-routine', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ routine, branch_id: branchId })
@@ -4078,16 +4631,20 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.onclick = () => {
     const targetTab = btn.dataset.tab;
     if (!isTabAllowed(targetTab, state.activeRole)) {
-      showToast(`Vai trò "${ROLE_LABELS[state.activeRole]}" không có quyền truy cập mục này!`, 'error');
+      enforceRouteGuard(targetTab, { notify: true });
+      render();
       return;
     }
     state.tab = targetTab;
+    try { window.history.replaceState(null, '', `${window.location.pathname}#${targetTab}`); } catch (_) {}
     toggleSidebar(false);
     render();
     if (targetTab === 'unified' && state.unifiedResults === null) {
       runUnifiedSearch();
     } else if (targetTab === 'cluster') {
       refreshClusterStatus();
+    } else if (targetTab === 'rbac') {
+      refreshStaffAccounts().then(render);
     }
   };
 });
@@ -4096,32 +4653,14 @@ const dbPillEl = document.getElementById('db-status-pill');
 if (dbPillEl) {
   dbPillEl.onclick = () => {
     if (!isTabAllowed('cluster', state.activeRole)) {
-      showToast('Chỉ Quản trị viên mới xem được giám sát cụm 6 nodes PostgreSQL!', 'warning');
+      showToast('Tài khoản của bạn không có quyền truy cập mục này.', 'warning');
       return;
     }
     state.tab = 'cluster';
+    try { window.history.replaceState(null, '', `${window.location.pathname}#cluster`); } catch (_) {}
     render();
     refreshClusterStatus();
   };
-}
-
-const adminProfileEl = document.querySelector('.admin-profile');
-if (adminProfileEl) {
-  adminProfileEl.style.cursor = 'pointer';
-  adminProfileEl.title = 'Quản trị tài khoản & phân quyền';
-  adminProfileEl.onclick = () => {
-    if (state.activeRole !== 'admin') {
-      openAdminAuthModal();
-    } else {
-      state.tab = 'rbac';
-      render();
-    }
-  };
-}
-
-const switchAdminBtn = document.getElementById('switch-admin-auth-btn');
-if (switchAdminBtn) {
-  switchAdminBtn.onclick = openAdminAuthModal;
 }
 
 document.getElementById('branch-select').onchange = (e) => { state.branch = e.target.value; render(); };
@@ -4141,9 +4680,103 @@ document.getElementById('theme-toggle-btn').onclick = () => {
   localStorage.setItem('techtoyou_theme', next);
 };
 
-syncFromStorefront();
-render();
-hydrateAdminFromBackend();
+async function applyAuthenticatedSession(staff) {
+  state.currentUser = staff;
+  state.activeRole = normalizeRole(staff.rbacRole || staff.role);
+  if (state.activeRole === 'nhan_vien') {
+    const allowed = Array.isArray(staff.allowedBranches) && staff.allowedBranches.length ? staff.allowedBranches : [staff.branch || 'HN01'];
+    state.branch = allowed.includes(staff.branch) ? staff.branch : allowed[0];
+  } else {
+    state.branch = 'ALL';
+  }
+  showAppShell();
+  const reqTab = getRequestedTabFromUrl();
+  enforceRouteGuard(reqTab || staff.defaultTab || ROLE_DEFAULT_TAB[state.activeRole], { notify: Boolean(reqTab && !isTabAllowed(reqTab, state.activeRole)) });
+  render();
+  await hydrateAdminFromBackend();
+  if (state.tab === 'unified' && state.unifiedResults === null) {
+    runUnifiedSearch();
+  }
+}
+
+const gateForm = document.getElementById('auth-gate-form');
+if (gateForm) {
+  gateForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const idInp = document.getElementById('gate-identifier');
+    const pwInp = document.getElementById('gate-password');
+    const errEl = document.getElementById('auth-gate-error');
+    if (errEl) errEl.classList.add('hidden');
+    const identifier = (idInp?.value || '').trim();
+    const password = (pwInp?.value || '').trim();
+    try {
+      const res = await fetch('/api/staff/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.token || !data.staff) {
+        showAuthGate(data.detail || data.message || 'Sai email/mã nhân viên hoặc mật khẩu.');
+        return;
+      }
+      setStaffToken(data.token);
+      if (pwInp) pwInp.value = '';
+      await applyAuthenticatedSession(data.staff);
+      showToast(`Xin chào ${data.staff.name} (${ROLE_LABELS[state.activeRole]})`);
+    } catch (_) {
+      showAuthGate('Không thể kết nối tới máy chủ xác thực Backend.');
+    }
+  };
+}
+
+const logoutBtn = document.getElementById('staff-logout-btn');
+if (logoutBtn) {
+  logoutBtn.onclick = async () => {
+    try { await apiFetch('/api/staff/logout', { method: 'POST' }); } catch (_) {}
+    setStaffToken('');
+    state.currentUser = null;
+    state.clusterStatus = null;
+    state.staffAccounts = [];
+    showAuthGate('');
+    showToast('Đã đăng xuất khỏi hệ thống.');
+  };
+}
+
+window.addEventListener('hashchange', () => {
+  if (!state.currentUser) return;
+  const reqTab = getRequestedTabFromUrl();
+  if (reqTab) {
+    const blocked = !isTabAllowed(reqTab, state.activeRole);
+    enforceRouteGuard(reqTab, { notify: blocked });
+    render();
+    if (!blocked && state.tab === 'unified' && state.unifiedResults === null) runUnifiedSearch();
+    if (!blocked && state.tab === 'cluster') refreshClusterStatus();
+  }
+});
+
+(async function initApp() {
+  const tok = getStaffToken();
+  if (!tok) {
+    showAuthGate('');
+    return;
+  }
+  try {
+    const res = await fetch('/api/staff/me', {
+      headers: { Authorization: `Bearer ${tok}` },
+      cache: 'no-store'
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.ok && data.staff) {
+        await applyAuthenticatedSession(data.staff);
+        return;
+      }
+    }
+  } catch (_) {}
+  setStaffToken('');
+  showAuthGate('');
+})();
 
 /* ---- UX: searchable combobox (type-to-filter dropdown) for long <select data-search> lists ---- */
 (function () {

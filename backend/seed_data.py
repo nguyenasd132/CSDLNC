@@ -1,30 +1,65 @@
+import os
+
 BRANCHES = [
-    {"id": "HCM01", "code": "CN-HCM01", "name": "Quận 1, TP.HCM", "address": "128 Nguyễn Thị Minh Khai, Q.1, TP.HCM", "manager": "Trần Minh Khôi", "staffCount": 18, "target": 4200, "status": "Hoạt động", "hotline": "028.3939.6868"},
-    {"id": "HCM02", "code": "CN-HCM02", "name": "Thủ Đức, TP.HCM", "address": "45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM", "manager": "Lê Hoàng Nam", "staffCount": 14, "target": 3100, "status": "Hoạt động", "hotline": "028.3897.6868"},
-    {"id": "HN01",  "code": "CN-HN01",  "name": "Cầu Giấy, Hà Nội", "address": "215 Xuân Thủy, Cầu Giấy, Hà Nội", "manager": "Phạm Thu Hà", "staffCount": 16, "target": 3600, "status": "Hoạt động", "hotline": "024.3838.6868"},
-    {"id": "HN02",  "code": "CN-HN02",  "name": "Hai Bà Trưng, HN", "address": "89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội", "manager": "Đỗ Quang Dũng", "staffCount": 15, "target": 3400, "status": "Hoạt động", "hotline": "024.3623.6868"},
-    {"id": "DN01",  "code": "CN-DN01",  "name": "Hải Châu, Đà Nẵng", "address": "162 Hàm Nghi, Hải Châu, Đà Nẵng", "manager": "Võ Thị Lan Anh", "staffCount": 11, "target": 2200, "status": "Bảo trì kho", "hotline": "0236.388.6868"},
+    {"id": "HCM01", "code": "CN-HCM01", "name": "Quận 1, TP.HCM", "region": "NAM", "address": "128 Nguyễn Thị Minh Khai, Q.1, TP.HCM", "manager": "Trần Minh Khôi", "staffCount": 18, "target": 4200, "status": "Hoạt động", "hotline": "028.3939.6868"},
+    {"id": "HCM02", "code": "CN-HCM02", "name": "Thủ Đức, TP.HCM", "region": "NAM", "address": "45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM", "manager": "Lê Hoàng Nam", "staffCount": 14, "target": 3100, "status": "Hoạt động", "hotline": "028.3897.6868"},
+    {"id": "HN01",  "code": "CN-HN01",  "name": "Cầu Giấy, Hà Nội", "region": "BAC", "address": "215 Xuân Thủy, Cầu Giấy, Hà Nội", "manager": "Phạm Thu Hà", "staffCount": 16, "target": 3600, "status": "Hoạt động", "hotline": "024.3838.6868"},
+    {"id": "HN02",  "code": "CN-HN02",  "name": "Hai Bà Trưng, HN", "region": "BAC", "address": "89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội", "manager": "Đỗ Quang Dũng", "staffCount": 15, "target": 3400, "status": "Hoạt động", "hotline": "024.3623.6868"},
+    {"id": "DN01",  "code": "CN-DN01",  "name": "Hải Châu, Đà Nẵng", "region": "TRUNG", "address": "162 Hàm Nghi, Hải Châu, Đà Nẵng", "manager": "Võ Thị Lan Anh", "staffCount": 11, "target": 2200, "status": "Bảo trì kho", "hotline": "0236.388.6868"},
 ]
 
 STAFF = [
-    {"id": "NV-01", "name": "Trần Minh Khôi", "email": "khoi.tran@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "branch": "HCM01", "shift": "Full-time", "performance": "112% KPI"},
-    {"id": "NV-02", "name": "Nguyễn Gia Bảo", "email": "bao.nguyen@techtoyou.vn", "role": "Tư vấn Build PC", "rbacRole": "tech", "branch": "HCM01", "shift": "Ca sáng", "performance": "98% KPI"},
-    {"id": "NV-03", "name": "Lê Hoàng Nam", "email": "nam.le@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "branch": "HCM02", "shift": "Full-time", "performance": "105% KPI"},
-    {"id": "NV-04", "name": "Trần Hữu Lộc", "email": "loc.tran@techtoyou.vn", "role": "Kỹ thuật viên lắp ráp", "rbacRole": "tech", "branch": "HCM02", "shift": "Ca chiều", "performance": "108% KPI"},
-    {"id": "NV-05", "name": "Phạm Thu Hà", "email": "ha.pham@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "HN01", "shift": "Full-time", "performance": "118% KPI"},
-    {"id": "NV-06", "name": "Vũ Ngọc Ánh", "email": "anh.vu@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "sales", "branch": "HN01", "shift": "Ca sáng", "performance": "101% KPI"},
-    {"id": "NV-07", "name": "Đỗ Quang Dũng", "email": "dung.do@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "HN02", "shift": "Full-time", "performance": "94% KPI"},
-    {"id": "NV-08", "name": "Võ Thị Lan Anh", "email": "anh.vo@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "DN01", "shift": "Full-time", "performance": "89% KPI"},
+    {"id": "NV-01", "name": "Trần Minh Khôi", "email": "khoi.tran@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "region": "ALL", "branch": "HCM01", "shift": "Full-time", "performance": "112% KPI"},
+    {"id": "NV-02", "name": "Nguyễn Gia Bảo", "email": "kythuat@techtoyou.vn", "role": "Kỹ thuật viên Build PC & RMA", "rbacRole": "ky_thuat_vien", "region": "NAM", "branch": "HCM01", "shift": "Ca sáng", "performance": "98% KPI"},
+    {"id": "NV-03", "name": "Lê Hoàng Nam", "email": "nam.le@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "region": "ALL", "branch": "HCM02", "shift": "Full-time", "performance": "105% KPI"},
+    {"id": "NV-04", "name": "Trần Hữu Lộc", "email": "loc.tran@techtoyou.vn", "role": "Kỹ thuật viên lắp ráp", "rbacRole": "ky_thuat_vien", "region": "NAM", "branch": "HCM02", "shift": "Ca chiều", "performance": "108% KPI"},
+    {"id": "NV-05", "name": "Phạm Thu Hà", "email": "nhanvien@techtoyou.vn", "role": "Nhân viên kinh doanh Miền Bắc", "rbacRole": "nhan_vien", "region": "BAC", "branch": "HN01", "shift": "Full-time", "performance": "118% KPI"},
+    {"id": "NV-06", "name": "Vũ Ngọc Ánh", "email": "anh.vu@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "nhan_vien", "region": "BAC", "branch": "HN01", "shift": "Ca sáng", "performance": "101% KPI"},
+    {"id": "NV-07", "name": "Đỗ Quang Dũng", "email": "dung.do@techtoyou.vn", "role": "Nhân viên bán hàng", "rbacRole": "nhan_vien", "region": "BAC", "branch": "HN02", "shift": "Full-time", "performance": "94% KPI"},
+    {"id": "NV-08", "name": "Võ Thị Lan Anh", "email": "anh.vo@techtoyou.vn", "role": "Nhân viên bán hàng Miền Trung", "rbacRole": "nhan_vien", "region": "TRUNG", "branch": "DN01", "shift": "Full-time", "performance": "89% KPI"},
+]
+
+SEED_STAFF_ACCOUNTS = [
+    {
+        "staffId": "ADMIN-01",
+        "name": "Quản trị viên Hệ thống",
+        "email": "admin@techtoyou.vn",
+        "password": os.environ.get("SEED_ADMIN_PW", "Admin@123"),
+        "role": "Quản trị viên hệ thống",
+        "rbacRole": "admin",
+        "region": "ALL",
+        "branch": "HCM01",
+    },
+    {
+        "staffId": "NV-05",
+        "name": "Phạm Thu Hà",
+        "email": "nhanvien@techtoyou.vn",
+        "password": os.environ.get("SEED_NV_PW", "NhanVien@123"),
+        "role": "Nhân viên kinh doanh Miền Bắc",
+        "rbacRole": "nhan_vien",
+        "region": "BAC",
+        "branch": "HN01",
+    },
+    {
+        "staffId": "NV-02",
+        "name": "Nguyễn Gia Bảo",
+        "email": "kythuat@techtoyou.vn",
+        "password": os.environ.get("SEED_KTV_PW", "KyThuat@123"),
+        "role": "Kỹ thuật viên Build PC & RMA",
+        "rbacRole": "ky_thuat_vien",
+        "region": "NAM",
+        "branch": "HCM01",
+    },
 ]
 
 CUSTOMERS = [
-    {"id": "KH-001", "name": "Lê Minh Quân", "phone": "0908 412 889", "email": "quan.le@gmail.com", "address": "42 Pasteur, Q.1, TP.HCM", "tier": "Vàng"},
-    {"id": "KH-002", "name": "Phạm Đức Mạnh", "phone": "0912 773 204", "email": "manh.pham@outlook.com", "address": "18 Trần Thái Tông, Cầu Giấy, Hà Nội", "tier": "Bạc"},
-    {"id": "KH-003", "name": "Công ty TNHH Studio Pixel", "phone": "028 3899 5511", "email": "procurement@studiopixel.vn", "address": "88 Đồng Khởi, Q.1, TP.HCM", "tier": "VIP / Doanh nghiệp"},
-    {"id": "KH-004", "name": "Hoàng Thảo Vy", "phone": "0987 601 334", "email": "thaovy.hoang@gmail.com", "address": "65 Bạch Mai, Hai Bà Trưng, Hà Nội", "tier": "Thành viên"},
-    {"id": "KH-005", "name": "Ngô Tấn Phát", "phone": "0905 332 198", "email": "phat.ngo@gmail.com", "address": "120 Lê Duẩn, Hải Châu, Đà Nẵng", "tier": "Bạc"},
-    {"id": "KH-006", "name": "Nguyễn Văn Hùng", "phone": "0909 112 345", "email": "hung.nv@gmail.com", "address": "210 Cách Mạng Tháng 8, Q.3, TP.HCM", "tier": "Vàng"},
-    {"id": "KH-007", "name": "Đinh Tuấn Anh", "phone": "0918 445 920", "email": "tuananh.dinh@gmail.com", "address": "15 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", "tier": "Bạc"},
+    {"id": "KH-001", "name": "Lê Minh Quân", "phone": "0908 412 889", "email": "quan.le@gmail.com", "address": "42 Pasteur, Q.1, TP.HCM", "region": "NAM", "branch": "HCM01", "tier": "Vàng"},
+    {"id": "KH-002", "name": "Phạm Đức Mạnh", "phone": "0912 773 204", "email": "manh.pham@outlook.com", "address": "18 Trần Thái Tông, Cầu Giấy, Hà Nội", "region": "BAC", "branch": "HN01", "tier": "Bạc"},
+    {"id": "KH-003", "name": "Công ty TNHH Studio Pixel", "phone": "028 3899 5511", "email": "procurement@studiopixel.vn", "address": "88 Đồng Khởi, Q.1, TP.HCM", "region": "NAM", "branch": "HCM02", "tier": "VIP / Doanh nghiệp"},
+    {"id": "KH-004", "name": "Hoàng Thảo Vy", "phone": "0987 601 334", "email": "thaovy.hoang@gmail.com", "address": "65 Bạch Mai, Hai Bà Trưng, Hà Nội", "region": "BAC", "branch": "HN02", "tier": "Thành viên"},
+    {"id": "KH-005", "name": "Ngô Tấn Phát", "phone": "0905 332 198", "email": "phat.ngo@gmail.com", "address": "120 Lê Duẩn, Hải Châu, Đà Nẵng", "region": "TRUNG", "branch": "DN01", "tier": "Bạc"},
+    {"id": "KH-006", "name": "Nguyễn Văn Hùng", "phone": "0909 112 345", "email": "hung.nv@gmail.com", "address": "210 Cách Mạng Tháng 8, Q.3, TP.HCM", "region": "NAM", "branch": "HCM01", "tier": "Vàng"},
+    {"id": "KH-007", "name": "Đinh Tuấn Anh", "phone": "0918 445 920", "email": "tuananh.dinh@gmail.com", "address": "15 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", "region": "TRUNG", "branch": "DN01", "tier": "Bạc"},
 ]
 
 SUPPLIERS = [
@@ -149,12 +184,14 @@ WARRANTIES = [
 ]
 
 RBAC_PERMS = [
-    {"id": "overview",     "tab": "overview",     "title": "Xem báo cáo doanh thu & thống kê",     "desc": "Truy cập KPI doanh thu, biểu đồ và chỉ số tài chính", "admin": True, "sales": False, "tech": False},
-    {"id": "inventory",    "tab": "inventory",    "title": "Quản lý CSDL sản phẩm & tồn kho",      "desc": "Xem tồn kho linh kiện, cập nhật giá và thêm SKU mới", "admin": True, "sales": True,  "tech": True},
-    {"id": "orders",       "tab": "orders",       "title": "Xác nhận & Tạo đơn hàng tại quầy",     "desc": "Duyệt đơn đặt hàng online và lập hóa đơn POS trực tiếp", "admin": True, "sales": True,  "tech": False},
-    {"id": "pc-templates", "tab": "pc-templates", "title": "Dựng & Đăng cấu hình PC mẫu",          "desc": "Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng", "admin": True, "sales": False, "tech": True},
-    {"id": "partners",     "tab": "partners",     "title": "Quản lý Khách hàng & Nhà cung cấp",    "desc": "Tra cứu khách hàng, tạo phiếu nhập kho từ NCC", "admin": True, "sales": True,  "tech": False},
-    {"id": "branches",     "tab": "branches",     "title": "Quản lý Chi nhánh & Nhân sự",          "desc": "Theo dõi hiệu suất 5 Showroom và danh sách nhân sự", "admin": True, "sales": False, "tech": False},
-    {"id": "warranty",     "tab": "warranty",     "title": "Tiếp nhận Bảo hành & Serial (RMA)",    "desc": "Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA", "admin": True, "sales": True,  "tech": True},
-    {"id": "rbac",         "tab": "rbac",         "title": "Quản lý nhân sự & Phân quyền",         "desc": "Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản", "admin": True, "sales": False, "tech": False},
+    {"id": "overview",     "tab": "overview",     "title": "Xem báo cáo doanh thu & thống kê",         "desc": "Truy cập KPI doanh thu toàn hệ thống, biểu đồ và chỉ số tài chính", "admin": True, "sales": False, "tech": False},
+    {"id": "inventory",    "tab": "inventory",    "title": "Sản phẩm, Tồn kho & Thông số kỹ thuật",   "desc": "Tra cứu sản phẩm/tồn kho; KTV sửa thông số MongoDB, ảnh/tài liệu MinIO & Serial", "admin": True, "sales": True,  "tech": True},
+    {"id": "orders",       "tab": "orders",       "title": "Tạo & Cập nhật Đơn hàng (Theo chi nhánh)", "desc": "Duyệt đơn online và lập hóa đơn POS trong phạm vi chi nhánh/khu vực", "admin": True, "sales": True,  "tech": False},
+    {"id": "pc-templates", "tab": "pc-templates", "title": "Cấu hình PC mẫu & Tài liệu Build PC",      "desc": "Cập nhật thông số cấu hình kỹ thuật và hình ảnh PC mẫu (chỉ Admin sửa giá/xóa)", "admin": True, "sales": False, "tech": True},
+    {"id": "partners",     "tab": "partners",     "title": "Quản lý Khách hàng (Theo khu vực)",        "desc": "Tra cứu & cập nhật khách hàng thuộc khu vực; chỉ Admin quản lý NCC & nhập kho", "admin": True, "sales": True,  "tech": False},
+    {"id": "branches",     "tab": "branches",     "title": "Quản lý Chi nhánh & Nhân sự",              "desc": "Theo dõi hiệu suất 5 Showroom và quản lý hồ sơ nhân sự", "admin": True, "sales": False, "tech": False},
+    {"id": "warranty",     "tab": "warranty",     "title": "Bảo hành, Serial & Tài liệu RMA (MinIO)",  "desc": "Tra cứu Serial, cập nhật trạng thái bảo hành và tải phiếu BH lên MinIO", "admin": True, "sales": False, "tech": True},
+    {"id": "unified",      "tab": "unified",      "title": "Tra cứu Hợp nhất (PG + Mongo + MinIO)",     "desc": "Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF", "admin": True, "sales": True,  "tech": True},
+    {"id": "rbac",         "tab": "rbac",         "title": "Quản lý Tài khoản & Phân quyền (RBAC)",    "desc": "Tạo tài khoản nhân sự, gán vai trò/khu vực và chỉnh sửa ma trận quyền", "admin": True, "sales": False, "tech": False},
+    {"id": "cluster",      "tab": "cluster",      "title": "Giám sát Hệ thống & Demo CSDL",            "desc": "Theo dõi trạng thái node phân tán, sharding/replication và test chịu lỗi", "admin": True, "sales": False, "tech": False},
 ]
