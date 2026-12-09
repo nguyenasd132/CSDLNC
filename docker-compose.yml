@@ -1,0 +1,245 @@
+services:
+  pg-hq:
+    image: postgres:16-alpine
+    container_name: techcore-pg-hq
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_worker_processes=10
+    ports:
+      - "55400:5432"
+    volumes:
+      - pg_hq_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-cn1:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn1
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "55401:5432"
+    volumes:
+      - pg_cn1_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-cn2:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn2
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "55402:5432"
+    volumes:
+      - pg_cn2_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-cn3:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn3
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "55403:5432"
+    volumes:
+      - pg_cn3_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-cn4:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "55404:5432"
+    volumes:
+      - pg_cn4_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-cn5:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn5
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "55405:5432"
+    volumes:
+      - pg_cn5_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  mongodb:
+    image: mongo:7
+    container_name: techcore-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: techcore-minio
+    user: "0"
+    environment:
+      MINIO_ROOT_USER: techcore_minio
+      MINIO_ROOT_PASSWORD: techcore_minio_pass
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - techcore-net
+
+  backend:
+    build: .
+    container_name: techcore-backend
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      PG_PASS: techcore_pass
+      PG_USER: postgres
+      PG_DB: techcore
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: techcore_docs
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: techcore_minio
+      MINIO_SECRET_KEY: techcore_minio_pass
+      MINIO_BUCKET: techcore-media
+    ports:
+      - "8080:8080"
+    depends_on:
+      pg-hq:
+        condition: service_healthy
+      pg-cn1:
+        condition: service_healthy
+      pg-cn2:
+        condition: service_healthy
+      pg-cn3:
+        condition: service_healthy
+      pg-cn4:
+        condition: service_healthy
+      pg-cn5:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - techcore-net
+
+networks:
+  techcore-net:
+    driver: bridge
+
+volumes:
+  pg_hq_data:
+  pg_cn1_data:
+  pg_cn2_data:
+  pg_cn3_data:
+  pg_cn4_data:
+  pg_cn5_data:
+  mongo_data:
+  minio_data:

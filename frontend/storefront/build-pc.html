@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Xây dựng cấu hình PC TechToYou — Tự động kiểm tra tương thích socket, RAM và công suất nguồn PSU." />
+  <title>Xây dựng cấu hình PC — TechToYou</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shop.css" />
+</head>
+<body>
+  <div class="store-shell">
+    <!-- Top Utility Bar -->
+    <div class="utility-bar">
+      <div class="store-container utility-inner">
+        <div class="utility-links">
+          <a href="shop.html#showroom" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+            <span>Hệ thống Showroom</span>
+          </a>
+          <a href="build-pc.html" class="utility-link highlight">
+            <span class="material-symbols-outlined" aria-hidden="true">build</span>
+            <span>Tư vấn Build PC</span>
+          </a>
+          <button type="button" class="utility-link open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+            <span>Tra cứu đơn &amp; Bảo hành</span>
+          </button>
+        </div>
+        <div class="utility-links">
+          <select id="utility-branch" class="utility-select" aria-label="Chọn chi nhánh giao hàng">
+            <option value="HCM01">CN-HCM01 · Q.1, TP.HCM</option>
+            <option value="HCM02">CN-HCM02 · Thủ Đức, TP.HCM</option>
+            <option value="HN01">CN-HN01 · Cầu Giấy, Hà Nội</option>
+            <option value="HN02">CN-HN02 · Hai Bà Trưng, HN</option>
+            <option value="DN01">CN-DN01 · Hải Châu, Đà Nẵng</option>
+          </select>
+          <span class="utility-link tabular" style="cursor:default;">
+            <span class="material-symbols-outlined" aria-hidden="true">support_agent</span>
+            <span>Hotline: 1900.6868</span>
+          </span>
+          <button type="button" id="theme-toggle-btn" class="utility-link" aria-label="Đổi giao diện Sáng / Tối">
+            <span class="material-symbols-outlined" aria-hidden="true">contrast</span>
+          </button>
+          <button type="button" id="open-auth-btn" class="utility-link">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+            <span>Đăng nhập / Đăng ký</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Sticky Header -->
+    <header class="store-header">
+      <div class="store-container store-header-inner">
+        <a href="shop.html" class="store-logo">
+          <div class="store-logo-mark" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill" style="font-size:24px;">memory</span>
+          </div>
+          <div>
+            <div class="store-logo-name">TechToYou</div>
+            <div class="store-logo-sub">TECHTOYOU.VN</div>
+          </div>
+        </a>
+
+        <div class="store-search-wrap">
+          <form id="header-search-form" class="store-search-form">
+            <select id="header-search-cat" class="store-search-cat" aria-label="Danh mục tìm kiếm">
+              <option value="ALL">Tất cả danh mục</option>
+              <option value="CPU">CPU - Vi xử lý</option>
+              <option value="Mainboard">Mainboard</option>
+              <option value="VGA">VGA - Card đồ họa</option>
+              <option value="RAM">RAM</option>
+            </select>
+            <input id="header-search-input" type="search" autocomplete="off" class="store-search-input" placeholder="Tìm linh kiện tương thích để lắp PC..." />
+            <button type="submit" class="store-search-btn" aria-label="Tìm kiếm">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <span>Tìm kiếm</span>
+            </button>
+          </form>
+
+          <div id="search-dropdown" class="search-dropdown hidden">
+            <div class="search-chips-bar">
+              <span class="muted fw-600">Tìm nhanh:</span>
+              <button type="button" class="search-chip" data-q="RTX 5070">RTX 5070</button>
+              <button type="button" class="search-chip" data-q="PC Gaming">PC Gaming</button>
+              <button type="button" class="search-chip" data-q="DDR5">RAM DDR5</button>
+            </div>
+            <div id="search-results-list" class="search-results-list"></div>
+          </div>
+        </div>
+
+        <div class="store-actions">
+          <a href="build-pc.html" class="header-action-pill active">
+            <span class="material-symbols-outlined" aria-hidden="true">desktop_windows</span>
+            <div>
+              <div class="header-action-sub">Xây dựng</div>
+              <div class="header-action-title">Cấu hình PC</div>
+            </div>
+          </a>
+          <button type="button" class="header-action-pill open-track-trigger">
+            <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+            <div>
+              <div class="header-action-sub">Tra cứu</div>
+              <div class="header-action-title">Đơn hàng</div>
+            </div>
+          </button>
+          <a href="cart.html" id="cart-button" class="cart-btn">
+            <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span>
+            <span>Giỏ hàng</span>
+            <span id="cart-count" class="cart-count-pill" role="status">0</span>
+          </a>
+        </div>
+      </div>
+
+      <nav aria-label="Danh mục chính" class="subnav-strip">
+        <div class="store-container subnav-inner">
+          <a href="shop.html#catalog" class="subnav-cat-btn" style="text-decoration:none;">
+            <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">menu</span>
+            <span>DANH MỤC SẢN PHẨM</span>
+          </a>
+          <div class="subnav-links">
+            <a href="shop.html" class="subnav-link">Trang chủ</a>
+            <a href="build-pc.html" class="subnav-link active">
+              <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">build</span>
+              <span>Xây dựng cấu hình PC</span>
+            </a>
+            <a href="shop.html#pc-gaming" class="subnav-link">PC Gaming</a>
+            <a href="shop.html#laptop-gaming" class="subnav-link">Laptop Gaming</a>
+            <a href="shop.html#flash-sale" class="subnav-link">Deal Giờ Vàng</a>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Main Build PC Workspace -->
+    <main class="store-container store-main">
+      <!-- Page Header & Preset Tabs -->
+      <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;">
+        <div style="display:flex;flex-direction:column;gap:8px;max-width:660px;">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <span class="badge badge-sq badge-primary">MIỄN PHÍ LẮP RÁP &amp; CÀI WIN</span>
+            <span class="badge badge-sq badge-success">TẶNG MÀN HÌNH 240HZ TỪ 25 TRIỆU</span>
+          </div>
+          <h1 class="font-display" style="margin:0;font-size:36px;line-height:1.12;">XÂY DỰNG CẤU HÌNH PC TECHTOYOU</h1>
+        </div>
+
+        <div class="filter-pills">
+          <button type="button" class="filter-pill preset-btn active" data-preset="rtx5070">Gaming RTX 4070S (~45Tr)</button>
+          <button type="button" class="filter-pill preset-btn" data-preset="budget">Gaming Phổ Thông (~20Tr)</button>
+          <button type="button" class="filter-pill preset-btn" data-preset="workstation">Đồ họa &amp; AI (~68Tr)</button>
+        </div>
+      </section>
+
+      <!-- 2-Column Builder Layout -->
+      <div class="workspace-grid">
+        <!-- Left 8 Cols: 8 Component Slots -->
+        <section aria-label="Danh sách linh kiện cấu hình" class="card card-flush">
+          <div class="card-head-navy">
+            <h2 style="margin:0;font-size:17px;font-weight:600;">Danh sách 8 linh kiện PC</h2>
+            <button id="reset-build-btn" type="button" class="btn btn-ghost-dark btn-sm">
+              <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">refresh</span>
+              <span>Chọn lại từ đầu</span>
+            </button>
+          </div>
+          <div id="slots-container"></div>
+        </section>
+
+        <!-- Right 4 Cols: Sticky Summary & Compatibility -->
+        <aside class="sticky-summary">
+          <article class="card" style="display:flex;flex-direction:column;gap:16px;">
+            <header style="display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border);">
+              <h2 class="font-display" style="margin:0;font-size:22px;">Tóm tắt cấu hình</h2>
+              <span id="slot-progress" class="badge badge-info tabular">8 / 8 món</span>
+            </header>
+
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div id="compat-box" class="compat-banner ok">
+                <span id="compat-icon" class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                <div>
+                  <div id="compat-title" style="font-size:12.5px;font-weight:700;">Tương thích phần cứng 100%</div>
+                  <div id="compat-detail" style="font-size:12px;margin-top:2px;">Socket CPU / Mainboard &amp; chuẩn RAM DDR5 khớp hoàn toàn.</div>
+                </div>
+              </div>
+
+              <div style="border-radius:var(--radius-md);background:var(--surface-subtle);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:8px;color:var(--text-muted);font-weight:600;font-size:13px;">
+                  <span class="material-symbols-outlined" style="color:var(--tertiary);" aria-hidden="true">bolt</span>
+                  <span>Công suất ước tính</span>
+                </div>
+                <span id="wattage-display" class="mono fw-600 tabular" style="font-size:13px;">0W</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:var(--text-muted);">Tạm tính linh kiện</span>
+                <span id="subtotal-price" class="fw-600 tabular">0₫</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="color:var(--text-muted);">Ưu đãi Build PC trọn bộ (8/8)</span>
+                <span id="discount-price" class="fw-600 tabular" style="color:var(--success);">0₫</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+                <span class="fw-600" style="font-size:15px;">Tổng thanh toán</span>
+                <span id="total-price" class="font-display tabular" style="font-size:28px;font-weight:700;color:var(--primary);">0₫</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button id="add-build-to-cart" type="button" class="btn btn-primary btn-lg full-width">
+                <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">add_shopping_cart</span>
+                <span>Thêm cấu hình vào giỏ</span>
+              </button>
+              <button id="save-quote-btn" type="button" class="btn btn-outline full-width">
+                <span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">bookmark_add</span>
+                <span>Lưu cấu hình để so sánh</span>
+              </button>
+            </div>
+          </article>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+            <h3 style="margin:0;font-size:14.5px;font-weight:600;">Đặc quyền khi Build PC tại TechToYou</h3>
+            <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--text-muted);">
+              <li style="display:flex;align-items:center;gap:6px;"><span class="material-symbols-outlined" style="color:var(--success);font-size:16px;">check</span>Lắp ráp, đi dây thẩm mỹ &amp; stress test miễn phí</li>
+              <li style="display:flex;align-items:center;gap:6px;"><span class="material-symbols-outlined" style="color:var(--success);font-size:16px;">check</span>Bảo hành tận nơi 36 tháng, 1 đổi 1 trong 30 ngày</li>
+              <li style="display:flex;align-items:center;gap:6px;"><span class="material-symbols-outlined" style="color:var(--success);font-size:16px;">check</span>Hỗ trợ trả góp 0% lãi suất qua thẻ tín dụng</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="store-footer">
+      <div class="footer-bottom">
+        © 2026 Công ty TNHH Công nghệ TechToYou. Bản quyền được bảo hộ.
+      </div>
+    </footer>
+  </div>
+
+  <!-- Component Picker Modal -->
+  <div id="picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="picker-title" class="modal-title">Chọn linh kiện</h3>
+        <button id="close-picker-btn" type="button" class="icon-btn" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="picker-options" class="modal-body" style="gap:0;padding:8px 18px;"></div>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h2 class="modal-title"><span class="material-symbols-outlined" style="color:var(--inverse-primary);">person</span><span>Tài khoản TechToYou</span></h2>
+        <button id="close-auth-btn" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="auth-tab active">Đăng nhập</button>
+          <button type="button" id="tab-register" class="auth-tab">Đăng ký</button>
+        </div>
+        <form id="form-login" class="field-group" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Email hoặc SĐT</span><input type="text" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Nhập mật khẩu" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Đăng nhập ngay</button>
+        </form>
+        <form id="form-register" class="field-group hidden" style="gap:12px;">
+          <label class="field-group"><span class="field-label">Họ và tên</span><input type="text" required placeholder="Nguyễn Minh Quân" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Số điện thoại</span><input type="tel" required placeholder="0901 234 567" class="text-input" /></label>
+          <label class="field-group"><span class="field-label">Mật khẩu</span><input type="password" required placeholder="Tối thiểu 6 ký tự" class="text-input" /></label>
+          <button type="submit" class="btn btn-primary btn-lg full-width">Tạo tài khoản</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal -->
+  <div id="store-modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="store-modal-title" class="modal-title"></h2>
+        <button id="store-modal-close" type="button" class="icon-btn" aria-label="Đóng"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div id="store-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="store-toast" class="toast hidden">
+    <span class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+    <span id="store-toast-msg">Đã cập nhật cấu hình PC!</span>
+  </div>
+
+  <script src="store-data.js"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const initialPreset = BUILD_PRESETS[params.get('preset')] ? params.get('preset') : 'rtx5070';
+      let currentBuild = { ...BUILD_PRESETS[initialPreset] };
+
+      document.querySelectorAll('.preset-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.preset === initialPreset);
+      });
+
+      function findItem(slotKey, itemId) {
+        if (!itemId) return null;
+        return BUILD_CATALOG[slotKey].find(i => i.id === itemId) || null;
+      }
+
+      function renderBuild() {
+        const container = document.getElementById('slots-container');
+        container.innerHTML = '';
+        let subtotal = 0;
+        let watts = 0;
+        let psuCap = 0;
+        let selectedCount = 0;
+
+        BUILD_SLOTS.forEach(slot => {
+          const item = findItem(slot.key, currentBuild[slot.key]);
+          if (item) {
+            subtotal += item.price;
+            watts += item.watts || 0;
+            if (item.capacity) psuCap = item.capacity;
+            selectedCount += 1;
+          }
+
+          const row = document.createElement('div');
+          row.className = 'slot-row';
+          if (item) {
+            const tot = totalStock(item.sku);
+            const loc = getStock(item.sku, bridge.branch);
+            const stColor = tot > 0 ? 'var(--success)' : 'var(--primary)';
+            const stLabel = tot > 0 ? `Còn ${tot} SP (${loc} tại ${findBranch(bridge.branch).code}) • Trừ kho khi thanh toán` : 'Tạm hết hàng toàn chuỗi';
+            row.innerHTML = `
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <div class="slot-thumb"><img src="${item.img}" alt="${item.name}" /></div>
+                <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                  <span class="muted">${slot.label} · <span class="mono">${item.sku}</span></span>
+                  <div class="fw-600" style="font-size:14px;">${item.name}</div>
+                  <span style="font-size:11.5px;font-weight:600;color:${stColor};">${stLabel}</span>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;">
+                <span class="fw-600 tabular" style="font-size:16px;color:var(--primary);">${fmtVND(item.price)}</span>
+                <button type="button" data-slot="${slot.key}" class="open-picker-btn btn btn-outline btn-sm">Thay đổi</button>
+              </div>
+            `;
+          } else {
+            row.innerHTML = `
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div class="slot-thumb empty"><span class="material-symbols-outlined">${slot.icon}</span></div>
+                <div>
+                  <div class="muted">${slot.label}</div>
+                  <div style="color:var(--text-muted);font-size:13.5px;">Chưa chọn linh kiện</div>
+                </div>
+              </div>
+              <button type="button" data-slot="${slot.key}" class="open-picker-btn btn btn-navy btn-sm">Chọn linh kiện</button>
+            `;
+          }
+          container.appendChild(row);
+        });
+
+        // Compatibility check
+        const cpu = findItem('cpu', currentBuild.cpu);
+        const main = findItem('main', currentBuild.main);
+        const compatBox = document.getElementById('compat-box');
+        const compatIcon = document.getElementById('compat-icon');
+        const compatTitle = document.getElementById('compat-title');
+        const compatDetail = document.getElementById('compat-detail');
+
+        if (cpu && main && cpu.socket !== main.socket) {
+          compatBox.className = 'compat-banner warn';
+          compatIcon.textContent = 'warning';
+          compatTitle.textContent = 'Cảnh báo lệch Socket CPU & Mainboard';
+          compatDetail.textContent = `${cpu.sku} dùng socket ${cpu.socket}, không khớp ${main.sku} (${main.socket}).`;
+        } else if (psuCap > 0 && watts > psuCap * 0.85) {
+          compatBox.className = 'compat-banner warn';
+          compatIcon.textContent = 'warning';
+          compatTitle.textContent = 'Nguồn PSU sát ngưỡng tải';
+          compatDetail.textContent = `Công suất ước tính ${watts}W vượt ngưỡng khuyến nghị của nguồn ${psuCap}W.`;
+        } else {
+          compatBox.className = 'compat-banner ok';
+          compatIcon.textContent = 'check_circle';
+          compatTitle.textContent = 'Tương thích phần cứng 100%';
+          compatDetail.textContent = selectedCount === 0
+            ? 'Hãy chọn CPU và Mainboard để kiểm tra socket tự động.'
+            : `Socket ${cpu ? cpu.socket : 'AM5 / LGA1700'} & chuẩn RAM DDR5 khớp hoàn toàn.`;
+        }
+
+        const discount = selectedCount === 8 ? 1500000 : 0;
+        const total = Math.max(0, subtotal - discount);
+
+        document.getElementById('slot-progress').textContent = selectedCount + ' / 8 món';
+        document.getElementById('subtotal-price').textContent = fmtVND(subtotal);
+        document.getElementById('discount-price').textContent = discount > 0 ? '-' + fmtVND(discount) : '0₫';
+        document.getElementById('total-price').textContent = fmtVND(total);
+        document.getElementById('wattage-display').textContent = watts + 'W' + (psuCap ? ' / ' + psuCap + 'W' : '');
+
+        container.querySelectorAll('.open-picker-btn').forEach(btn => {
+          btn.onclick = () => openPicker(btn.dataset.slot);
+        });
+      }
+
+      const pickerModal = document.getElementById('picker-modal');
+      function openPicker(slotKey) {
+        const slotObj = BUILD_SLOTS.find(s => s.key === slotKey);
+        document.getElementById('picker-title').textContent = 'Chọn ' + slotObj.label;
+        const list = document.getElementById('picker-options');
+        list.innerHTML = '';
+
+        BUILD_CATALOG[slotKey].forEach(item => {
+          const isSelected = currentBuild[slotKey] === item.id;
+          const tot = totalStock(item.sku);
+          const el = document.createElement('div');
+          el.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;';
+          el.innerHTML = `
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <img src="${item.img}" alt="${item.name}" style="width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px;flex-shrink:0;" />
+              <div style="min-width:0;">
+                <div class="fw-600" style="font-size:13.5px;">${item.name}</div>
+                <div class="mono muted">${item.sku}${item.socket ? ' · Socket ' + item.socket : ''}${item.capacity ? ' · ' + item.capacity + 'W' : ''} · <strong style="color:${tot > 0 ? 'var(--success)' : 'var(--primary)'};">Tồn ${tot}</strong></div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
+              <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(item.price)}</span>
+              <button type="button" class="pick-item-btn btn btn-sm ${isSelected ? 'btn-navy' : 'btn-primary'}" ${tot <= 0 ? 'disabled' : ''}>${tot <= 0 ? 'Hết hàng' : (isSelected ? 'Đang chọn' : 'Chọn')}</button>
+            </div>
+          `;
+          el.querySelector('.pick-item-btn').onclick = () => {
+            currentBuild[slotKey] = item.id;
+            pickerModal.classList.add('hidden');
+            renderBuild();
+          };
+          list.appendChild(el);
+        });
+        pickerModal.classList.remove('hidden');
+      }
+
+      document.getElementById('close-picker-btn').onclick = () => pickerModal.classList.add('hidden');
+      pickerModal.onclick = (e) => { if (e.target === pickerModal) pickerModal.classList.add('hidden'); };
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.onclick = () => {
+          const key = btn.dataset.preset;
+          document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentBuild = { ...BUILD_PRESETS[key] };
+          renderBuild();
+        };
+      });
+
+      document.getElementById('reset-build-btn').onclick = () => {
+        currentBuild = {};
+        renderBuild();
+      };
+
+      document.getElementById('add-build-to-cart').onclick = () => {
+        const chosen = BUILD_SLOTS.map(s => findItem(s.key, currentBuild[s.key])).filter(Boolean);
+        if (chosen.length === 0) { showStoreToast('Vui lòng chọn ít nhất 1 linh kiện!'); return; }
+        let added = 0;
+        chosen.forEach(item => {
+          if (addItemToCart({ sku: item.sku, name: item.name, price: item.price, image: item.img, qty: 1 })) added++;
+        });
+        if (added > 0) showStoreToast(`Đã thêm ${added} linh kiện vào giỏ hàng (tồn kho sẽ trừ khi hoàn tất đặt mua)!`);
+      };
+
+      document.getElementById('save-quote-btn').onclick = () => {
+        const chosen = BUILD_SLOTS.map(s => findItem(s.key, currentBuild[s.key])).filter(Boolean);
+        if (chosen.length === 0) { showStoreToast('Chưa có linh kiện để lưu!'); return; }
+        const total = chosen.reduce((s, i) => s + i.price, 0) - (chosen.length === 8 ? 1500000 : 0);
+        bridge.savedBuilds.unshift({
+          id: 'BUILD-' + Math.floor(100 + Math.random() * 900),
+          items: chosen.map(c => c.name),
+          total,
+          date: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        });
+        saveBridge(bridge);
+        openStoreModal('Cấu hình PC đã lưu để so sánh', `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${bridge.savedBuilds.slice(0, 5).map(b => `
+              <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <span class="mono fw-600">${b.id} · ${b.date}</span>
+                  <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(b.total)}</span>
+                </div>
+                <div class="muted">${b.items.slice(0, 4).join(' + ')}${b.items.length > 4 ? ' +' + (b.items.length - 4) + ' món' : ''}</div>
+              </div>
+            `).join('')}
+          </div>
+        `);
+      };
+
+      initStoreShell({ onHydrated: () => { renderBuild(); } });
+      renderBuild();
+    })();
+  </script>
+</body>
+</html>
