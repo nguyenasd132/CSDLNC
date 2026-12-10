@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from backend.bootstrap import bootstrap_cluster
+from backend.bootstrap import bootstrap_cluster, get_bootstrapped_nodes
 from backend.config import BRANCH_NODES
 from backend.service import (
     customer_login,
@@ -50,6 +50,7 @@ app.add_middleware(
 )
 
 _cluster_ready = threading.Event()
+_all_nodes_bootstrapped = threading.Event()
 _sync_lock = threading.Lock()
 
 
@@ -58,13 +59,19 @@ def _ensure_ready():
         with _sync_lock:
             if not _cluster_ready.is_set():
                 try:
-                    bootstrap_cluster(force_reseed=False)
-                    ensure_unstructured_ready(force_reseed=False)
+                    all_ok = bootstrap_cluster(force_reseed=False)
+                    try:
+                        ensure_unstructured_ready(force_reseed=False)
+                    except Exception as u_exc:
+                        print(f"[TechCore Unstructured Warning] {u_exc}")
                     _cluster_ready.set()
+                    if all_ok:
+                        _all_nodes_bootstrapped.set()
                 except Exception as exc:
                     # Local Autonomy: if pg-hq is down but branch shards are online, allow serving from shards
                     status = get_cluster_status()
                     if status.get("onlineShards", 0) > 0:
+                        _cluster_ready.set()
                         print(f"[TechCore Local Autonomy] pg-hq offline, serving from {status['onlineShards']}/{len(BRANCH_NODES)} shards: {exc}")
                     else:
                         raise
@@ -112,7 +119,24 @@ def api_health():
 
 @app.get("/api/cluster/status")
 def api_cluster_status():
-    return get_cluster_status()
+    status = get_cluster_status()
+    if not _all_nodes_bootstrapped.is_set():
+        bootstrapped = get_bootstrapped_nodes()
+        newly_online = [
+            n["node"] for n in status.get("nodes", [])
+            if n.get("online") and n.get("node") not in bootstrapped
+        ]
+        if newly_online:
+            with _sync_lock:
+                try:
+                    all_ok = bootstrap_cluster(force_reseed=False, timeout_sec=3)
+                    _cluster_ready.set()
+                    if all_ok:
+                        _all_nodes_bootstrapped.set()
+                except Exception:
+                    pass
+            status = get_cluster_status()
+    return status
 
 
 @app.post("/api/cluster/query-demo")

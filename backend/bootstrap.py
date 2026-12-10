@@ -306,19 +306,29 @@ CREATE TABLE IF NOT EXISTS warranties (
 """
 
 
-def wait_for_nodes(timeout_sec: int = 45):
-    deadline = time.time() + timeout_sec
+def wait_for_nodes(timeout_sec: int = 12, allow_partial: bool = True):
+    """Wait until pg-hq and branch shards are reachable.
+    When allow_partial=True, unreachable remote shards (e.g. Machine B not started yet)
+    are skipped after a short probe instead of blocking startup for 45 seconds."""
     dsns = [("pg-hq", get_hq_dsn())] + [(n.service, get_branch_dsn(n.branch_id)) for n in BRANCH_NODES]
+    online = set()
     for name, dsn in dsns:
+        per_node_deadline = time.time() + (timeout_sec if name == "pg-hq" else min(4, timeout_sec))
         while True:
             try:
-                c = psycopg2.connect(**dsn)
+                probe_dsn = {**dsn, "connect_timeout": 2}
+                c = psycopg2.connect(**probe_dsn)
                 c.close()
+                online.add(name)
                 break
             except Exception as exc:
-                if time.time() > deadline:
+                if time.time() > per_node_deadline:
+                    if allow_partial:
+                        print(f"[TechCore Bootstrap] Node {name} currently unreachable (partial startup): {exc}")
+                        break
                     raise RuntimeError(f"Timed out waiting for node {name}: {exc}") from exc
-                time.sleep(1.0)
+                time.sleep(0.6)
+    return online
 
 
 def _backfill_product_specs_jsonb(conn):
@@ -896,69 +906,92 @@ $$;
 """
 
 
-def bootstrap_cluster(force_reseed: bool = False):
-    wait_for_nodes()
+_bootstrapped_nodes = set()
+
+
+def get_bootstrapped_nodes():
+    return set(_bootstrapped_nodes)
+
+
+def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
+    global _bootstrapped_nodes
+    if force_reseed:
+        _bootstrapped_nodes = set()
+
+    online = wait_for_nodes(timeout_sec=timeout_sec, allow_partial=True)
+    if not online:
+        raise RuntimeError("No PostgreSQL nodes are reachable (pg-hq and all branch shards offline)")
 
     # 1. Initialize pg-hq global schema, routines, seed, and Logical Replication Publication
-    with connect_hq() as hq:
-        execute(hq, GLOBAL_TABLES_SQL)
-        execute(hq, HQ_COORDINATOR_SQL)
-        execute(hq, HQ_ROUTINES_SQL)
-        seed_global_hq(hq, force=force_reseed)
-        execute(
-            hq,
-            """
-            DO $$
-            BEGIN
-              IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'pub_global_catalog') THEN
-                CREATE PUBLICATION pub_global_catalog FOR TABLE branches, suppliers, customers, products, rbac_perms;
-              END IF;
-            END $$;
-            """,
-        )
+    if "pg-hq" in online and (force_reseed or "pg-hq" not in _bootstrapped_nodes):
+        with connect_hq() as hq:
+            execute(hq, GLOBAL_TABLES_SQL)
+            execute(hq, HQ_COORDINATOR_SQL)
+            execute(hq, HQ_ROUTINES_SQL)
+            seed_global_hq(hq, force=force_reseed)
+            execute(
+                hq,
+                """
+                DO $$
+                BEGIN
+                  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'pub_global_catalog') THEN
+                    CREATE PUBLICATION pub_global_catalog FOR TABLE branches, suppliers, customers, products, rbac_perms;
+                  END IF;
+                END $$;
+                """,
+            )
+            setup_fdw_on_hq(hq)
+        _bootstrapped_nodes.add("pg-hq")
 
-    # 2. Initialize each branch shard (pg-cn1..5), routines, Logical Replication Subscription, and seed local shards
+    # 2. Initialize each online branch shard (pg-cn1..2), routines, Logical Replication Subscription, and seed local shards
     for node in BRANCH_NODES:
-        with connect_branch(node.branch_id) as cn:
-            execute(cn, GLOBAL_TABLES_SQL)
-            execute(cn, shard_tables_sql(node.branch_id))
-            execute(cn, SHARD_ROUTINES_SQL)
-            seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
+        if node.service not in online:
+            continue
+        if not force_reseed and node.service in _bootstrapped_nodes:
+            continue
+        try:
+            with connect_branch(node.branch_id) as cn:
+                execute(cn, GLOBAL_TABLES_SQL)
+                execute(cn, shard_tables_sql(node.branch_id))
+                execute(cn, SHARD_ROUTINES_SQL)
+                seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
 
-        # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
-        hq_repl_host, hq_repl_port = get_hq_replication_target()
-        sub_conninfo = f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} user={PG_USER} password={PG_PASS}"
-        with connect_branch(node.branch_id, autocommit=True) as cn_auto:
-            sub = fetch_one(cn_auto, "SELECT subconninfo FROM pg_subscription WHERE subname = 'sub_global_catalog'")
-            if not sub:
-                for attempt in range(4):
-                    try:
-                        execute(
-                            cn_auto,
-                            f"""
-                            CREATE SUBSCRIPTION sub_global_catalog
-                            CONNECTION '{sub_conninfo}'
-                            PUBLICATION pub_global_catalog
-                            WITH (slot_name = 'slot_cn{node.branch_id}_global', create_slot = true, enabled = true, copy_data = true);
-                            """,
-                        )
-                        break
-                    except psycopg2.OperationalError:
-                        if attempt == 3:
-                            raise
-                        time.sleep(1.2)
-            elif sub.get("subconninfo") != sub_conninfo:
-                try:
-                    execute(
-                        cn_auto,
-                        f"ALTER SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}';",
-                    )
-                except Exception:
-                    pass
+            if "pg-hq" in online:
+                # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
+                hq_repl_host, hq_repl_port = get_hq_replication_target()
+                sub_conninfo = f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} user={PG_USER} password={PG_PASS}"
+                with connect_branch(node.branch_id, autocommit=True) as cn_auto:
+                    sub = fetch_one(cn_auto, "SELECT subconninfo FROM pg_subscription WHERE subname = 'sub_global_catalog'")
+                    if not sub:
+                        for attempt in range(4):
+                            try:
+                                execute(
+                                    cn_auto,
+                                    f"""
+                                    CREATE SUBSCRIPTION sub_global_catalog
+                                    CONNECTION '{sub_conninfo}'
+                                    PUBLICATION pub_global_catalog
+                                    WITH (slot_name = 'slot_cn{node.branch_id}_global', create_slot = true, enabled = true, copy_data = true);
+                                    """,
+                                )
+                                break
+                            except psycopg2.OperationalError:
+                                if attempt == 3:
+                                    raise
+                                time.sleep(1.2)
+                    elif sub.get("subconninfo") != sub_conninfo:
+                        try:
+                            execute(
+                                cn_auto,
+                                f"ALTER SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}';",
+                            )
+                        except Exception:
+                            pass
+            _bootstrapped_nodes.add(node.service)
+        except Exception as exc:
+            print(f"[TechCore Bootstrap Warning] Shard {node.service} init skipped: {exc}")
 
-    # 3. Configure postgres_fdw + Declarative LIST Partitioning on pg-hq pointing to branch shards
-    with connect_hq() as hq:
-        setup_fdw_on_hq(hq)
+    return len(online) == (1 + len(BRANCH_NODES))
 
 
 if __name__ == "__main__":
