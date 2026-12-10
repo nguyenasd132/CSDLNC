@@ -169,7 +169,7 @@ def run_tests():
             print("\n[Scenario 2] Product Detail (product.html)")
             page.goto(f"{BASE_URL}/product.html?sku=TTY-PC-7800X3D", wait_until="networkidle")
             check("Ryzen 7 7800X3D" in page.locator("#detail-title").inner_text(), "Product title loaded from ?sku")
-            check(page.locator("#detail-branch-stock > div").count() == 5, "5 Showroom stock rows rendered")
+            check(page.locator("#detail-branch-stock > div").count() == 2, "2 Showroom stock rows rendered")
 
             # Search droplist also works on secondary page (product.html)
             page.locator("#header-search-input").fill("RTX")
@@ -312,7 +312,7 @@ def run_tests():
 
             # Live Distributed PostgreSQL DB pill & Overview KPI checks
             pill_txt = page.locator(".db-status-pill").inner_text()
-            check("PostgreSQL 16 Phân tán" in pill_txt and "6/6 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
+            check("PostgreSQL 16 Phân tán" in pill_txt and "3/3 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
 
             # Two-step transfer receive & cancel on Overview
@@ -320,7 +320,7 @@ def run_tests():
             page.locator('#transfer-form select[name="to"]').select_option("HCM01")
             page.locator('#transfer-form button[type="submit"]').click()
             check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
-            page.locator('#transfer-form select[name="to"]').select_option("HN02")
+            page.locator('#transfer-form select[name="to"]').select_option("HN01")
             page.locator('#transfer-form button[type="submit"]').click()
             check("Đang vận chuyển" in page.locator("#view-container").inner_text(), "New transfer starts in Đang vận chuyển")
             page.locator(".complete-transfer-btn").first.click()
@@ -480,7 +480,7 @@ def run_tests():
 
             # Branches & Staff CRUD (+ ERP account creation)
             page.locator('.nav-btn[data-tab="branches"]').click()
-            check("CN-HCM01" in page.locator("#view-container").inner_text() and "CN-DN01" in page.locator("#view-container").inner_text(), "5 branches rendered")
+            check("CN-HCM01" in page.locator("#view-container").inner_text() and "CN-HN01" in page.locator("#view-container").inner_text(), "2 branches rendered")
             page.locator("#add-staff-btn").click()
             page.locator('#staff-form input[name="name"]').fill("Nguyễn Văn Test")
             page.locator('#staff-form input[name="email"]').fill("test.nv@techtoyou.vn")
@@ -580,20 +580,20 @@ def run_tests():
             page.set_viewport_size({"width": 1366, "height": 900})
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
             page.locator('.nav-btn[data-tab="cluster"]').click()
-            check(page.locator(".cluster-node-card").count() == 6, "Cluster tab renders all 6 PostgreSQL nodes (pg-hq + 5 shards)")
-            check("6/6 Nodes Hoạt động" in page.locator("#view-container").inner_text(), "All 6 PostgreSQL nodes report ONLINE")
+            check(page.locator(".cluster-node-card").count() == 3, "Cluster tab renders all 3 PostgreSQL nodes (pg-hq + 2 shards)")
+            check("3/3 Nodes Hoạt động" in page.locator("#view-container").inner_text(), "All 3 PostgreSQL nodes report ONLINE")
             check("streaming" in page.locator("#view-container").inner_text(), "pg_stat_replication shows active Logical Replication streams")
 
             with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
                 page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
-            page.locator("#view-container").get_by_text("Foreign Scan on orders_cn3").wait_for(state="visible", timeout=5000)
-            check("Foreign Scan on orders_cn3" in page.locator("#view-container").inner_text(), "EXPLAIN proves postgres_fdw Partition Pruning scans only orders_cn3")
+            page.locator("#view-container").get_by_text("Foreign Scan on orders_cn2").wait_for(state="visible", timeout=5000)
+            check("Foreign Scan on orders_cn2" in page.locator("#view-container").inner_text(), "EXPLAIN proves postgres_fdw Partition Pruning scans only orders_cn2")
 
             with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
                 page.locator('.cluster-demo-btn[data-mode="logical_replication"]').click()
-            page.locator("#view-container").get_by_text("Replica tại pg-cn3").wait_for(state="visible", timeout=5000)
+            page.locator("#view-container").get_by_text("Replica tại pg-cn2").wait_for(state="visible", timeout=5000)
             rep_txt = page.locator("#view-container").inner_text()
-            check("Replica tại pg-cn3:" in rep_txt and "33 SKU" in rep_txt, "Logical Replication syncs catalog from pg-hq to pg-cn3")
+            check("Replica tại pg-cn2:" in rep_txt and "33 SKU" in rep_txt, "Logical Replication syncs catalog from pg-hq to pg-cn2")
 
             # Live Triggers & Stored Procedures installed across pg-hq + pg-cn1..5
             page.locator("#cluster-routines-card").wait_for(state="visible", timeout=5000)

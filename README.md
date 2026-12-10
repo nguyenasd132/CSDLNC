@@ -1,12 +1,12 @@
 # TechCore Chain ERP — Hệ thống Phân tán & Quản lý Dữ liệu Hợp nhất (CSDLNC)
 
-Hệ thống Full-stack quản lý chuỗi cửa hàng thiết bị vi tính **TechToYou (5 Chi nhánh)** theo kiến trúc **Polyglot Persistence (PostgreSQL 16 phân tán + MongoDB 7 + MinIO S3)**:
+Hệ thống Full-stack quản lý chuỗi cửa hàng thiết bị vi tính **TechToYou (2 Chi nhánh)** theo kiến trúc **Polyglot Persistence (PostgreSQL 16 phân tán + MongoDB 7 + MinIO S3)**:
 
-## Kiến trúc 9 Container (`docker-compose.yml`)
+## Kiến trúc 6 Container (`docker-compose.yml`)
 
-1. **6 Node PostgreSQL 16 Phân tán (Có cấu trúc 3NF & `JSONB`)**:
+1. **3 Node PostgreSQL 16 Phân tán (Có cấu trúc 3NF & `JSONB`)**:
    - `pg-hq` (port `55400`): Master Catalog + `PUBLICATION pub_global_catalog` + `postgres_fdw` Declarative List Partitioning + bảng `media_registry` (`USING HASH (sha256)`).
-   - `pg-cn1` (`HCM01`, `55401`), `pg-cn2` (`HCM02`, `55402`), `pg-cn3` (`HN01`, `55403`), `pg-cn4` (`HN02`, `55404`), `pg-cn5` (`DN01`, `55405`): 5 shard vật lý độc lập với `SUBSCRIPTION sub_global_catalog` và `CHECK (branch_id = i)`.
+   - `pg-cn1` (`HCM01`, `55401`) và `pg-cn2` (`HN01`, `55402`): 2 shard vật lý độc lập với `SUBSCRIPTION sub_global_catalog`, `CHECK (branch_id = i)` và chế độ tự trị cục bộ **Local Autonomy** khi `pg-hq` ngoại tuyến.
 2. **MongoDB 7 (`techcore-mongodb`, port `27017` — Bán cấu trúc & Văn bản linh hoạt)**:
    - Lưu nhật ký lắp ráp/stress test Build PC, lịch sử chẩn đoán RMA, tags kỹ thuật (`unstructured_records`) và metadata ảnh (`media_assets`).
    - Đánh chỉ mục Weighted `$text` (`unstructured_fts_idx`), Compound, Multikey (`tags`), và **Hashed** (`{ sha256: "hashed" }`).
@@ -20,9 +20,15 @@ Hệ thống Full-stack quản lý chuỗi cửa hàng thiết bị vi tính **T
 ## Khởi chạy & Kiểm thử
 
 ```bash
-# Khởi chạy toàn bộ 9 container (6 PostgreSQL + MongoDB + MinIO + FastAPI Web)
+# Khởi chạy toàn bộ 6 container (3 PostgreSQL + MongoDB + MinIO + FastAPI Web)
 docker compose up -d --build
 
 # Chạy bộ kiểm thử tự động End-to-End (8 kịch bản)
 python3 tests/e2e.py
+
+# Chạy demo Slow-Mo phân tán & Local Autonomy
+python3 tests/test_distributed_slowmo.py
+
+# Chạy demo Slow-Mo hợp nhất 3 loại dữ liệu & tìm kiếm phi cấu trúc
+python3 tests/test_polyglot_demo.py
 ```

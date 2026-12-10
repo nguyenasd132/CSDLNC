@@ -18,19 +18,16 @@ MINIO_BUCKET = os.environ.get("MINIO_BUCKET", "techcore-media")
 @dataclass(frozen=True)
 class BranchNode:
     branch_id: int
-    code_id: str      # HCM01, HCM02, ...
-    branch_code: str  # CN-HCM01, ...
-    service: str      # pg-cn1 .. pg-cn5
-    host_port: int    # 55401 .. 55405
+    code_id: str      # HCM01, HN01
+    branch_code: str  # CN-HCM01, CN-HN01
+    service: str      # pg-cn1, pg-cn2
+    host_port: int    # 55401, 55402
     name: str
 
 
 BRANCH_NODES = [
     BranchNode(1, "HCM01", "CN-HCM01", "pg-cn1", 55401, "Quận 1, TP.HCM"),
-    BranchNode(2, "HCM02", "CN-HCM02", "pg-cn2", 55402, "Thủ Đức, TP.HCM"),
-    BranchNode(3, "HN01",  "CN-HN01",  "pg-cn3", 55403, "Cầu Giấy, Hà Nội"),
-    BranchNode(4, "HN02",  "CN-HN02",  "pg-cn4", 55404, "Hai Bà Trưng, HN"),
-    BranchNode(5, "DN01",  "CN-DN01",  "pg-cn5", 55405, "Hải Châu, Đà Nẵng"),
+    BranchNode(2, "HN01",  "CN-HN01",  "pg-cn2", 55402, "Cầu Giấy, Hà Nội"),
 ]
 
 CODE_TO_BRANCH_ID = {n.code_id: n.branch_id for n in BRANCH_NODES}

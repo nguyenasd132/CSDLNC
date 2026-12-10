@@ -129,7 +129,7 @@ def run_demo_tests():
         # ==================================================================
         # TC-02: Ghi dữ liệu bán cấu trúc (MongoDB 7) gắn với đơn hàng 3NF
         # ==================================================================
-        print("\n=== [TC-02] Ghi nhật ký bán cấu trúc (MongoDB) liên kết đơn hàng 3NF (pg-cn3) ===")
+        print("\n=== [TC-02] Ghi nhật ký bán cấu trúc (MongoDB) liên kết đơn hàng 3NF (pg-cn2) ===")
         st_rec, rec_res = http_json(
             "/api/unstructured/record",
             method="POST",
@@ -169,12 +169,12 @@ def run_demo_tests():
         check(hit_order is not None, f"Tìm bằng từ khóa phi cấu trúc '{demo_token}' khớp đúng đơn DH-2611-083")
         if hit_order:
             sources = set(hit_order.get("matchSources") or [])
-            has_pg = (hit_order.get("structured") or {}).get("shardNode") == "pg-cn3"
+            has_pg = (hit_order.get("structured") or {}).get("shardNode") == "pg-cn2"
             has_mongo = demo_token in ((hit_order.get("unstructured") or {}).get("summary") or "")
             has_minio = any(m.get("sha256") == sha for m in (hit_order.get("media") or []))
             check(
                 has_pg and has_mongo and has_minio,
-                f"Kết quả hợp nhất đủ 3 tầng: PG shard=pg-cn3 + MongoDB summary + MinIO ảnh SHA-256 (sources={sorted(sources)})",
+                f"Kết quả hợp nhất đủ 3 tầng: PG shard=pg-cn2 + MongoDB summary + MinIO ảnh SHA-256 (sources={sorted(sources)})",
             )
 
         # 3b. Tìm hồ sơ bảo hành RMA theo triệu chứng lỗi ("rè quạt")
@@ -274,7 +274,7 @@ def run_demo_tests():
                 2,
                 4,
                 f"Tìm bằng từ khóa phi cấu trúc '{demo_token}' (MongoDB $text)",
-                "Từ khóa chỉ có trong nhật ký MongoDB -> Hệ thống tự ghép thông tin khách hàng/đơn hàng từ PostgreSQL (pg-cn3) và ảnh SHA-256 từ MinIO S3.",
+                "Từ khóa chỉ có trong nhật ký MongoDB -> Hệ thống tự ghép thông tin khách hàng/đơn hàng từ PostgreSQL (pg-cn2) và ảnh SHA-256 từ MinIO S3.",
             )
             page.locator("#unified-search-input").fill(demo_token)
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):

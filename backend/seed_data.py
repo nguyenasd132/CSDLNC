@@ -1,20 +1,14 @@
 BRANCHES = [
     {"id": "HCM01", "code": "CN-HCM01", "name": "Quận 1, TP.HCM", "address": "128 Nguyễn Thị Minh Khai, Q.1, TP.HCM", "manager": "Trần Minh Khôi", "staffCount": 18, "target": 4200, "status": "Hoạt động", "hotline": "028.3939.6868"},
-    {"id": "HCM02", "code": "CN-HCM02", "name": "Thủ Đức, TP.HCM", "address": "45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM", "manager": "Lê Hoàng Nam", "staffCount": 14, "target": 3100, "status": "Hoạt động", "hotline": "028.3897.6868"},
     {"id": "HN01",  "code": "CN-HN01",  "name": "Cầu Giấy, Hà Nội", "address": "215 Xuân Thủy, Cầu Giấy, Hà Nội", "manager": "Phạm Thu Hà", "staffCount": 16, "target": 3600, "status": "Hoạt động", "hotline": "024.3838.6868"},
-    {"id": "HN02",  "code": "CN-HN02",  "name": "Hai Bà Trưng, HN", "address": "89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội", "manager": "Đỗ Quang Dũng", "staffCount": 15, "target": 3400, "status": "Hoạt động", "hotline": "024.3623.6868"},
-    {"id": "DN01",  "code": "CN-DN01",  "name": "Hải Châu, Đà Nẵng", "address": "162 Hàm Nghi, Hải Châu, Đà Nẵng", "manager": "Võ Thị Lan Anh", "staffCount": 11, "target": 2200, "status": "Bảo trì kho", "hotline": "0236.388.6868"},
 ]
 
 STAFF = [
     {"id": "NV-01", "name": "Trần Minh Khôi", "email": "khoi.tran@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "branch": "HCM01", "shift": "Full-time", "performance": "112% KPI"},
     {"id": "NV-02", "name": "Nguyễn Gia Bảo", "email": "bao.nguyen@techtoyou.vn", "role": "Tư vấn Build PC", "rbacRole": "tech", "branch": "HCM01", "shift": "Ca sáng", "performance": "98% KPI"},
-    {"id": "NV-03", "name": "Lê Hoàng Nam", "email": "nam.le@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "branch": "HCM02", "shift": "Full-time", "performance": "105% KPI"},
-    {"id": "NV-04", "name": "Trần Hữu Lộc", "email": "loc.tran@techtoyou.vn", "role": "Kỹ thuật viên lắp ráp", "rbacRole": "tech", "branch": "HCM02", "shift": "Ca chiều", "performance": "108% KPI"},
+    {"id": "NV-04", "name": "Trần Hữu Lộc", "email": "loc.tran@techtoyou.vn", "role": "Kỹ thuật viên lắp ráp", "rbacRole": "tech", "branch": "HCM01", "shift": "Ca chiều", "performance": "108% KPI"},
     {"id": "NV-05", "name": "Phạm Thu Hà", "email": "ha.pham@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "HN01", "shift": "Full-time", "performance": "118% KPI"},
     {"id": "NV-06", "name": "Vũ Ngọc Ánh", "email": "anh.vu@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "sales", "branch": "HN01", "shift": "Ca sáng", "performance": "101% KPI"},
-    {"id": "NV-07", "name": "Đỗ Quang Dũng", "email": "dung.do@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "HN02", "shift": "Full-time", "performance": "94% KPI"},
-    {"id": "NV-08", "name": "Võ Thị Lan Anh", "email": "anh.vo@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "DN01", "shift": "Full-time", "performance": "89% KPI"},
 ]
 
 CUSTOMERS = [
@@ -70,39 +64,39 @@ PRODUCTS = [
 ]
 
 INVENTORY = {
-    "TTY-PC-7800X3D": {"HCM01": 9,  "HCM02": 4,  "HN01": 6,  "HN02": 3,  "DN01": 2},
-    "TTY-PC-14400F":  {"HCM01": 12, "HCM02": 8,  "HN01": 10, "HN02": 6,  "DN01": 4},
-    "TTY-PC-W14400F": {"HCM01": 7,  "HCM02": 5,  "HN01": 6,  "HN02": 4,  "DN01": 2},
-    "TTY-PC-14700K":  {"HCM01": 4,  "HCM02": 3,  "HN01": 5,  "HN02": 2,  "DN01": 1},
-    "TTY-PC-9800X3D": {"HCM01": 3,  "HCM02": 1,  "HN01": 2,  "HN02": 1,  "DN01": 1},
-    "LAP-ROG16G":     {"HCM01": 4,  "HCM02": 2,  "HN01": 3,  "HN02": 1,  "DN01": 1},
-    "LAP-AC-ANV15":   {"HCM01": 18, "HCM02": 10, "HN01": 12, "HN02": 8,  "DN01": 5},
-    "LAP-LN-LOQ15":   {"HCM01": 11, "HCM02": 6,  "HN01": 9,  "HN02": 5,  "DN01": 3},
-    "LAP-AS-TUFA15":  {"HCM01": 9,  "HCM02": 5,  "HN01": 8,  "HN02": 4,  "DN01": 2},
-    "LAP-MS-KATANA15":{"HCM01": 6,  "HCM02": 4,  "HN01": 7,  "HN02": 3,  "DN01": 2},
-    "GPU-NV4070S":    {"HCM01": 12, "HCM02": 7,  "HN01": 9,  "HN02": 3,  "DN01": 4},
-    "CPU-AMD7800X3D": {"HCM01": 15, "HCM02": 4,  "HN01": 11, "HN02": 8,  "DN01": 2},
-    "CPU-INT14700K":  {"HCM01": 9,  "HCM02": 6,  "HN01": 7,  "HN02": 5,  "DN01": 3},
-    "MB-B650TOMA":    {"HCM01": 8,  "HCM02": 5,  "HN01": 4,  "HN02": 6,  "DN01": 1},
-    "RAM-COR32D5":    {"HCM01": 22, "HCM02": 14, "HN01": 18, "HN02": 9,  "DN01": 6},
-    "SSD-SAM990P1T":  {"HCM01": 26, "HCM02": 11, "HN01": 14, "HN02": 7,  "DN01": 5},
-    "MON-LG27GP850":  {"HCM01": 7,  "HCM02": 3,  "HN01": 6,  "HN02": 2,  "DN01": 4},
-    "PSU-RM850E":     {"HCM01": 14, "HCM02": 9,  "HN01": 10, "HN02": 4,  "DN01": 5},
-    "CPU-IN-14400F":  {"HCM01": 14, "HCM02": 9,  "HN01": 11, "HN02": 7,  "DN01": 5},
-    "MB-MSI-B760MA":  {"HCM01": 10, "HCM02": 7,  "HN01": 8,  "HN02": 5,  "DN01": 4},
-    "MB-GB-Z790AE":   {"HCM01": 6,  "HCM02": 3,  "HN01": 5,  "HN02": 3,  "DN01": 2},
-    "VGA-AS-4060":    {"HCM01": 16, "HCM02": 10, "HN01": 12, "HN02": 8,  "DN01": 5},
-    "VGA-MSI-5080":   {"HCM01": 4,  "HCM02": 2,  "HN01": 3,  "HN02": 1,  "DN01": 1},
-    "RAM-KF-16D5":    {"HCM01": 24, "HCM02": 15, "HN01": 19, "HN02": 12, "DN01": 8},
-    "RAM-KF-64D5":    {"HCM01": 8,  "HCM02": 4,  "HN01": 6,  "HN02": 3,  "DN01": 2},
-    "SSD-SS-500G":    {"HCM01": 28, "HCM02": 16, "HN01": 20, "HN02": 11, "DN01": 9},
-    "SSD-SS-2TB":     {"HCM01": 9,  "HCM02": 5,  "HN01": 7,  "HN02": 4,  "DN01": 3},
-    "PSU-CM-650W":    {"HCM01": 20, "HCM02": 12, "HN01": 15, "HN02": 9,  "DN01": 6},
-    "PSU-AS-1000W":   {"HCM01": 6,  "HCM02": 3,  "HN01": 5,  "HN02": 2,  "DN01": 2},
-    "CASE-XM-AQM":    {"HCM01": 18, "HCM02": 11, "HN01": 14, "HN02": 8,  "DN01": 5},
-    "CASE-NZ-H6W":    {"HCM01": 9,  "HCM02": 5,  "HN01": 7,  "HN02": 4,  "DN01": 3},
-    "COOL-TR-PA120":  {"HCM01": 21, "HCM02": 12, "HN01": 16, "HN02": 10, "DN01": 6},
-    "COOL-DC-LS720":  {"HCM01": 10, "HCM02": 6,  "HN01": 8,  "HN02": 4,  "DN01": 3},
+    "TTY-PC-7800X3D": {"HCM01": 9,  "HN01": 6},
+    "TTY-PC-14400F":  {"HCM01": 12, "HN01": 10},
+    "TTY-PC-W14400F": {"HCM01": 7,  "HN01": 6},
+    "TTY-PC-14700K":  {"HCM01": 4,  "HN01": 5},
+    "TTY-PC-9800X3D": {"HCM01": 3,  "HN01": 2},
+    "LAP-ROG16G":     {"HCM01": 4,  "HN01": 3},
+    "LAP-AC-ANV15":   {"HCM01": 18, "HN01": 12},
+    "LAP-LN-LOQ15":   {"HCM01": 11, "HN01": 9},
+    "LAP-AS-TUFA15":  {"HCM01": 9,  "HN01": 8},
+    "LAP-MS-KATANA15":{"HCM01": 6,  "HN01": 7},
+    "GPU-NV4070S":    {"HCM01": 12, "HN01": 9},
+    "CPU-AMD7800X3D": {"HCM01": 15, "HN01": 11},
+    "CPU-INT14700K":  {"HCM01": 9,  "HN01": 7},
+    "MB-B650TOMA":    {"HCM01": 8,  "HN01": 4},
+    "RAM-COR32D5":    {"HCM01": 22, "HN01": 18},
+    "SSD-SAM990P1T":  {"HCM01": 26, "HN01": 14},
+    "MON-LG27GP850":  {"HCM01": 7,  "HN01": 6},
+    "PSU-RM850E":     {"HCM01": 14, "HN01": 10},
+    "CPU-IN-14400F":  {"HCM01": 14, "HN01": 11},
+    "MB-MSI-B760MA":  {"HCM01": 10, "HN01": 8},
+    "MB-GB-Z790AE":   {"HCM01": 6,  "HN01": 5},
+    "VGA-AS-4060":    {"HCM01": 16, "HN01": 12},
+    "VGA-MSI-5080":   {"HCM01": 4,  "HN01": 3},
+    "RAM-KF-16D5":    {"HCM01": 24, "HN01": 19},
+    "RAM-KF-64D5":    {"HCM01": 8,  "HN01": 6},
+    "SSD-SS-500G":    {"HCM01": 28, "HN01": 20},
+    "SSD-SS-2TB":     {"HCM01": 9,  "HN01": 7},
+    "PSU-CM-650W":    {"HCM01": 20, "HN01": 15},
+    "PSU-AS-1000W":   {"HCM01": 6,  "HN01": 5},
+    "CASE-XM-AQM":    {"HCM01": 18, "HN01": 14},
+    "CASE-NZ-H6W":    {"HCM01": 9,  "HN01": 7},
+    "COOL-TR-PA120":  {"HCM01": 21, "HN01": 16},
+    "COOL-DC-LS720":  {"HCM01": 10, "HN01": 8},
 }
 
 PURCHASE_ORDERS = [
@@ -113,9 +107,9 @@ PURCHASE_ORDERS = [
 ORDERS = [
     {"id": "DH-2611-084", "branch": "HCM01", "customerId": "KH-001", "staffId": "NV-02", "orderType": "Bán lẻ", "paymentMethod": "Chuyển khoản", "date": "28/11/2026 09:42", "status": "Hoàn thành", "items": [{"sku": "GPU-NV4070S", "qty": 1, "price": 17990000}, {"sku": "PSU-RM850E", "qty": 1, "price": 3190000}]},
     {"id": "DH-2611-083", "branch": "HN01",  "customerId": "KH-002", "staffId": "NV-06", "orderType": "Build PC", "paymentMethod": "Chuyển khoản", "date": "28/11/2026 09:15", "status": "Đang lắp ráp", "items": [{"sku": "CPU-AMD7800X3D", "qty": 1, "price": 10490000}, {"sku": "MB-B650TOMA", "qty": 1, "price": 5490000}, {"sku": "RAM-COR32D5", "qty": 1, "price": 3290000}]},
-    {"id": "DH-2611-082", "branch": "HCM02", "customerId": "KH-003", "staffId": "NV-04", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "27/11/2026 17:30", "status": "Hoàn thành", "items": [{"sku": "LAP-ROG16G", "qty": 2, "price": 52990000}]},
-    {"id": "DH-2611-081", "branch": "HN02",  "customerId": "KH-004", "staffId": "NV-07", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "27/11/2026 15:10", "status": "Đang giao 2h", "items": [{"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}, {"sku": "SSD-SAM990P1T", "qty": 2, "price": 2890000}]},
-    {"id": "DH-2611-080", "branch": "DN01",  "customerId": "KH-005", "staffId": "NV-08", "orderType": "Bán lẻ", "paymentMethod": "Thẻ / Trả góp", "date": "27/11/2026 11:05", "status": "Chờ xác nhận", "items": [{"sku": "CPU-INT14700K", "qty": 1, "price": 10890000}]},
+    {"id": "DH-2611-082", "branch": "HCM01", "customerId": "KH-003", "staffId": "NV-04", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "27/11/2026 17:30", "status": "Hoàn thành", "items": [{"sku": "LAP-ROG16G", "qty": 2, "price": 52990000}]},
+    {"id": "DH-2611-081", "branch": "HN01",  "customerId": "KH-004", "staffId": "NV-05", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "27/11/2026 15:10", "status": "Đang giao 2h", "items": [{"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}, {"sku": "SSD-SAM990P1T", "qty": 2, "price": 2890000}]},
+    {"id": "DH-2611-080", "branch": "HN01",  "customerId": "KH-005", "staffId": "NV-06", "orderType": "Bán lẻ", "paymentMethod": "Thẻ / Trả góp", "date": "27/11/2026 11:05", "status": "Chờ xác nhận", "items": [{"sku": "CPU-INT14700K", "qty": 1, "price": 10890000}]},
 ]
 
 SERIALS = [
@@ -124,12 +118,12 @@ SERIALS = [
     {"serial": "SN-7800X3D-1190", "sku": "CPU-AMD7800X3D", "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-02", "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
     {"serial": "SN-B650-9033",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
     {"serial": "SN-DDR5-7741",    "sku": "RAM-COR32D5",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
-    {"serial": "SN-ROG16-0041",   "sku": "LAP-ROG16G",     "branch": "HCM02", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-ROG16-0042",   "sku": "LAP-ROG16G",     "branch": "HCM02", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-LG27-5529",    "sku": "MON-LG27GP850",  "branch": "HN02",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-990P-2281",    "sku": "SSD-SAM990P1T",  "branch": "HN02",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
-    {"serial": "SN-990P-2282",    "sku": "SSD-SAM990P1T",  "branch": "HN02",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
-    {"serial": "SN-14700K-6712",  "sku": "CPU-INT14700K",  "branch": "DN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-080", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2029"},
+    {"serial": "SN-ROG16-0041",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
+    {"serial": "SN-ROG16-0042",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
+    {"serial": "SN-LG27-5529",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
+    {"serial": "SN-990P-2281",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
+    {"serial": "SN-990P-2282",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
+    {"serial": "SN-14700K-6712",  "sku": "CPU-INT14700K",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-080", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2029"},
     {"serial": "SN-NV4070S-7120", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-084", "soldDate": "14/03/2026", "warrantyEnd": "14/03/2029"},
     {"serial": "SN-B650-4418",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "02/08/2026", "warrantyEnd": "02/08/2029"},
     {"serial": "SN-NV4070S-9001", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-01", "orderId": None, "soldDate": None, "warrantyEnd": None},
@@ -139,8 +133,8 @@ SERIALS = [
 ]
 
 TRANSFERS = [
-    {"id": "DC-1128-01", "from": "HCM01", "to": "HN02", "sku": "GPU-NV4070S", "qty": 3, "time": "Hôm nay, 08:30", "status": "Đang vận chuyển"},
-    {"id": "DC-1127-04", "from": "HCM01", "to": "DN01", "sku": "MB-B650TOMA", "qty": 2, "time": "27/11/2026", "status": "Đã nhập kho"},
+    {"id": "DC-1128-01", "from": "HCM01", "to": "HN01",  "sku": "GPU-NV4070S", "qty": 3, "time": "Hôm nay, 08:30", "status": "Đang vận chuyển"},
+    {"id": "DC-1127-04", "from": "HN01",  "to": "HCM01", "sku": "MB-B650TOMA", "qty": 2, "time": "27/11/2026", "status": "Đã nhập kho"},
 ]
 
 WARRANTIES = [
@@ -154,7 +148,7 @@ RBAC_PERMS = [
     {"id": "orders",       "tab": "orders",       "title": "Xác nhận & Tạo đơn hàng tại quầy",     "desc": "Duyệt đơn đặt hàng online và lập hóa đơn POS trực tiếp", "admin": True, "sales": True,  "tech": False},
     {"id": "pc-templates", "tab": "pc-templates", "title": "Dựng & Đăng cấu hình PC mẫu",          "desc": "Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng", "admin": True, "sales": False, "tech": True},
     {"id": "partners",     "tab": "partners",     "title": "Quản lý Khách hàng & Nhà cung cấp",    "desc": "Tra cứu khách hàng, tạo phiếu nhập kho từ NCC", "admin": True, "sales": True,  "tech": False},
-    {"id": "branches",     "tab": "branches",     "title": "Quản lý Chi nhánh & Nhân sự",          "desc": "Theo dõi hiệu suất 5 Showroom và danh sách nhân sự", "admin": True, "sales": False, "tech": False},
+    {"id": "branches",     "tab": "branches",     "title": "Quản lý Chi nhánh & Nhân sự",          "desc": "Theo dõi hiệu suất 2 Showroom và danh sách nhân sự", "admin": True, "sales": False, "tech": False},
     {"id": "warranty",     "tab": "warranty",     "title": "Tiếp nhận Bảo hành & Serial (RMA)",    "desc": "Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA", "admin": True, "sales": True,  "tech": True},
     {"id": "rbac",         "tab": "rbac",         "title": "Quản lý nhân sự & Phân quyền",         "desc": "Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản", "admin": True, "sales": False, "tech": False},
 ]

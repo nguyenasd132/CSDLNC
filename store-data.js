@@ -1,13 +1,10 @@
 // =============================================================================
-// TechToYou Shared Catalog, 5-Branch Inventory & LocalStorage ERP Bridge
+// TechToYou Shared Catalog, 2-Branch Inventory & LocalStorage ERP Bridge
 // =============================================================================
 
 const BRANCHES = [
   { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', hotline: '028.3939.6868' },
-  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', hotline: '028.3897.6868' },
-  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', hotline: '024.3838.6868' },
-  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', hotline: '024.3623.6868' },
-  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', hotline: '0236.388.6868' }
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', hotline: '024.3838.6868' }
 ];
 
 const PRODUCTS = [
@@ -377,39 +374,39 @@ const PRODUCTS = [
 ];
 
 const DEFAULT_INVENTORY = {
-  'TTY-PC-7800X3D': { HCM01: 9,  HCM02: 4,  HN01: 6,  HN02: 3, DN01: 2 },
-  'TTY-PC-14400F':  { HCM01: 12, HCM02: 8,  HN01: 10, HN02: 6, DN01: 4 },
-  'TTY-PC-W14400F': { HCM01: 7,  HCM02: 5,  HN01: 6,  HN02: 4, DN01: 2 },
-  'TTY-PC-14700K':  { HCM01: 4,  HCM02: 3,  HN01: 5,  HN02: 2, DN01: 1 },
-  'TTY-PC-9800X3D': { HCM01: 3,  HCM02: 1,  HN01: 2,  HN02: 1, DN01: 1 },
-  'LAP-ROG16G':     { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 1 },
-  'LAP-AC-ANV15':   { HCM01: 18, HCM02: 10, HN01: 12, HN02: 8, DN01: 5 },
-  'LAP-LN-LOQ15':   { HCM01: 11, HCM02: 6,  HN01: 9,  HN02: 5, DN01: 3 },
-  'LAP-AS-TUFA15':  { HCM01: 9,  HCM02: 5,  HN01: 8,  HN02: 4, DN01: 2 },
-  'LAP-MS-KATANA15':{ HCM01: 6,  HCM02: 4,  HN01: 7,  HN02: 3, DN01: 2 },
-  'GPU-NV4070S':    { HCM01: 12, HCM02: 7,  HN01: 9,  HN02: 3, DN01: 4 },
-  'CPU-AMD7800X3D': { HCM01: 15, HCM02: 4,  HN01: 11, HN02: 8, DN01: 2 },
-  'CPU-INT14700K':  { HCM01: 9,  HCM02: 6,  HN01: 7,  HN02: 5, DN01: 3 },
-  'MB-B650TOMA':    { HCM01: 8,  HCM02: 5,  HN01: 4,  HN02: 6, DN01: 1 },
-  'RAM-COR32D5':    { HCM01: 22, HCM02: 14, HN01: 18, HN02: 9, DN01: 6 },
-  'SSD-SAM990P1T':  { HCM01: 26, HCM02: 11, HN01: 14, HN02: 7, DN01: 5 },
-  'MON-LG27GP850':  { HCM01: 7,  HCM02: 3,  HN01: 6,  HN02: 2, DN01: 4 },
-  'PSU-RM850E':     { HCM01: 14, HCM02: 9,  HN01: 10, HN02: 4, DN01: 5 },
-  'CPU-IN-14400F':  { HCM01: 14, HCM02: 9,  HN01: 11, HN02: 7, DN01: 5 },
-  'MB-MSI-B760MA':  { HCM01: 10, HCM02: 7,  HN01: 8,  HN02: 5, DN01: 4 },
-  'MB-GB-Z790AE':   { HCM01: 6,  HCM02: 3,  HN01: 5,  HN02: 3, DN01: 2 },
-  'VGA-AS-4060':    { HCM01: 16, HCM02: 10, HN01: 12, HN02: 8, DN01: 5 },
-  'VGA-MSI-5080':   { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 1 },
-  'RAM-KF-16D5':    { HCM01: 24, HCM02: 15, HN01: 19, HN02: 12, DN01: 8 },
-  'RAM-KF-64D5':    { HCM01: 8,  HCM02: 4,  HN01: 6,  HN02: 3, DN01: 2 },
-  'SSD-SS-500G':    { HCM01: 28, HCM02: 16, HN01: 20, HN02: 11, DN01: 9 },
-  'SSD-SS-2TB':     { HCM01: 9,  HCM02: 5,  HN01: 7,  HN02: 4, DN01: 3 },
-  'PSU-CM-650W':    { HCM01: 20, HCM02: 12, HN01: 15, HN02: 9, DN01: 6 },
-  'PSU-AS-1000W':   { HCM01: 6,  HCM02: 3,  HN01: 5,  HN02: 2, DN01: 2 },
-  'CASE-XM-AQM':    { HCM01: 18, HCM02: 11, HN01: 14, HN02: 8, DN01: 5 },
-  'CASE-NZ-H6W':    { HCM01: 9,  HCM02: 5,  HN01: 7,  HN02: 4, DN01: 3 },
-  'COOL-TR-PA120':  { HCM01: 21, HCM02: 12, HN01: 16, HN02: 10, DN01: 6 },
-  'COOL-DC-LS720':  { HCM01: 10, HCM02: 6,  HN01: 8,  HN02: 4, DN01: 3 }
+  'TTY-PC-7800X3D': { HCM01: 9,  HN01: 6 },
+  'TTY-PC-14400F':  { HCM01: 12, HN01: 10 },
+  'TTY-PC-W14400F': { HCM01: 7,  HN01: 6 },
+  'TTY-PC-14700K':  { HCM01: 4,  HN01: 5 },
+  'TTY-PC-9800X3D': { HCM01: 3,  HN01: 2 },
+  'LAP-ROG16G':     { HCM01: 4,  HN01: 3 },
+  'LAP-AC-ANV15':   { HCM01: 18, HN01: 12 },
+  'LAP-LN-LOQ15':   { HCM01: 11, HN01: 9 },
+  'LAP-AS-TUFA15':  { HCM01: 9,  HN01: 8 },
+  'LAP-MS-KATANA15':{ HCM01: 6,  HN01: 7 },
+  'GPU-NV4070S':    { HCM01: 12, HN01: 9 },
+  'CPU-AMD7800X3D': { HCM01: 15, HN01: 11 },
+  'CPU-INT14700K':  { HCM01: 9,  HN01: 7 },
+  'MB-B650TOMA':    { HCM01: 8,  HN01: 4 },
+  'RAM-COR32D5':    { HCM01: 22, HN01: 18 },
+  'SSD-SAM990P1T':  { HCM01: 26, HN01: 14 },
+  'MON-LG27GP850':  { HCM01: 7,  HN01: 6 },
+  'PSU-RM850E':     { HCM01: 14, HN01: 10 },
+  'CPU-IN-14400F':  { HCM01: 14, HN01: 11 },
+  'MB-MSI-B760MA':  { HCM01: 10, HN01: 8 },
+  'MB-GB-Z790AE':   { HCM01: 6,  HN01: 5 },
+  'VGA-AS-4060':    { HCM01: 16, HN01: 12 },
+  'VGA-MSI-5080':   { HCM01: 4,  HN01: 3 },
+  'RAM-KF-16D5':    { HCM01: 24, HN01: 19 },
+  'RAM-KF-64D5':    { HCM01: 8,  HN01: 6 },
+  'SSD-SS-500G':    { HCM01: 28, HN01: 20 },
+  'SSD-SS-2TB':     { HCM01: 9,  HN01: 7 },
+  'PSU-CM-650W':    { HCM01: 20, HN01: 15 },
+  'PSU-AS-1000W':   { HCM01: 6,  HN01: 5 },
+  'CASE-XM-AQM':    { HCM01: 18, HN01: 14 },
+  'CASE-NZ-H6W':    { HCM01: 9,  HN01: 7 },
+  'COOL-TR-PA120':  { HCM01: 21, HN01: 16 },
+  'COOL-DC-LS720':  { HCM01: 10, HN01: 8 }
 };
 
 const DEFAULT_CUSTOMERS = [

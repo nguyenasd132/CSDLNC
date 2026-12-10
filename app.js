@@ -1,24 +1,18 @@
 // =============================================================================
-// TechToYou Admin & CSDL ERP (chuẩn 3NF, đồng bộ 5 chi nhánh & Storefront)
+// TechToYou Admin & CSDL ERP (chuẩn 3NF, đồng bộ 2 chi nhánh & Storefront)
 // =============================================================================
 
 const BRANCHES = [
   { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: 'Trần Minh Khôi', staffCount: 18, target: 4200, status: 'Hoạt động' },
-  { id: 'HCM02', code: 'CN-HCM02', name: 'Thủ Đức, TP.HCM', address: '45 Võ Văn Ngân, TP. Thủ Đức, TP.HCM', manager: 'Lê Hoàng Nam', staffCount: 14, target: 3100, status: 'Hoạt động' },
-  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' },
-  { id: 'HN02',  code: 'CN-HN02',  name: 'Hai Bà Trưng, HN', address: '89 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội', manager: 'Đỗ Quang Dũng', staffCount: 15, target: 3400, status: 'Hoạt động' },
-  { id: 'DN01',  code: 'CN-DN01',  name: 'Hải Châu, Đà Nẵng', address: '162 Hàm Nghi, Hải Châu, Đà Nẵng', manager: 'Võ Thị Lan Anh', staffCount: 11, target: 2200, status: 'Bảo trì kho' }
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' }
 ];
 
 const STAFF = [
   { id: 'NV-01', name: 'Trần Minh Khôi', email: 'khoi.tran@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
   { id: 'NV-02', name: 'Nguyễn Gia Bảo', email: 'bao.nguyen@techtoyou.vn', role: 'Tư vấn Build PC', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
-  { id: 'NV-03', name: 'Lê Hoàng Nam', email: 'nam.le@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM02', shift: 'Full-time', performance: '105% KPI' },
-  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'tech', branch: 'HCM02', shift: 'Ca chiều', performance: '108% KPI' },
+  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca chiều', performance: '108% KPI' },
   { id: 'NV-05', name: 'Phạm Thu Hà', email: 'ha.pham@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
-  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'sales', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' },
-  { id: 'NV-07', name: 'Đỗ Quang Dũng', email: 'dung.do@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN02', shift: 'Full-time', performance: '94% KPI' },
-  { id: 'NV-08', name: 'Võ Thị Lan Anh', email: 'anh.vo@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'DN01', shift: 'Full-time', performance: '89% KPI' }
+  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'sales', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' }
 ];
 
 const CUSTOMERS = [
@@ -75,39 +69,39 @@ const PRODUCTS = [
 
 // Bảng TonKhoChiNhanh (MaCN, MaSKU, SoLuongTon)
 const INVENTORY = {
-  'TTY-PC-7800X3D': { HCM01: 9,  HCM02: 4,  HN01: 6,  HN02: 3, DN01: 2 },
-  'TTY-PC-14400F':  { HCM01: 12, HCM02: 8,  HN01: 10, HN02: 6, DN01: 4 },
-  'TTY-PC-W14400F': { HCM01: 7,  HCM02: 5,  HN01: 6,  HN02: 4, DN01: 2 },
-  'TTY-PC-14700K':  { HCM01: 4,  HCM02: 3,  HN01: 5,  HN02: 2, DN01: 1 },
-  'TTY-PC-9800X3D': { HCM01: 3,  HCM02: 1,  HN01: 2,  HN02: 1, DN01: 1 },
-  'LAP-ROG16G':     { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 1 },
-  'LAP-AC-ANV15':   { HCM01: 18, HCM02: 10, HN01: 12, HN02: 8, DN01: 5 },
-  'LAP-LN-LOQ15':   { HCM01: 11, HCM02: 6,  HN01: 9,  HN02: 5, DN01: 3 },
-  'LAP-AS-TUFA15':  { HCM01: 9,  HCM02: 5,  HN01: 8,  HN02: 4, DN01: 2 },
-  'LAP-MS-KATANA15':{ HCM01: 6,  HCM02: 4,  HN01: 7,  HN02: 3, DN01: 2 },
-  'GPU-NV4070S':    { HCM01: 12, HCM02: 7,  HN01: 9,  HN02: 3, DN01: 4 },
-  'CPU-AMD7800X3D': { HCM01: 15, HCM02: 4,  HN01: 11, HN02: 8, DN01: 2 },
-  'CPU-INT14700K':  { HCM01: 9,  HCM02: 6,  HN01: 7,  HN02: 5, DN01: 3 },
-  'MB-B650TOMA':    { HCM01: 8,  HCM02: 5,  HN01: 4,  HN02: 6, DN01: 1 },
-  'RAM-COR32D5':    { HCM01: 22, HCM02: 14, HN01: 18, HN02: 9, DN01: 6 },
-  'SSD-SAM990P1T':  { HCM01: 26, HCM02: 11, HN01: 14, HN02: 7, DN01: 5 },
-  'MON-LG27GP850':  { HCM01: 7,  HCM02: 3,  HN01: 6,  HN02: 2, DN01: 4 },
-  'PSU-RM850E':     { HCM01: 14, HCM02: 9,  HN01: 10, HN02: 4, DN01: 5 },
-  'CPU-IN-14400F':  { HCM01: 14, HCM02: 9,  HN01: 11, HN02: 7, DN01: 5 },
-  'MB-MSI-B760MA':  { HCM01: 10, HCM02: 7,  HN01: 8,  HN02: 5, DN01: 4 },
-  'MB-GB-Z790AE':   { HCM01: 6,  HCM02: 3,  HN01: 5,  HN02: 3, DN01: 2 },
-  'VGA-AS-4060':    { HCM01: 16, HCM02: 10, HN01: 12, HN02: 8, DN01: 5 },
-  'VGA-MSI-5080':   { HCM01: 4,  HCM02: 2,  HN01: 3,  HN02: 1, DN01: 1 },
-  'RAM-KF-16D5':    { HCM01: 24, HCM02: 15, HN01: 19, HN02: 12, DN01: 8 },
-  'RAM-KF-64D5':    { HCM01: 8,  HCM02: 4,  HN01: 6,  HN02: 3, DN01: 2 },
-  'SSD-SS-500G':    { HCM01: 28, HCM02: 16, HN01: 20, HN02: 11, DN01: 9 },
-  'SSD-SS-2TB':     { HCM01: 9,  HCM02: 5,  HN01: 7,  HN02: 4, DN01: 3 },
-  'PSU-CM-650W':    { HCM01: 20, HCM02: 12, HN01: 15, HN02: 9, DN01: 6 },
-  'PSU-AS-1000W':   { HCM01: 6,  HCM02: 3,  HN01: 5,  HN02: 2, DN01: 2 },
-  'CASE-XM-AQM':    { HCM01: 18, HCM02: 11, HN01: 14, HN02: 8, DN01: 5 },
-  'CASE-NZ-H6W':    { HCM01: 9,  HCM02: 5,  HN01: 7,  HN02: 4, DN01: 3 },
-  'COOL-TR-PA120':  { HCM01: 21, HCM02: 12, HN01: 16, HN02: 10, DN01: 6 },
-  'COOL-DC-LS720':  { HCM01: 10, HCM02: 6,  HN01: 8,  HN02: 4, DN01: 3 }
+  'TTY-PC-7800X3D': { HCM01: 9,  HN01: 6 },
+  'TTY-PC-14400F':  { HCM01: 12, HN01: 10 },
+  'TTY-PC-W14400F': { HCM01: 7,  HN01: 6 },
+  'TTY-PC-14700K':  { HCM01: 4,  HN01: 5 },
+  'TTY-PC-9800X3D': { HCM01: 3,  HN01: 2 },
+  'LAP-ROG16G':     { HCM01: 4,  HN01: 3 },
+  'LAP-AC-ANV15':   { HCM01: 18, HN01: 12 },
+  'LAP-LN-LOQ15':   { HCM01: 11, HN01: 9 },
+  'LAP-AS-TUFA15':  { HCM01: 9,  HN01: 8 },
+  'LAP-MS-KATANA15':{ HCM01: 6,  HN01: 7 },
+  'GPU-NV4070S':    { HCM01: 12, HN01: 9 },
+  'CPU-AMD7800X3D': { HCM01: 15, HN01: 11 },
+  'CPU-INT14700K':  { HCM01: 9,  HN01: 7 },
+  'MB-B650TOMA':    { HCM01: 8,  HN01: 4 },
+  'RAM-COR32D5':    { HCM01: 22, HN01: 18 },
+  'SSD-SAM990P1T':  { HCM01: 26, HN01: 14 },
+  'MON-LG27GP850':  { HCM01: 7,  HN01: 6 },
+  'PSU-RM850E':     { HCM01: 14, HN01: 10 },
+  'CPU-IN-14400F':  { HCM01: 14, HN01: 11 },
+  'MB-MSI-B760MA':  { HCM01: 10, HN01: 8 },
+  'MB-GB-Z790AE':   { HCM01: 6,  HN01: 5 },
+  'VGA-AS-4060':    { HCM01: 16, HN01: 12 },
+  'VGA-MSI-5080':   { HCM01: 4,  HN01: 3 },
+  'RAM-KF-16D5':    { HCM01: 24, HN01: 19 },
+  'RAM-KF-64D5':    { HCM01: 8,  HN01: 6 },
+  'SSD-SS-500G':    { HCM01: 28, HN01: 20 },
+  'SSD-SS-2TB':     { HCM01: 9,  HN01: 7 },
+  'PSU-CM-650W':    { HCM01: 20, HN01: 15 },
+  'PSU-AS-1000W':   { HCM01: 6,  HN01: 5 },
+  'CASE-XM-AQM':    { HCM01: 18, HN01: 14 },
+  'CASE-NZ-H6W':    { HCM01: 9,  HN01: 7 },
+  'COOL-TR-PA120':  { HCM01: 21, HN01: 16 },
+  'COOL-DC-LS720':  { HCM01: 10, HN01: 8 }
 };
 
 const PURCHASE_ORDERS = [
@@ -118,9 +112,9 @@ const PURCHASE_ORDERS = [
 const ORDERS = [
   { id: 'DH-2611-084', branch: 'HCM01', customerId: 'KH-001', staffId: 'NV-02', orderType: 'Bán lẻ', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:42', status: 'Hoàn thành', items: [{ sku: 'GPU-NV4070S', qty: 1, price: 17990000 }, { sku: 'PSU-RM850E', qty: 1, price: 3190000 }] },
   { id: 'DH-2611-083', branch: 'HN01',  customerId: 'KH-002', staffId: 'NV-06', orderType: 'Build PC', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:15', status: 'Đang lắp ráp', items: [{ sku: 'CPU-AMD7800X3D', qty: 1, price: 10490000 }, { sku: 'MB-B650TOMA', qty: 1, price: 5490000 }, { sku: 'RAM-COR32D5', qty: 1, price: 3290000 }] },
-  { id: 'DH-2611-082', branch: 'HCM02', customerId: 'KH-003', staffId: 'NV-04', orderType: 'Doanh nghiệp', paymentMethod: 'Chuyển khoản', date: '27/11/2026 17:30', status: 'Hoàn thành', items: [{ sku: 'LAP-ROG16G', qty: 2, price: 52990000 }] },
-  { id: 'DH-2611-081', branch: 'HN02',  customerId: 'KH-004', staffId: 'NV-07', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Đang giao 2h', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
-  { id: 'DH-2611-080', branch: 'DN01',  customerId: 'KH-005', staffId: 'NV-08', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Chờ xác nhận', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
+  { id: 'DH-2611-082', branch: 'HCM01', customerId: 'KH-003', staffId: 'NV-04', orderType: 'Doanh nghiệp', paymentMethod: 'Chuyển khoản', date: '27/11/2026 17:30', status: 'Hoàn thành', items: [{ sku: 'LAP-ROG16G', qty: 2, price: 52990000 }] },
+  { id: 'DH-2611-081', branch: 'HN01',  customerId: 'KH-004', staffId: 'NV-05', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Đang giao 2h', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
+  { id: 'DH-2611-080', branch: 'HN01',  customerId: 'KH-005', staffId: 'NV-06', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Chờ xác nhận', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
 ];
 
 const SERIALS = [
@@ -129,12 +123,12 @@ const SERIALS = [
   { serial: 'SN-7800X3D-1190', sku: 'CPU-AMD7800X3D', branch: 'HN01',  status: 'DaBan',    purchaseId: 'PN-2611-02', orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
   { serial: 'SN-B650-9033',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
   { serial: 'SN-DDR5-7741',    sku: 'RAM-COR32D5',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
-  { serial: 'SN-ROG16-0041',   sku: 'LAP-ROG16G',     branch: 'HCM02', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-ROG16-0042',   sku: 'LAP-ROG16G',     branch: 'HCM02', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-LG27-5529',    sku: 'MON-LG27GP850',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-990P-2281',    sku: 'SSD-SAM990P1T',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
-  { serial: 'SN-990P-2282',    sku: 'SSD-SAM990P1T',  branch: 'HN02',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
-  { serial: 'SN-14700K-6712',  sku: 'CPU-INT14700K',  branch: 'DN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-080', soldDate: '27/11/2026', warrantyEnd: '27/11/2029' },
+  { serial: 'SN-ROG16-0041',   sku: 'LAP-ROG16G',     branch: 'HCM01', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-ROG16-0042',   sku: 'LAP-ROG16G',     branch: 'HCM01', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-LG27-5529',    sku: 'MON-LG27GP850',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
+  { serial: 'SN-990P-2281',    sku: 'SSD-SAM990P1T',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
+  { serial: 'SN-990P-2282',    sku: 'SSD-SAM990P1T',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
+  { serial: 'SN-14700K-6712',  sku: 'CPU-INT14700K',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-080', soldDate: '27/11/2026', warrantyEnd: '27/11/2029' },
   { serial: 'SN-NV4070S-7120', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-084', soldDate: '14/03/2026', warrantyEnd: '14/03/2029' },
   { serial: 'SN-B650-4418',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-083', soldDate: '02/08/2026', warrantyEnd: '02/08/2029' },
   { serial: 'SN-NV4070S-9001', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'TrongKho', purchaseId: 'PN-2611-01', orderId: null, soldDate: null, warrantyEnd: null },
@@ -144,8 +138,8 @@ const SERIALS = [
 ];
 
 const TRANSFERS = [
-  { id: 'DC-1128-01', from: 'HCM01', to: 'HN02', sku: 'GPU-NV4070S', qty: 3, time: 'Hôm nay, 08:30', status: 'Đang vận chuyển' },
-  { id: 'DC-1127-04', from: 'HCM01', to: 'DN01', sku: 'MB-B650TOMA', qty: 2, time: '27/11/2026', status: 'Đã nhập kho' }
+  { id: 'DC-1128-01', from: 'HCM01', to: 'HN01',  sku: 'GPU-NV4070S', qty: 3, time: 'Hôm nay, 08:30', status: 'Đang vận chuyển' },
+  { id: 'DC-1127-04', from: 'HN01',  to: 'HCM01', sku: 'MB-B650TOMA', qty: 2, time: '27/11/2026', status: 'Đã nhập kho' }
 ];
 
 const WARRANTIES = [
@@ -154,12 +148,9 @@ const WARRANTIES = [
 ];
 
 const REVENUE_SERIES = {
-  ALL:   [1120, 1340, 1280, 1590, 1480, 1890, 2140],
+  ALL:   [600, 720, 685, 840, 790, 1000, 1135],
   HCM01: [340, 410, 390, 480, 450, 560, 640],
-  HCM02: [220, 270, 250, 310, 290, 380, 430],
-  HN01:  [260, 310, 295, 360, 340, 440, 495],
-  HN02:  [190, 220, 215, 280, 260, 330, 370],
-  DN01:  [110, 130, 130, 160, 140, 180, 205]
+  HN01:  [260, 310, 295, 360, 340, 440, 495]
 };
 const DAYS_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const SEED_ORDER_IDS = new Set(['DH-2611-084', 'DH-2611-083', 'DH-2611-082', 'DH-2611-081', 'DH-2611-080']);
@@ -196,11 +187,11 @@ const RBAC_PERMS = [
   { id: 'orders', tab: 'orders', title: 'Xác nhận & Tạo đơn hàng tại quầy', desc: 'Duyệt đơn đặt hàng online và lập hóa đơn POS trực tiếp', admin: true, sales: true, tech: false },
   { id: 'pc-templates', tab: 'pc-templates', title: 'Dựng & Đăng cấu hình PC mẫu', desc: 'Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng', admin: true, sales: false, tech: true },
   { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
-  { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 5 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
+  { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 2 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
   { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
   { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, sales: true, tech: true },
   { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
-  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (6 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
+  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
 ];
 
 const state = {
@@ -222,7 +213,7 @@ const state = {
   backendOnline: false,
   clusterStatus: null,
   clusterDemoResult: null,
-  clusterDemoBranchId: 3,
+  clusterDemoBranchId: 2,
   clusterRoutines: null,
   clusterRoutineResult: null,
   editingTplSku: null,
@@ -427,7 +418,7 @@ function cancelOrder(oid) {
   const o = ORDERS.find(x => x.id === oid);
   if (!o || o.status === 'Đã hủy' || o.status === 'Hoàn thành') return;
   o.items.forEach(it => {
-    if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+    if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HN01: 0 };
     INVENTORY[it.sku][o.branch] = (INVENTORY[it.sku][o.branch] || 0) + it.qty;
     SERIALS.forEach(s => {
       if (s.orderId === o.id && s.sku === it.sku && s.status === 'DaBan') {
@@ -555,7 +546,7 @@ function updateDbStatusPill() {
   if (!txt || !dot) return;
   if (state.backendOnline && state.clusterStatus) {
     const on = state.clusterStatus.onlineNodes || 0;
-    const tot = state.clusterStatus.totalNodes || 6;
+    const tot = state.clusterStatus.totalNodes || 3;
     txt.textContent = `PostgreSQL 16 Phân tán · ${on}/${tot} Nodes`;
     dot.style.background = on === tot ? '#22C55E' : '#F59E0B';
     if (pill) pill.title = `Kết nối trực tiếp tới cụm PostgreSQL 16 (${on}/${tot} node đang hoạt động). Bấm để xem chi tiết phân mảnh & replication.`;
@@ -826,11 +817,11 @@ function render() {
     orders: ['Quản lý Đơn hàng & Tạo đơn trực tiếp', `Xác nhận đơn online, tạo đơn POS tại quầy & cấp Serial tại ${branchName(state.branch)}`],
     'pc-templates': ['Xây dựng Cấu hình PC Mẫu đăng trang bán hàng', 'Nhân viên kỹ thuật lắp sẵn cấu hình, định giá combo và xuất bản trực tiếp lên Trang Chủ TechToYou'],
     partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
-    branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 5 Showroom (ChiNhanh) và đội ngũ NhanVien'],
+    branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 2 Showroom (ChiNhanh) và đội ngũ NhanVien'],
     warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
-    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 6 node PostgreSQL'],
+    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 3 node PostgreSQL'],
     rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
-    cluster: ['Giám sát Cụm CSDL Phân tán (6 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
+    cluster: ['Giám sát Cụm CSDL Phân tán (3 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -1501,7 +1492,7 @@ function renderPCTemplates() {
 function renderRBAC() {
   const isAdmin = state.activeRole === 'admin';
   const roleMeta = {
-    admin: { badge: 'badge-crimson', tag: 'Toàn quyền CSDL', desc: 'Quản trị toàn bộ 5 chi nhánh, cấu hình phân quyền RBAC và báo cáo tài chính.' },
+    admin: { badge: 'badge-crimson', tag: 'Toàn quyền CSDL', desc: 'Quản trị toàn bộ 2 chi nhánh, cấu hình phân quyền RBAC và báo cáo tài chính.' },
     sales: { badge: 'badge-info', tag: 'Bán hàng & POS', desc: 'Tạo đơn POS tại quầy, xác nhận đơn online, CSKH và tra cứu bảo hành.' },
     tech: { badge: 'badge-warning', tag: 'Kỹ thuật & Build PC', desc: 'Dựng cấu hình PC mẫu, xem tồn linh kiện và tiếp nhận kiểm tra RMA.' }
   };
@@ -1621,7 +1612,7 @@ function renderCluster() {
       <div class="card" style="padding:24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
           <h2 style="margin:0 0 6px;font-size:17px;">Chế độ ngoại tuyến (Chưa kết nối API cụm PostgreSQL)</h2>
-          <p class="muted" style="margin:0;">Hãy khởi động cụm bằng <code>docker compose up -d</code> hoặc chạy Backend FastAPI tại cổng 8080 để xem trạng thái 6 node PostgreSQL 16.</p>
+          <p class="muted" style="margin:0;">Hãy khởi động cụm bằng <code>docker compose up -d</code> hoặc chạy Backend FastAPI tại cổng 8080 để xem trạng thái 3 node PostgreSQL 16.</p>
         </div>
         <button id="cluster-refresh-btn" type="button" class="btn btn-primary btn-sm">Thử kết nối lại</button>
       </div>
@@ -1658,11 +1649,11 @@ function renderCluster() {
       <div>
         <h2 style="margin:0 0 4px;font-size:17px;">Kiến trúc CSDL Phân tán Lai (PostgreSQL 16 + JSONB)</h2>
         <div class="muted" style="font-size:12.5px;">
-          6 Containers độc lập · <strong>Logical Replication</strong> (HQ → 5 Chi nhánh) · <strong>Declarative List Partitioning + postgres_fdw</strong> (Sharding theo branch_id)
+          3 Containers PostgreSQL độc lập · <strong>Logical Replication</strong> (HQ → 2 Chi nhánh) · <strong>Declarative List Partitioning + postgres_fdw</strong> (Sharding theo branch_id)
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        ${cs.autonomyMode === 'LOCAL_AUTONOMY' ? `<span class="badge badge-warning">Local Autonomy (${cs.onlineShards || 0}/5 Shards độc lập)</span>` : ''}
+        ${cs.autonomyMode === 'LOCAL_AUTONOMY' ? `<span class="badge badge-warning">Local Autonomy (${cs.onlineShards || 0}/${cs.totalShards || 2} Shards độc lập)</span>` : ''}
         <span class="badge ${cs.onlineNodes === cs.totalNodes ? 'badge-success' : 'badge-warning'}">${cs.onlineNodes}/${cs.totalNodes} Nodes Hoạt động</span>
         <button id="cluster-refresh-btn" type="button" class="btn btn-outline btn-sm">Làm mới trạng thái</button>
       </div>
@@ -1683,15 +1674,12 @@ function renderCluster() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;font-size:15.5px;">Kiểm chứng Truy vấn Phân tán Trực tiếp (Live SQL Demo)</h3>
-          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 6 node PostgreSQL 16 để chứng minh Partition Pruning, FDW, Logical Replication &amp; Local Autonomy</div>
+          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 3 node PostgreSQL 16 để chứng minh Partition Pruning, FDW, Logical Replication &amp; Local Autonomy</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <select id="cluster-demo-branch" class="select-input" style="width:auto;">
             <option value="1" ${state.clusterDemoBranchId === 1 ? 'selected' : ''}>branch_id = 1 (HCM01 · pg-cn1)</option>
-            <option value="2" ${state.clusterDemoBranchId === 2 ? 'selected' : ''}>branch_id = 2 (HCM02 · pg-cn2)</option>
-            <option value="3" ${state.clusterDemoBranchId === 3 ? 'selected' : ''}>branch_id = 3 (HN01 · pg-cn3)</option>
-            <option value="4" ${state.clusterDemoBranchId === 4 ? 'selected' : ''}>branch_id = 4 (HN02 · pg-cn4)</option>
-            <option value="5" ${state.clusterDemoBranchId === 5 ? 'selected' : ''}>branch_id = 5 (DN01 · pg-cn5)</option>
+            <option value="2" ${state.clusterDemoBranchId === 2 ? 'selected' : ''}>branch_id = 2 (HN01 · pg-cn2)</option>
           </select>
           <button type="button" data-mode="partition_pruning" class="btn btn-primary btn-sm cluster-demo-btn">EXPLAIN Partition Pruning</button>
           <button type="button" data-mode="logical_replication" class="btn btn-navy btn-sm cluster-demo-btn">Kiểm tra Logical Replication</button>
@@ -1872,7 +1860,7 @@ function renderUnified() {
         <div>
           <h2 style="margin:0 0 4px;font-size:17px;">Tra cứu Hợp nhất Dữ liệu Cấu trúc &amp; Phi cấu trúc</h2>
           <div class="muted" style="font-size:12.5px;">
-            Gõ từ khóa tự do trong nhật ký Build PC / chẩn đoán RMA, <strong>tag kỹ thuật</strong>, tên/SKU sản phẩm hoặc mã <strong>SHA-256</strong> của ảnh để truy vấn đồng thời <strong>MongoDB ($text)</strong> + <strong>MinIO (S3)</strong> + <strong>PostgreSQL (6 nodes)</strong>.
+            Gõ từ khóa tự do trong nhật ký Build PC / chẩn đoán RMA, <strong>tag kỹ thuật</strong>, tên/SKU sản phẩm hoặc mã <strong>SHA-256</strong> của ảnh để truy vấn đồng thời <strong>MongoDB ($text)</strong> + <strong>MinIO (S3)</strong> + <strong>PostgreSQL (3 nodes)</strong>.
           </div>
         </div>
         <span class="badge badge-info">Federated Polyglot Search</span>
@@ -1897,7 +1885,7 @@ function renderUnified() {
     </div>
 
     ${state.unifiedLoading ? `
-      <div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL 6 nodes, MongoDB và MinIO...</div>
+      <div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL 3 nodes, MongoDB và MinIO...</div>
     ` : !data ? `
       <div class="card muted text-center" style="padding:28px;">Đang tải dữ liệu hợp nhất từ Backend...</div>
     ` : rows.length === 0 ? `
@@ -2542,7 +2530,7 @@ function openImportModal() {
     const cost = Number(fd.get('cost'));
     const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
 
-    if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+    if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HN01: 0 };
     INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
     for (let i = 0; i < qty; i++) {
       SERIALS.unshift({
@@ -2848,7 +2836,7 @@ function openAddProductModal() {
       gallery: uploadedGallery.length ? [...uploadedGallery] : undefined
     };
     PRODUCTS.unshift(prod);
-    INVENTORY[sku] = { HCM01: initQty, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+    INVENTORY[sku] = { HCM01: initQty, HN01: 0 };
     pushToBridge(prod);
     closeModal(); state.tab = 'inventory'; render(); showToast(`Đã lưu ${sku} vào bảng SanPham & đồng bộ Storefront!`);
   };
@@ -3410,7 +3398,7 @@ function bindViewEvents() {
       if (!canPerform('transfer-stock')) { showToast('Không có quyền xác nhận điều chuyển!', 'error'); return; }
       const t = TRANSFERS.find(x => x.id === btn.dataset.tid);
       if (!t || t.status !== 'Đang vận chuyển') return;
-      if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+      if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HN01: 0 };
       INVENTORY[t.sku][t.to] = (INVENTORY[t.sku][t.to] || 0) + t.qty;
       let moved = 0;
       for (const s of SERIALS) {
@@ -3698,7 +3686,7 @@ function bindViewEvents() {
         }
       }
       for (const [compSku, need] of Object.entries(needMap)) {
-        if (!INVENTORY[compSku]) INVENTORY[compSku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+        if (!INVENTORY[compSku]) INVENTORY[compSku] = { HCM01: 0, HN01: 0 };
         INVENTORY[compSku][brId] = Math.max(0, (INVENTORY[compSku][brId] || 0) - need);
       }
       return { ok: true, deducted: Object.keys(needMap).length };
@@ -3721,7 +3709,7 @@ function bindViewEvents() {
           if (extraUnits > 0) {
             const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
             if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
-            if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+            if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HN01: 0 };
             INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
           }
           existing.name = d.name;
@@ -3775,7 +3763,7 @@ function bindViewEvents() {
         assemblyBranch: brId
       };
       PRODUCTS.unshift(prod);
-      INVENTORY[sku] = { HCM01: 0, HCM02: 0, HN01: 0, HN02: 0, DN01: 0 };
+      INVENTORY[sku] = { HCM01: 0, HN01: 0 };
       INVENTORY[sku][brId] = buildQty;
       pushToBridge(prod);
       render();
@@ -4001,13 +3989,13 @@ function bindViewEvents() {
   }
   const branchPick = document.getElementById('cluster-demo-branch');
   if (branchPick) {
-    branchPick.onchange = () => { state.clusterDemoBranchId = Number(branchPick.value) || 3; };
+    branchPick.onchange = () => { state.clusterDemoBranchId = Number(branchPick.value) || 2; };
   }
   document.querySelectorAll('.cluster-demo-btn').forEach(btn => {
     btn.onclick = async () => {
       const mode = btn.dataset.mode;
       const bSel = document.getElementById('cluster-demo-branch');
-      const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 3;
+      const branchId = Number(bSel ? bSel.value : state.clusterDemoBranchId) || 2;
       state.clusterDemoBranchId = branchId;
       try {
         const r = await fetch('/api/cluster/query-demo', {
@@ -4105,7 +4093,7 @@ const dbPillEl = document.getElementById('db-status-pill');
 if (dbPillEl) {
   dbPillEl.onclick = () => {
     if (!isTabAllowed('cluster', state.activeRole)) {
-      showToast('Chỉ Quản trị viên mới xem được giám sát cụm 6 nodes PostgreSQL!', 'warning');
+      showToast('Chỉ Quản trị viên mới xem được giám sát cụm 3 nodes PostgreSQL!', 'warning');
       return;
     }
     state.tab = 'cluster';

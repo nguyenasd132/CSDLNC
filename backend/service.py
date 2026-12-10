@@ -126,21 +126,24 @@ def get_cluster_status() -> Dict[str, Any]:
         polyglot = {"mongodb": {"online": False}, "minio": {"online": False}, "dedup": {"uniqueObjects": 0, "totalReferences": 0, "savedDuplicates": 0}}
 
     extra_on = (1 if polyglot.get("mongodb", {}).get("online") else 0) + (1 if polyglot.get("minio", {}).get("online") else 0)
+    total_shards = len(BRANCH_NODES)
+    total_pg_nodes = 1 + total_shards
     shard_online_count = online_count - (1 if hq_online else 0)
     autonomy_mode = "NORMAL" if hq_online else ("LOCAL_AUTONOMY" if shard_online_count > 0 else "OFFLINE")
     autonomy_notice = (
-        f"pg-hq đang ngoại tuyến — {shard_online_count}/5 shard chi nhánh vẫn hoạt động tự trị cục bộ (Local Autonomy) bằng bản sao danh mục & dữ liệu kho/đơn hàng tại chỗ."
+        f"pg-hq đang ngoại tuyến — {shard_online_count}/{total_shards} shard chi nhánh vẫn hoạt động tự trị cục bộ (Local Autonomy) bằng bản sao danh mục & dữ liệu kho/đơn hàng tại chỗ."
         if autonomy_mode == "LOCAL_AUTONOMY"
         else ""
     )
     return {
-        "totalNodes": 6,
+        "totalNodes": total_pg_nodes,
         "onlineNodes": online_count,
         "hqOnline": hq_online,
+        "totalShards": total_shards,
         "onlineShards": shard_online_count,
         "autonomyMode": autonomy_mode,
         "autonomyNotice": autonomy_notice,
-        "allEnginesTotal": 8,
+        "allEnginesTotal": total_pg_nodes + 2,
         "allEnginesOnline": online_count + extra_on,
         "nodes": nodes,
         "replication": replication,
@@ -150,8 +153,9 @@ def get_cluster_status() -> Dict[str, Any]:
     }
 
 
-def run_query_demo(mode: str, branch_id: int = 3) -> Dict[str, Any]:
-    branch_id = max(1, min(5, int(branch_id or 3)))
+def run_query_demo(mode: str, branch_id: int = 2) -> Dict[str, Any]:
+    total_shards = len(BRANCH_NODES)
+    branch_id = max(1, min(total_shards, int(branch_id or total_shards)))
     if mode == "local_autonomy":
         hq_online = False
         try:
@@ -243,10 +247,10 @@ def run_query_demo(mode: str, branch_id: int = 3) -> Dict[str, Any]:
             return {
                 "mode": mode,
                 "autonomyMode": "LOCAL_AUTONOMY",
-                "sql": "-- pg-hq ngoại tuyến: Tự động chuyển sang Scatter-Gather trực tiếp trên 5 shard pg-cn1..5\nSELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders;",
+                "sql": f"-- pg-hq ngoại tuyến: Tự động chuyển sang Scatter-Gather trực tiếp trên {total_shards} shard chi nhánh\nSELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders;",
                 "plan": [
                     "HQ Offline -> Local Autonomy Scatter-Gather",
-                    f"  Aggregated directly from {len(agg_rows)}/5 online branch shards (pg-cn1..5)",
+                    f"  Aggregated directly from {len(agg_rows)}/{total_shards} online branch shards",
                 ],
                 "rows": _convert_decimals(agg_rows),
             }
@@ -1342,7 +1346,7 @@ def get_db_routines_status() -> Dict[str, Any]:
 
 
 def run_db_routine_demo(routine: str, branch_id: int = 1) -> Dict[str, Any]:
-    branch_id = max(1, min(5, int(branch_id or 1)))
+    branch_id = max(1, min(len(BRANCH_NODES), int(branch_id or 1)))
     if routine == "upgrade_tiers":
         _sync_customer_tiers_from_shards()
         with connect_hq() as hq:

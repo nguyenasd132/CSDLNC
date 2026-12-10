@@ -86,10 +86,11 @@ def ensure_backend():
 
 
 def verify_postgres_distribution(check):
-    """Phần 1: Kiểm tra trực tiếp 6 node PostgreSQL 16 (sharding, CHECK, FDW, Logical Replication)."""
-    print("\n=== [Phần 1] Kiểm tra trực tiếp 6 Node PostgreSQL 16 ===")
+    """Phần 1: Kiểm tra trực tiếp 3 node PostgreSQL 16 (sharding, CHECK, FDW, Logical Replication)."""
+    total_shards = len(BRANCH_NODES)
+    print(f"\n=== [Phần 1] Kiểm tra trực tiếp {1 + total_shards} Node PostgreSQL 16 (pg-hq + {total_shards} Shards) ===")
 
-    # 1. Kiểm tra phân mảnh ngang trên từng shard pg-cn1..5
+    # 1. Kiểm tra phân mảnh ngang trên từng shard pg-cn1..2
     for node in BRANCH_NODES:
         with psycopg2.connect(**get_branch_dsn(node.branch_id)) as cn, cn.cursor() as cur:
             cur.execute("SELECT DISTINCT branch_id FROM orders")
@@ -136,31 +137,28 @@ def verify_postgres_distribution(check):
 
         cur.execute("SELECT COUNT(*) FROM pg_stat_replication WHERE state = 'streaming'")
         stream_count = cur.fetchone()[0]
-        check(stream_count == 5, f"pg-hq có đủ 5 luồng Logical Replication đang streaming (hiện tại={stream_count})")
+        check(
+            stream_count == total_shards,
+            f"pg-hq có đủ {total_shards} luồng Logical Replication đang streaming (hiện tại={stream_count})",
+        )
 
         cur.execute(
-            "EXPLAIN (COSTS OFF) SELECT order_id, branch_id, total FROM orders WHERE branch_id = 3"
+            "EXPLAIN (COSTS OFF) SELECT order_id, branch_id, total FROM orders WHERE branch_id = 2"
         )
         plan_lines = "\n".join(r[0] for r in cur.fetchall())
-        pruned_ok = (
-            "Foreign Scan on orders_cn3" in plan_lines
-            and "orders_cn1" not in plan_lines
-            and "orders_cn2" not in plan_lines
-            and "orders_cn4" not in plan_lines
-            and "orders_cn5" not in plan_lines
-        )
-        check(pruned_ok, "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table orders_cn3")
+        pruned_ok = "Foreign Scan on orders_cn2" in plan_lines and "orders_cn1" not in plan_lines
+        check(pruned_ok, "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table orders_cn2 (bỏ qua orders_cn1)")
 
-        # 4. Kiểm tra đồng bộ số lượng sản phẩm từ pg-hq sang pg-cn3 qua Logical Replication
+        # 4. Kiểm tra đồng bộ số lượng sản phẩm từ pg-hq sang pg-cn2 qua Logical Replication
         cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
         hq_skus = cur.fetchone()[0]
 
-    with psycopg2.connect(**get_branch_dsn(3)) as cn3, cn3.cursor() as cur:
+    with psycopg2.connect(**get_branch_dsn(2)) as cn2, cn2.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
-        cn3_skus = cur.fetchone()[0]
+        cn2_skus = cur.fetchone()[0]
     check(
-        hq_skus > 0 and hq_skus == cn3_skus,
-        f"Logical Replication đồng bộ khớp danh mục sản phẩm pg-hq ({hq_skus} SKU) == pg-cn3 ({cn3_skus} SKU)",
+        hq_skus > 0 and hq_skus == cn2_skus,
+        f"Logical Replication đồng bộ khớp danh mục sản phẩm pg-hq ({hq_skus} SKU) == pg-cn2 ({cn2_skus} SKU)",
     )
 
 
@@ -231,43 +229,45 @@ def verify_ui_slowmo(base_url: str, check):
             page,
             1,
             total_steps,
-            "Kiểm tra trạng thái cụm 6 Node PostgreSQL + MongoDB + MinIO",
-            "Mở tab Cụm Phân tán DB để xác minh 6/6 node PostgreSQL đang ONLINE, 5 luồng Logical Replication đang streaming, cùng MongoDB 7 & MinIO S3.",
+            "Kiểm tra trạng thái cụm 3 Node PostgreSQL + MongoDB + MinIO",
+            "Mở tab Cụm Phân tán DB để xác minh 3/3 node PostgreSQL (pg-hq, pg-cn1, pg-cn2) đang ONLINE, 2 luồng Logical Replication đang streaming, cùng MongoDB 7 & MinIO S3.",
         )
         pause()
 
-        page.locator('.nav-btn[data-tab="cluster"]').click()
+        with page.expect_response(lambda r: "/api/cluster/status" in r.url and r.status == 200):
+            page.locator('.nav-btn[data-tab="cluster"]').click()
         page.locator(".cluster-node-card").first.wait_for(state="visible", timeout=10000)
+        page.wait_for_timeout(300)
         pause()
 
         node_count = page.locator(".cluster-node-card").count()
         view_text = page.locator("#view-container").inner_text()
-        check(node_count == 6, f"Tab Cụm Phân tán DB hiển thị đủ 6 node PostgreSQL (đếm được={node_count})")
-        check("6/6 Nodes Hoạt động" in view_text, "Trạng thái cụm hiển thị '6/6 Nodes Hoạt động'")
+        check(node_count == 3, f"Tab Cụm Phân tán DB hiển thị đủ 3 node PostgreSQL (đếm được={node_count})")
+        check("3/3 Nodes Hoạt động" in view_text, "Trạng thái cụm hiển thị '3/3 Nodes Hoạt động'")
         check("streaming" in view_text, "Hiển thị luồng Logical Replication ở trạng thái 'streaming'")
         check(
             "MongoDB 7" in view_text and "MinIO S3" in view_text,
             "Hiển thị đầy đủ tầng Polyglot Persistence (MongoDB 7 & MinIO S3)",
         )
 
-        # Bước 2: Demo EXPLAIN Partition Pruning trên chi nhánh HN01 (branch_id=3)
+        # Bước 2: Demo EXPLAIN Partition Pruning trên chi nhánh HN01 (branch_id=2)
         show_step_banner(
             page,
             2,
             total_steps,
-            "Chứng minh Partition Pruning cho chi nhánh HN01 (branch_id = 3)",
-            "Chạy EXPLAIN SELECT ... WHERE branch_id = 3 trên pg-hq -> PostgreSQL chỉ quét duy nhất Foreign Table orders_cn3, bỏ qua 4 shard còn lại.",
+            "Chứng minh Partition Pruning cho chi nhánh HN01 (branch_id = 2)",
+            "Chạy EXPLAIN SELECT ... WHERE branch_id = 2 trên pg-hq -> PostgreSQL chỉ quét duy nhất Foreign Table orders_cn2, bỏ qua orders_cn1.",
         )
         branch_sel = page.locator("#cluster-demo-branch")
         branch_sel.scroll_into_view_if_needed()
-        branch_sel.select_option("3")
+        branch_sel.select_option("2")
         pause(0.6)
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
-        page.locator("#view-container").get_by_text("Foreign Scan on orders_cn3").wait_for(state="visible", timeout=5000)
+        page.locator("#view-container").get_by_text("Foreign Scan on orders_cn2").wait_for(state="visible", timeout=5000)
         check(
-            "Foreign Scan on orders_cn3" in page.locator("#view-container").inner_text(),
-            "UI Demo: EXPLAIN Partition Pruning cho HN01 chỉ quét Foreign Scan on orders_cn3",
+            "Foreign Scan on orders_cn2" in page.locator("#view-container").inner_text(),
+            "UI Demo: EXPLAIN Partition Pruning cho HN01 chỉ quét Foreign Scan on orders_cn2",
         )
         pause()
 
@@ -290,32 +290,32 @@ def verify_ui_slowmo(base_url: str, check):
         )
         pause()
 
-        # Bước 4: Demo Kiểm tra Logical Replication trên node pg-cn3
+        # Bước 4: Demo Kiểm tra Logical Replication trên node pg-cn2
         show_step_banner(
             page,
             4,
             total_steps,
-            "Kiểm tra Logical Replication (HQ Master -> Shard pg-cn3)",
-            "Đối chiếu bảng products trên pg-hq với bản sao tại pg-cn3 qua PUBLICATION pub_global_catalog -> SUBSCRIPTION sub_global_catalog.",
+            "Kiểm tra Logical Replication (HQ Master -> Shard pg-cn2)",
+            "Đối chiếu bảng products trên pg-hq với bản sao tại pg-cn2 qua PUBLICATION pub_global_catalog -> SUBSCRIPTION sub_global_catalog.",
         )
-        branch_sel.select_option("3")
+        branch_sel.select_option("2")
         pause(0.6)
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="logical_replication"]').click()
-        page.locator("#view-container").get_by_text("Replica tại pg-cn3").wait_for(state="visible", timeout=5000)
+        page.locator("#view-container").get_by_text("Replica tại pg-cn2").wait_for(state="visible", timeout=5000)
         check(
-            "Replica tại pg-cn3" in page.locator("#view-container").inner_text(),
-            "UI Demo: Logical Replication xác nhận bản sao danh mục trên pg-cn3",
+            "Replica tại pg-cn2" in page.locator("#view-container").inner_text(),
+            "UI Demo: Logical Replication xác nhận bản sao danh mục trên pg-cn2",
         )
         pause()
 
-        # Bước 5: Demo Tổng hợp FDW Toàn chuỗi (GROUP BY branch_id trên 5 shard)
+        # Bước 5: Demo Tổng hợp FDW Toàn chuỗi (GROUP BY branch_id trên 2 shard)
         show_step_banner(
             page,
             5,
             total_steps,
             "Truy vấn Tổng hợp Toàn chuỗi qua postgres_fdw",
-            "Chạy GROUP BY branch_id trên pg-hq để gom doanh thu và số đơn hàng từ cả 5 shard pg-cn1..5 chỉ bằng 1 câu SQL.",
+            "Chạy GROUP BY branch_id trên pg-hq để gom doanh thu và số đơn hàng từ cả 2 shard pg-cn1 & pg-cn2 chỉ bằng 1 câu SQL.",
         )
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="fdw_global"]').click()
@@ -323,7 +323,7 @@ def verify_ui_slowmo(base_url: str, check):
         fdw_txt = page.locator("#view-container").inner_text()
         check(
             "GROUP BY branch_id" in fdw_txt,
-            "UI Demo: Tổng hợp FDW toàn chuỗi gom dữ liệu từ các shard về pg-hq",
+            "UI Demo: Tổng hợp FDW toàn chuỗi gom dữ liệu từ 2 shard về pg-hq",
         )
 
         # Bước 6: Demo Tự trị Cục bộ (Local Autonomy - truy vấn thẳng shard bỏ qua pg-hq)
@@ -332,7 +332,7 @@ def verify_ui_slowmo(base_url: str, check):
             6,
             total_steps,
             "Kiểm chứng Tự trị Cục bộ (Local Autonomy — Bỏ qua pg-hq)",
-            "Kết nối thẳng tới shard pg-cn3 (không đi qua máy chủ trung tâm pg-hq) để đọc bản sao danh mục, tồn kho và đơn hàng cục bộ.",
+            "Kết nối thẳng tới shard pg-cn2 (không đi qua máy chủ trung tâm pg-hq) để đọc bản sao danh mục, tồn kho và đơn hàng cục bộ.",
         )
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="local_autonomy"]').click()
@@ -373,6 +373,7 @@ def verify_hq_failover_autonomy(base_url: str, check):
     """Phần 3 (Tùy chọn TEST_HQ_FAILOVER=1): Dừng techcore-pg-hq để chứng minh Local Autonomy thực tế."""
     import json
 
+    total_shards = len(BRANCH_NODES)
     print("\n=== [Phần 3] Kiểm chứng Local Autonomy thực tế khi tắt pg-hq ===")
     hq_container = os.environ.get("PG_HQ_CONTAINER", "techcore-pg-hq")
     subprocess.run(["docker", "stop", hq_container], check=True)
@@ -381,8 +382,8 @@ def verify_hq_failover_autonomy(base_url: str, check):
         with urllib.request.urlopen(f"{base_url}/api/cluster/status", timeout=10) as r:
             st = json.loads(r.read().decode("utf-8"))
         check(
-            st.get("autonomyMode") == "LOCAL_AUTONOMY" and st.get("onlineShards") == 5,
-            f"Khi tắt {hq_container}, cụm tự chuyển sang LOCAL_AUTONOMY với {st.get('onlineShards')}/5 shards online",
+            st.get("autonomyMode") == "LOCAL_AUTONOMY" and st.get("onlineShards") == total_shards,
+            f"Khi tắt {hq_container}, cụm tự chuyển sang LOCAL_AUTONOMY với {st.get('onlineShards')}/{total_shards} shards online",
         )
 
         with urllib.request.urlopen(f"{base_url}/api/bridge/state", timeout=10) as r:

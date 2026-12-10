@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.bootstrap import bootstrap_cluster
+from backend.config import BRANCH_NODES
 from backend.service import (
     customer_login,
     customer_register,
@@ -62,7 +63,7 @@ def _ensure_ready():
                     # Local Autonomy: if pg-hq is down but branch shards are online, allow serving from shards
                     status = get_cluster_status()
                     if status.get("onlineShards", 0) > 0:
-                        print(f"[TechCore Local Autonomy] pg-hq offline, serving from {status['onlineShards']}/5 shards: {exc}")
+                        print(f"[TechCore Local Autonomy] pg-hq offline, serving from {status['onlineShards']}/{len(BRANCH_NODES)} shards: {exc}")
                     else:
                         raise
 
@@ -77,7 +78,7 @@ def on_startup():
 
 class QueryDemoReq(BaseModel):
     mode: str = "partition_pruning"
-    branch_id: int = 3
+    branch_id: int = 2
 
 
 class MediaUploadReq(BaseModel):
