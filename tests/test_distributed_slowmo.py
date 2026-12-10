@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""
+Slow-Mo Distributed Database Verification Test (CSDLNC)
+
+Kiểm tra trực tiếp cả tầng PostgreSQL 16 phân tán (6 nodes: pg-hq + pg-cn1..5)
+lẫn giao diện Giám sát Cụm Phân tán DB trên trình duyệt ở chế độ slow-motion.
+
+Cách chạy:
+  # Mặc định: mở trình duyệt có giao diện (headed) + slow-mo 800ms
+  python3 tests/test_distributed_slowmo.py
+
+  # Tùy chỉnh tốc độ / trình duyệt / chế độ headless
+  SLOWMO=1200 STEP_PAUSE=1.5 python3 tests/test_distributed_slowmo.py
+  HEADLESS=1 SLOWMO=0 python3 tests/test_distributed_slowmo.py
+"""
+
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+import psycopg2
+from psycopg2 import errors as pg_errors
+from playwright.sync_api import sync_playwright
+
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_DIR not in sys.path:
+    sys.path.insert(0, REPO_DIR)
+
+from backend.config import BRANCH_NODES, get_branch_dsn, get_hq_dsn
+
+BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8080").rstrip("/")
+FALLBACK_PORT = int(os.environ.get("FALLBACK_PORT", "8106"))
+HEADLESS = os.environ.get("HEADLESS", "0") == "1"
+SLOWMO = int(os.environ.get("SLOWMO", "800"))
+STEP_PAUSE = float(os.environ.get("STEP_PAUSE", "1.2"))
+BROWSER_NAME = os.environ.get("BROWSER", "firefox").lower()
+
+
+def pause(seconds: float | None = None):
+    """Tạm dừng ngắn giữa các thao tác để dễ quan sát khi demo slow-mo."""
+    if HEADLESS and SLOWMO == 0:
+        return
+    time.sleep(STEP_PAUSE if seconds is None else seconds)
+
+
+def is_backend_up(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{url}/api/health", timeout=2) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def ensure_backend():
+    """Dùng server đang chạy (VD: docker compose ở cổng 8080), hoặc tự bật uvicorn dự phòng."""
+    if is_backend_up(BASE_URL):
+        print(f"[INFO] Kết nối tới backend đang chạy tại {BASE_URL}")
+        return BASE_URL, None
+
+    fallback_url = f"http://127.0.0.1:{FALLBACK_PORT}"
+    print(f"[INFO] Không thấy server ở {BASE_URL}, đang khởi chạy uvicorn dự phòng tại {fallback_url}...")
+    srv = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "backend.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(FALLBACK_PORT),
+            "--log-level",
+            "warning",
+        ],
+        cwd=REPO_DIR,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(60):
+        if is_backend_up(fallback_url):
+            return fallback_url, srv
+        time.sleep(0.5)
+    srv.terminate()
+    raise RuntimeError("FastAPI backend không sẵn sàng đúng thời hạn.")
+
+
+def verify_postgres_distribution(check):
+    """Phần 1: Kiểm tra trực tiếp 6 node PostgreSQL 16 (sharding, CHECK, FDW, Logical Replication)."""
+    print("\n=== [Phần 1] Kiểm tra trực tiếp 6 Node PostgreSQL 16 ===")
+
+    # 1. Kiểm tra phân mảnh ngang trên từng shard pg-cn1..5
+    for node in BRANCH_NODES:
+        with psycopg2.connect(**get_branch_dsn(node.branch_id)) as cn, cn.cursor() as cur:
+            cur.execute("SELECT DISTINCT branch_id FROM orders")
+            order_branches = [r[0] for r in cur.fetchall()]
+            check(
+                all(b == node.branch_id for b in order_branches),
+                f"{node.service} ({node.code_id}) chỉ chứa đơn hàng branch_id={node.branch_id} (found={order_branches})",
+            )
+
+            cur.execute("SELECT DISTINCT branch_id FROM branch_inventory")
+            inv_branches = [r[0] for r in cur.fetchall()]
+            check(
+                inv_branches == [node.branch_id],
+                f"{node.service} ({node.code_id}) chỉ chứa tồn kho branch_id={node.branch_id} (found={inv_branches})",
+            )
+
+            cur.execute("SELECT subname, subenabled FROM pg_subscription WHERE subname = 'sub_global_catalog'")
+            sub_row = cur.fetchone()
+            check(
+                bool(sub_row and sub_row[1] is True),
+                f"{node.service} bật Logical Subscription sub_global_catalog",
+            )
+
+    # 2. Kiểm tra ràng buộc CHECK (branch_id = 1) chặn ghi sai shard trên pg-cn1
+    blocked_wrong_shard = False
+    cn1 = psycopg2.connect(**get_branch_dsn(1))
+    try:
+        with cn1.cursor() as cur:
+            cur.execute(
+                "INSERT INTO branch_inventory (branch_id, sku, qty) VALUES (2, 'SHARD-TEST-INVALID', 1)"
+            )
+        cn1.commit()
+    except pg_errors.CheckViolation:
+        blocked_wrong_shard = True
+        cn1.rollback()
+    finally:
+        cn1.close()
+    check(blocked_wrong_shard, "pg-cn1 chặn ghi dữ liệu sai shard (branch_id=2) bằng CHECK constraint")
+
+    # 3. Kiểm tra pg-hq: Publication, Replication streams, và EXPLAIN Partition Pruning qua postgres_fdw
+    with psycopg2.connect(**get_hq_dsn()) as hq, hq.cursor() as cur:
+        cur.execute("SELECT pubname FROM pg_publication WHERE pubname = 'pub_global_catalog'")
+        check(cur.fetchone() is not None, "pg-hq đã tạo PUBLICATION pub_global_catalog")
+
+        cur.execute("SELECT COUNT(*) FROM pg_stat_replication WHERE state = 'streaming'")
+        stream_count = cur.fetchone()[0]
+        check(stream_count == 5, f"pg-hq có đủ 5 luồng Logical Replication đang streaming (hiện tại={stream_count})")
+
+        cur.execute(
+            "EXPLAIN (COSTS OFF) SELECT order_id, branch_id, total FROM orders WHERE branch_id = 3"
+        )
+        plan_lines = "\n".join(r[0] for r in cur.fetchall())
+        pruned_ok = (
+            "Foreign Scan on orders_cn3" in plan_lines
+            and "orders_cn1" not in plan_lines
+            and "orders_cn2" not in plan_lines
+            and "orders_cn4" not in plan_lines
+            and "orders_cn5" not in plan_lines
+        )
+        check(pruned_ok, "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table orders_cn3")
+
+        # 4. Kiểm tra đồng bộ số lượng sản phẩm từ pg-hq sang pg-cn3 qua Logical Replication
+        cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
+        hq_skus = cur.fetchone()[0]
+
+    with psycopg2.connect(**get_branch_dsn(3)) as cn3, cn3.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
+        cn3_skus = cur.fetchone()[0]
+    check(
+        hq_skus > 0 and hq_skus == cn3_skus,
+        f"Logical Replication đồng bộ khớp danh mục sản phẩm pg-hq ({hq_skus} SKU) == pg-cn3 ({cn3_skus} SKU)",
+    )
+
+
+def verify_ui_slowmo(base_url: str, check):
+    """Phần 2: Kiểm tra trực quan trên giao diện Admin ERP ở chế độ slow-mo."""
+    print(f"\n=== [Phần 2] Demo Slow-Mo trên trình duyệt (HEADLESS={HEADLESS}, SLOWMO={SLOWMO}ms) ===")
+    console_errors = []
+
+    with sync_playwright() as p:
+        launcher = getattr(p, BROWSER_NAME, p.firefox)
+        browser = launcher.launch(headless=HEADLESS, slow_mo=SLOWMO)
+        context = browser.new_context(viewport={"width": 1400, "height": 900})
+        page = context.new_page()
+        page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR: {err}"))
+        page.on(
+            "console",
+            lambda msg: console_errors.append(f"CONSOLE {msg.type}: {msg.text}")
+            if msg.type == "error"
+            else None,
+        )
+
+        # Bước 1: Mở trang Quản trị ERP & vào tab Cụm Phân tán DB
+        page.goto(f"{base_url}/index.html", wait_until="networkidle")
+        pause()
+
+        page.locator('.nav-btn[data-tab="cluster"]').click()
+        page.locator(".cluster-node-card").first.wait_for(state="visible", timeout=10000)
+        pause()
+
+        node_count = page.locator(".cluster-node-card").count()
+        view_text = page.locator("#view-container").inner_text()
+        check(node_count == 6, f"Tab Cụm Phân tán DB hiển thị đủ 6 node PostgreSQL (đếm được={node_count})")
+        check("6/6 Nodes Hoạt động" in view_text, "Trạng thái cụm hiển thị '6/6 Nodes Hoạt động'")
+        check("streaming" in view_text, "Hiển thị luồng Logical Replication ở trạng thái 'streaming'")
+        check(
+            "MongoDB 7" in view_text and "MinIO S3" in view_text,
+            "Hiển thị đầy đủ tầng Polyglot Persistence (MongoDB 7 & MinIO S3)",
+        )
+
+        # Bước 2: Demo EXPLAIN Partition Pruning trên chi nhánh HN01 (branch_id=3)
+        branch_sel = page.locator("#cluster-demo-branch")
+        branch_sel.scroll_into_view_if_needed()
+        branch_sel.select_option("3")
+        pause(0.6)
+        with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+            page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
+        page.locator("#view-container").get_by_text("Foreign Scan on orders_cn3").wait_for(state="visible", timeout=5000)
+        check(
+            "Foreign Scan on orders_cn3" in page.locator("#view-container").inner_text(),
+            "UI Demo: EXPLAIN Partition Pruning cho HN01 chỉ quét Foreign Scan on orders_cn3",
+        )
+        pause()
+
+        # Bước 3: Đổi sang chi nhánh HCM01 (branch_id=1) và chạy lại Partition Pruning
+        branch_sel.select_option("1")
+        pause(0.6)
+        with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+            page.locator('.cluster-demo-btn[data-mode="partition_pruning"]').click()
+        page.locator("#view-container").get_by_text("Foreign Scan on orders_cn1").wait_for(state="visible", timeout=5000)
+        check(
+            "Foreign Scan on orders_cn1" in page.locator("#view-container").inner_text(),
+            "UI Demo: Đổi sang HCM01 -> Partition Pruning chuyển sang Foreign Scan on orders_cn1",
+        )
+        pause()
+
+        # Bước 4: Demo Kiểm tra Logical Replication trên node pg-cn3
+        branch_sel.select_option("3")
+        pause(0.6)
+        with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+            page.locator('.cluster-demo-btn[data-mode="logical_replication"]').click()
+        page.locator("#view-container").get_by_text("Replica tại pg-cn3").wait_for(state="visible", timeout=5000)
+        check(
+            "Replica tại pg-cn3" in page.locator("#view-container").inner_text(),
+            "UI Demo: Logical Replication xác nhận bản sao danh mục trên pg-cn3",
+        )
+        pause()
+
+        # Bước 5: Demo Tổng hợp FDW Toàn chuỗi (GROUP BY branch_id trên 5 shard)
+        with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+            page.locator('.cluster-demo-btn[data-mode="fdw_global"]').click()
+        pause()
+        fdw_txt = page.locator("#view-container").inner_text()
+        check(
+            "GROUP BY branch_id" in fdw_txt,
+            "UI Demo: Tổng hợp FDW toàn chuỗi gom dữ liệu từ các shard về pg-hq",
+        )
+
+        # Bước 5b: Demo Tự trị Cục bộ (Local Autonomy - truy vấn thẳng shard bỏ qua pg-hq)
+        with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
+            page.locator('.cluster-demo-btn[data-mode="local_autonomy"]').click()
+        page.locator("#view-container").get_by_text("Bypass pg-hq").wait_for(state="visible", timeout=5000)
+        check(
+            "Direct Shard Connection" in page.locator("#view-container").inner_text(),
+            "UI Demo: Local Autonomy đọc trực tiếp dữ liệu & bản sao danh mục từ shard không qua pg-hq",
+        )
+        pause()
+
+        # Bước 6: Kiểm tra Stored Procedure & Trigger phân tán
+        routines_card = page.locator("#cluster-routines-card")
+        routines_card.scroll_into_view_if_needed()
+        routines_card.wait_for(state="visible", timeout=5000)
+        pause()
+
+        with page.expect_response(lambda r: "/api/cluster/run-routine" in r.url and r.status == 200):
+            page.locator('.cluster-routine-btn[data-routine="guard_inventory"]').click()
+        page.locator("#cluster-routine-output", has_text="Không đủ tồn kho").wait_for(state="visible", timeout=5000)
+        check(
+            "Không đủ tồn kho" in page.locator("#cluster-routine-output").inner_text(),
+            "UI Demo: Trigger trg_shard_guard_inventory trên shard chặn tồn kho âm",
+        )
+        pause()
+
+        check(len(console_errors) == 0, f"Không có lỗi JS/Console trên trình duyệt (errors={console_errors})")
+        browser.close()
+
+
+def verify_hq_failover_autonomy(base_url: str, check):
+    """Phần 3 (Tùy chọn TEST_HQ_FAILOVER=1): Dừng techcore-pg-hq để chứng minh Local Autonomy thực tế."""
+    import json
+
+    print("\n=== [Phần 3] Kiểm chứng Local Autonomy thực tế khi tắt pg-hq ===")
+    hq_container = os.environ.get("PG_HQ_CONTAINER", "techcore-pg-hq")
+    subprocess.run(["docker", "stop", hq_container], check=True)
+    try:
+        pause(1.0)
+        with urllib.request.urlopen(f"{base_url}/api/cluster/status", timeout=10) as r:
+            st = json.loads(r.read().decode("utf-8"))
+        check(
+            st.get("autonomyMode") == "LOCAL_AUTONOMY" and st.get("onlineShards") == 5,
+            f"Khi tắt {hq_container}, cụm tự chuyển sang LOCAL_AUTONOMY với {st.get('onlineShards')}/5 shards online",
+        )
+
+        with urllib.request.urlopen(f"{base_url}/api/bridge/state", timeout=10) as r:
+            br = json.loads(r.read().decode("utf-8"))
+        check(
+            br.get("autonomyMode") == "LOCAL_AUTONOMY" and len(br.get("customers") or []) > 0,
+            f"Storefront/ERP vẫn đọc được danh mục & khách hàng từ bản sao shard ({br.get('catalogSource')})",
+        )
+
+        req_login = urllib.request.Request(
+            f"{base_url}/api/customer/login",
+            data=json.dumps({"identifier": "0908 412 889", "password": "123456"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_login, timeout=10) as r:
+            login_res = json.loads(r.read().decode("utf-8"))
+        check(login_res.get("ok") is True, "Khách hàng vẫn đăng nhập thành công khi pg-hq ngoại tuyến")
+    finally:
+        print(f"[INFO] Khởi động lại {hq_container}...")
+        subprocess.run(["docker", "start", hq_container], check=True)
+
+
+def main():
+    failures = []
+
+    def check(cond, msg):
+        if not cond:
+            failures.append(msg)
+            print(f"  [FAIL] {msg}")
+        else:
+            print(f"  [PASS] {msg}")
+
+    base_url, srv = ensure_backend()
+    try:
+        verify_postgres_distribution(check)
+        verify_ui_slowmo(base_url, check)
+        if os.environ.get("TEST_HQ_FAILOVER", "0") == "1":
+            verify_hq_failover_autonomy(base_url, check)
+    finally:
+        if srv is not None:
+            srv.terminate()
+            srv.wait(timeout=5)
+
+    print("\n" + "=" * 60)
+    if failures:
+        print(f"KẾT QUẢ: THẤT BẠI ({len(failures)} lỗi):")
+        for f in failures:
+            print(f"  - {f}")
+        sys.exit(1)
+    print("KẾT QUẢ: TẤT CẢ KIỂM TRA PHÂN TÁN ĐỀU ĐẠT (PASS)!")
+
+
+if __name__ == "__main__":
+    main()

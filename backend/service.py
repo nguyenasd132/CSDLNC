@@ -5,7 +5,7 @@ import os
 import re
 import time
 from typing import Any, Dict, List, Optional
-from backend.config import BRANCH_NODES, BRANCH_ID_TO_CODE, CODE_TO_BRANCH_ID
+from backend.config import BRANCH_NODES, BRANCH_ID_TO_CODE, BRANCH_ID_TO_NODE, CODE_TO_BRANCH_ID
 from backend.db import connect_hq, connect_branch, fetch_all, fetch_one, execute
 from backend import seed_data
 from backend.bootstrap import bootstrap_cluster
@@ -126,9 +126,20 @@ def get_cluster_status() -> Dict[str, Any]:
         polyglot = {"mongodb": {"online": False}, "minio": {"online": False}, "dedup": {"uniqueObjects": 0, "totalReferences": 0, "savedDuplicates": 0}}
 
     extra_on = (1 if polyglot.get("mongodb", {}).get("online") else 0) + (1 if polyglot.get("minio", {}).get("online") else 0)
+    shard_online_count = online_count - (1 if hq_online else 0)
+    autonomy_mode = "NORMAL" if hq_online else ("LOCAL_AUTONOMY" if shard_online_count > 0 else "OFFLINE")
+    autonomy_notice = (
+        f"pg-hq đang ngoại tuyến — {shard_online_count}/5 shard chi nhánh vẫn hoạt động tự trị cục bộ (Local Autonomy) bằng bản sao danh mục & dữ liệu kho/đơn hàng tại chỗ."
+        if autonomy_mode == "LOCAL_AUTONOMY"
+        else ""
+    )
     return {
         "totalNodes": 6,
         "onlineNodes": online_count,
+        "hqOnline": hq_online,
+        "onlineShards": shard_online_count,
+        "autonomyMode": autonomy_mode,
+        "autonomyNotice": autonomy_notice,
         "allEnginesTotal": 8,
         "allEnginesOnline": online_count + extra_on,
         "nodes": nodes,
@@ -141,6 +152,44 @@ def get_cluster_status() -> Dict[str, Any]:
 
 def run_query_demo(mode: str, branch_id: int = 3) -> Dict[str, Any]:
     branch_id = max(1, min(5, int(branch_id or 3)))
+    if mode == "local_autonomy":
+        hq_online = False
+        try:
+            with connect_hq() as hq:
+                fetch_one(hq, "SELECT 1 AS ok")
+                hq_online = True
+        except Exception:
+            hq_online = False
+
+        bn = BRANCH_ID_TO_NODE[branch_id]
+        with connect_branch(branch_id) as cn:
+            local_prods = (fetch_one(cn, "SELECT COUNT(*) AS c FROM products WHERE NOT is_deleted") or {}).get("c", 0)
+            local_custs = (fetch_one(cn, "SELECT COUNT(*) AS c FROM customers") or {}).get("c", 0)
+            inv_stats = fetch_one(cn, "SELECT COUNT(*) AS skus, COALESCE(SUM(qty), 0) AS units FROM branch_inventory") or {}
+            local_orders = fetch_all(
+                cn,
+                "SELECT order_id, branch_id, customer_name, total, status FROM orders ORDER BY created_at DESC LIMIT 5",
+            )
+        return {
+            "mode": mode,
+            "autonomyMode": "NORMAL" if hq_online else "LOCAL_AUTONOMY",
+            "hqOnline": hq_online,
+            "branchNode": bn.service,
+            "branchCode": bn.code_id,
+            "sql": (
+                f"-- Truy vấn trực tiếp shard {bn.service} ({bn.code_id}) KHÔNG đi qua pg-hq (Local Autonomy)\n"
+                f"SELECT order_id, branch_id, customer_name, total, status FROM orders ORDER BY created_at DESC LIMIT 5;"
+            ),
+            "plan": [
+                f"Direct Shard Connection -> {bn.service} (port {bn.host_port}) [Bypass pg-hq]",
+                f"  HQ Status: {'ONLINE' if hq_online else 'OFFLINE -> LOCAL AUTONOMY ACTIVE'}",
+                f"  Local Catalog Replica: {local_prods} SKU, {local_custs} Khách hàng",
+                f"  Local Branch Inventory: {inv_stats.get('skus', 0)} SKU ({int(inv_stats.get('units', 0))} SP)",
+                f"  Local Orders Read: {len(local_orders)} đơn gần nhất tại chi nhánh {bn.code_id}",
+            ],
+            "rows": _convert_decimals(local_orders),
+        }
+
     if mode == "partition_pruning":
         with connect_hq() as hq:
             plan_rows = fetch_all(
@@ -160,21 +209,47 @@ def run_query_demo(mode: str, branch_id: int = 3) -> Dict[str, Any]:
         }
 
     if mode == "fdw_global":
-        with connect_hq() as hq:
-            agg_rows = fetch_all(
-                hq,
-                """
-                SELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue
-                FROM orders
-                GROUP BY branch_id
-                ORDER BY branch_id
-                """,
-            )
-        return {
-            "mode": mode,
-            "sql": "SELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders GROUP BY branch_id ORDER BY branch_id;",
-            "rows": _convert_decimals(agg_rows),
-        }
+        try:
+            with connect_hq() as hq:
+                agg_rows = fetch_all(
+                    hq,
+                    """
+                    SELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue
+                    FROM orders
+                    GROUP BY branch_id
+                    ORDER BY branch_id
+                    """,
+                )
+            return {
+                "mode": mode,
+                "sql": "SELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders GROUP BY branch_id ORDER BY branch_id;",
+                "rows": _convert_decimals(agg_rows),
+            }
+        except Exception:
+            # Local Autonomy fallback: scatter-gather directly across online branch shards
+            agg_rows = []
+            for bn in BRANCH_NODES:
+                try:
+                    with connect_branch(bn.branch_id) as cn:
+                        r = fetch_one(
+                            cn,
+                            "SELECT %s AS branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders",
+                            (bn.branch_id,),
+                        )
+                        if r:
+                            agg_rows.append(r)
+                except Exception:
+                    pass
+            return {
+                "mode": mode,
+                "autonomyMode": "LOCAL_AUTONOMY",
+                "sql": "-- pg-hq ngoại tuyến: Tự động chuyển sang Scatter-Gather trực tiếp trên 5 shard pg-cn1..5\nSELECT branch_id, COUNT(*) AS total_orders, COALESCE(SUM(total), 0) AS total_revenue FROM orders;",
+                "plan": [
+                    "HQ Offline -> Local Autonomy Scatter-Gather",
+                    f"  Aggregated directly from {len(agg_rows)}/5 online branch shards (pg-cn1..5)",
+                ],
+                "rows": _convert_decimals(agg_rows),
+            }
 
     if mode == "logical_replication":
         with connect_hq() as hq:
@@ -222,14 +297,41 @@ def _convert_decimals(obj):
     return obj
 
 
+def _first_online_shard_conn():
+    """Return (conn, node_service) for the first reachable branch shard (Local Autonomy fallback)."""
+    last_exc = None
+    for bn in BRANCH_NODES:
+        try:
+            return connect_branch(bn.branch_id), bn.service
+        except Exception as exc:
+            last_exc = exc
+    raise RuntimeError(f"Không có node PostgreSQL nào hoạt động (pg-hq và pg-cn1..5 đều ngoại tuyến): {last_exc}")
+
+
 def get_bridge_state() -> Dict[str, Any]:
-    with connect_hq() as hq:
-        branches_rows = fetch_all(hq, "SELECT * FROM branches ORDER BY branch_id")
-        suppliers_rows = fetch_all(hq, "SELECT * FROM suppliers ORDER BY supplier_id")
-        customers_rows = fetch_all(hq, "SELECT * FROM customers ORDER BY created_at DESC, customer_id")
-        products_rows = fetch_all(hq, "SELECT * FROM products ORDER BY updated_at DESC")
-        rbac_rows = fetch_all(hq, "SELECT * FROM rbac_perms ORDER BY perm_id")
-        transfers_rows = fetch_all(hq, "SELECT * FROM transfers ORDER BY updated_at DESC, transfer_id DESC")
+    hq_online = True
+    catalog_source = "pg-hq"
+    staff_acc_ids = set()
+    try:
+        with connect_hq() as hq:
+            branches_rows = fetch_all(hq, "SELECT * FROM branches ORDER BY branch_id")
+            suppliers_rows = fetch_all(hq, "SELECT * FROM suppliers ORDER BY supplier_id")
+            customers_rows = fetch_all(hq, "SELECT * FROM customers ORDER BY created_at DESC, customer_id")
+            products_rows = fetch_all(hq, "SELECT * FROM products ORDER BY updated_at DESC")
+            rbac_rows = fetch_all(hq, "SELECT * FROM rbac_perms ORDER BY perm_id")
+            transfers_rows = fetch_all(hq, "SELECT * FROM transfers ORDER BY updated_at DESC, transfer_id DESC")
+            staff_acc_ids = {r["staff_id"] for r in fetch_all(hq, "SELECT staff_id FROM staff_accounts")}
+    except Exception:
+        # Local Autonomy fallback: read replicated global catalog from the first online branch shard
+        hq_online = False
+        transfers_rows = []
+        cn_ctx, catalog_source = _first_online_shard_conn()
+        with cn_ctx as cn:
+            branches_rows = fetch_all(cn, "SELECT * FROM branches ORDER BY branch_id")
+            suppliers_rows = fetch_all(cn, "SELECT * FROM suppliers ORDER BY supplier_id")
+            customers_rows = fetch_all(cn, "SELECT * FROM customers ORDER BY created_at DESC, customer_id")
+            products_rows = fetch_all(cn, "SELECT * FROM products ORDER BY updated_at DESC")
+            rbac_rows = fetch_all(cn, "SELECT * FROM rbac_perms ORDER BY perm_id")
 
     branches = [
         {
@@ -365,9 +467,6 @@ def get_bridge_state() -> Dict[str, Any]:
     order_build_photos: Dict[str, List[str]] = {}
     offline_branches: List[str] = []
 
-    with connect_hq() as hq:
-        staff_acc_ids = {r["staff_id"] for r in fetch_all(hq, "SELECT staff_id FROM staff_accounts")}
-
     for bn in BRANCH_NODES:
         try:
             with connect_branch(bn.branch_id) as cn:
@@ -499,17 +598,13 @@ def get_bridge_state() -> Dict[str, Any]:
         "productMedia": product_media,
         "productEdits": product_edits,
         "orderBuildPhotos": order_build_photos,
+        "hqOnline": hq_online,
+        "autonomyMode": "NORMAL" if hq_online else "LOCAL_AUTONOMY",
+        "catalogSource": catalog_source,
     }
 
 
-def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Synchronizes frontend state changes directly into the 6-node PostgreSQL cluster:
-    - Global catalogs/customers/suppliers/branches/rbac/transfers -> pg-hq (Logical Replication -> pg-cn1..5)
-    - Sharded transactional/branch data (inventory, staff, orders, purchaseOrders, serials, warranties) -> routed to pg-cn1..5
-    """
-    offline_branches: List[str] = []
-
+def _sync_hq_catalogs(payload: Dict[str, Any]) -> None:
     with connect_hq() as hq:
         # 1. Branches
         if isinstance(payload.get("branches"), list):
@@ -651,6 +746,21 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
                 )
             if keep_t:
                 execute(hq, "DELETE FROM transfers WHERE NOT (transfer_id = ANY(%s))", (keep_t,))
+
+
+def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Synchronizes frontend state changes directly into the 6-node PostgreSQL cluster:
+    - Global catalogs/customers/suppliers/branches/rbac/transfers -> pg-hq (Logical Replication -> pg-cn1..5)
+    - Sharded transactional/branch data (inventory, staff, orders, purchaseOrders, serials, warranties) -> routed to pg-cn1..5
+    - Local Autonomy: if pg-hq is offline, branch-local writes still commit directly to online shards pg-cn1..5.
+    """
+    offline_branches: List[str] = []
+    hq_online = True
+    try:
+        _sync_hq_catalogs(payload)
+    except Exception:
+        hq_online = False
 
     # 7. Distribute Sharded Tables to each Branch Node pg-cn1..pg-cn5
     has_full_orders = isinstance(payload.get("orders"), list)
@@ -845,10 +955,15 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
         except Exception:
             offline_branches.append(bn.code_id)
 
-    if isinstance(payload.get("orders"), list) or isinstance(payload.get("webOrders"), list):
+    if hq_online and (isinstance(payload.get("orders"), list) or isinstance(payload.get("webOrders"), list)):
         _sync_customer_tiers_from_shards()
 
-    return {"ok": True, "offlineBranches": offline_branches}
+    return {
+        "ok": True,
+        "hqOnline": hq_online,
+        "autonomyMode": "NORMAL" if hq_online else "LOCAL_AUTONOMY",
+        "offlineBranches": offline_branches,
+    }
 
 
 def reset_cluster_data() -> Dict[str, Any]:
@@ -989,16 +1104,22 @@ def customer_login(identifier: str, password: str) -> Dict[str, Any]:
     raw = str(identifier or "").strip()
     norm = _norm_phone(raw)
     email_l = raw.lower()
-    with connect_hq() as hq:
-        rows = fetch_all(hq, "SELECT * FROM customers")
-        cust = next(
-            (
-                r for r in rows
-                if (len(norm) >= 8 and _norm_phone(r.get("phone")) == norm)
-                or ("@" in raw and str(r.get("email") or "").lower() == email_l)
-            ),
-            None,
-        )
+    try:
+        with connect_hq() as hq:
+            rows = fetch_all(hq, "SELECT * FROM customers")
+    except Exception:
+        # Local Autonomy fallback: authenticate against replicated customers table on an online branch shard
+        cn_ctx, _ = _first_online_shard_conn()
+        with cn_ctx as cn:
+            rows = fetch_all(cn, "SELECT * FROM customers")
+    cust = next(
+        (
+            r for r in rows
+            if (len(norm) >= 8 and _norm_phone(r.get("phone")) == norm)
+            or ("@" in raw and str(r.get("email") or "").lower() == email_l)
+        ),
+        None,
+    )
     if not cust:
         return {"ok": False, "message": "Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới."}
     stored_pw = (cust.get("password_hash") or "").strip()
@@ -1008,12 +1129,21 @@ def customer_login(identifier: str, password: str) -> Dict[str, Any]:
 
 
 def get_customer_profile(customer_id: str) -> Optional[Dict[str, Any]]:
-    with connect_hq() as hq:
-        cust = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
-        if not cust:
-            return None
-        prod_rows = fetch_all(hq, "SELECT sku, name FROM products")
-        sku_names = {r["sku"]: r["name"] for r in prod_rows}
+    try:
+        with connect_hq() as hq:
+            cust = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
+            if not cust:
+                return None
+            prod_rows = fetch_all(hq, "SELECT sku, name FROM products")
+            sku_names = {r["sku"]: r["name"] for r in prod_rows}
+    except Exception:
+        cn_ctx, _ = _first_online_shard_conn()
+        with cn_ctx as cn:
+            cust = fetch_one(cn, "SELECT * FROM customers WHERE customer_id = %s", (customer_id,))
+            if not cust:
+                return None
+            prod_rows = fetch_all(cn, "SELECT sku, name FROM products")
+            sku_names = {r["sku"]: r["name"] for r in prod_rows}
 
     ph = _norm_phone(cust.get("phone"))
     orders_out: List[Dict[str, Any]] = []

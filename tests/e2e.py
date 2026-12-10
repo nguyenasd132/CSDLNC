@@ -119,17 +119,31 @@ def run_tests():
             page.locator("body").click(position={"x": 5, "y": 5})
             page.locator("#catalog-sort").select_option("price-asc")
 
-            # Add to cart from storefront
-            before_count = int(page.locator("#cart-count").inner_text())
-            page.locator("#pc-grid .add-cart-btn").first.click()
-            after_count = int(page.locator("#cart-count").inner_text())
-            check(after_count == before_count + 1, f"Cart badge increments ({before_count} -> {after_count})")
-
-            # Auth modal & Dark mode persistence
+            # Auth modal & login-required add-to-cart check
             page.locator("#open-auth-btn").click()
             check(not page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Auth modal opens")
             page.locator("#tab-register").click()
             page.locator("#close-auth-btn").click()
+
+            # Guest cannot add to cart: cart badge stays unchanged and login modal opens
+            before_count = int(page.locator("#cart-count").inner_text())
+            page.locator("#pc-grid .add-cart-btn").first.click()
+            guest_after_count = int(page.locator("#cart-count").inner_text())
+            check(guest_after_count == before_count, f"Guest add-to-cart blocked ({before_count} -> {guest_after_count})")
+            check(not page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Guest add-to-cart opens login modal")
+
+            # Log in with seeded customer account and retry add-to-cart
+            login_inputs = page.locator("#form-login input")
+            login_inputs.nth(0).fill("0908 412 889")
+            login_inputs.nth(1).fill("123456")
+            with page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 200):
+                page.locator('#form-login button[type="submit"]').click()
+            check(page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Auth modal closes after login")
+            page.locator("#pc-grid .add-cart-btn").first.click()
+            after_count = int(page.locator("#cart-count").inner_text())
+            check(after_count == before_count + 1, f"Cart badge increments after login ({before_count} -> {after_count})")
+
+            # Dark mode persistence
             page.locator("#theme-toggle-btn").click()
             check(page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark", "Dark theme toggled")
             page.reload(wait_until="networkidle")

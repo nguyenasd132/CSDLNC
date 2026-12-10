@@ -534,6 +534,7 @@
         }).join('');
 
         panel.querySelectorAll('.inc-btn').forEach(b => b.onclick = () => {
+          if (!requireCustomerLogin('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!')) return;
           const idx = Number(b.dataset.idx);
           const item = bridge.cart[idx];
           const avail = totalStock(item.sku);

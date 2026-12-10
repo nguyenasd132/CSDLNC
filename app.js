@@ -1661,11 +1661,19 @@ function renderCluster() {
           6 Containers độc lập · <strong>Logical Replication</strong> (HQ → 5 Chi nhánh) · <strong>Declarative List Partitioning + postgres_fdw</strong> (Sharding theo branch_id)
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${cs.autonomyMode === 'LOCAL_AUTONOMY' ? `<span class="badge badge-warning">Local Autonomy (${cs.onlineShards || 0}/5 Shards độc lập)</span>` : ''}
         <span class="badge ${cs.onlineNodes === cs.totalNodes ? 'badge-success' : 'badge-warning'}">${cs.onlineNodes}/${cs.totalNodes} Nodes Hoạt động</span>
         <button id="cluster-refresh-btn" type="button" class="btn btn-outline btn-sm">Làm mới trạng thái</button>
       </div>
     </div>
+
+    ${cs.autonomyMode === 'LOCAL_AUTONOMY' ? `
+      <div class="card" style="border-left:4px solid var(--warning);background:var(--surface-low);padding:12px 16px;">
+        <strong>Chế độ Tự trị Cục bộ (Local Autonomy) đang kích hoạt:</strong>
+        <span class="muted" style="font-size:13px;"> ${escHtml(cs.autonomyNotice || 'pg-hq đang ngoại tuyến; các shard chi nhánh vẫn phục vụ đọc/ghi kho, đơn hàng và đăng nhập từ bản sao danh mục cục bộ.')}</span>
+      </div>
+    ` : ''}
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;">
       ${nodesHtml}
@@ -1675,7 +1683,7 @@ function renderCluster() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;font-size:15.5px;">Kiểm chứng Truy vấn Phân tán Trực tiếp (Live SQL Demo)</h3>
-          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 6 node PostgreSQL 16 để chứng minh Partition Pruning, FDW &amp; Logical Replication</div>
+          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 6 node PostgreSQL 16 để chứng minh Partition Pruning, FDW, Logical Replication &amp; Local Autonomy</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <select id="cluster-demo-branch" class="select-input" style="width:auto;">
@@ -1688,6 +1696,7 @@ function renderCluster() {
           <button type="button" data-mode="partition_pruning" class="btn btn-primary btn-sm cluster-demo-btn">EXPLAIN Partition Pruning</button>
           <button type="button" data-mode="logical_replication" class="btn btn-navy btn-sm cluster-demo-btn">Kiểm tra Logical Replication</button>
           <button type="button" data-mode="fdw_global" class="btn btn-outline btn-sm cluster-demo-btn">Tổng hợp FDW Toàn chuỗi</button>
+          <button type="button" data-mode="local_autonomy" class="btn btn-outline btn-sm cluster-demo-btn">Test Tự trị Cục bộ (Local Autonomy)</button>
         </div>
       </div>
 

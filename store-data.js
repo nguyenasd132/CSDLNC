@@ -673,7 +673,41 @@ function updateHeaderCartCount() {
   if (badge) badge.textContent = String(count);
 }
 
+function openAuthModal(tab = 'login') {
+  const authModal = document.getElementById('auth-modal');
+  if (!authModal) return false;
+  const tabLogin = document.getElementById('tab-login');
+  const tabReg = document.getElementById('tab-register');
+  const formLogin = document.getElementById('form-login');
+  const formReg = document.getElementById('form-register');
+  if (tab === 'register' && tabReg && tabLogin && formReg && formLogin) {
+    tabReg.classList.add('active');
+    tabLogin.classList.remove('active');
+    formReg.classList.remove('hidden');
+    formLogin.classList.add('hidden');
+  } else if (tabLogin && tabReg && formLogin && formReg) {
+    tabLogin.classList.add('active');
+    tabReg.classList.remove('active');
+    formLogin.classList.remove('hidden');
+    formReg.classList.add('hidden');
+  }
+  authModal.classList.remove('hidden');
+  const firstInput = authModal.querySelector('form:not(.hidden) input');
+  if (firstInput) setTimeout(() => firstInput.focus(), 50);
+  return true;
+}
+
+function requireCustomerLogin(message = 'Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!') {
+  if (getSessionCustomer()) return true;
+  showStoreToast(message, 'error');
+  openAuthModal('login');
+  return false;
+}
+
 function addItemToCart(itemOrSku, qty = 1) {
+  if (!requireCustomerLogin('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!')) {
+    return false;
+  }
   bridge = loadBridge();
   let entry;
   if (typeof itemOrSku === 'string') {
@@ -998,7 +1032,7 @@ function initStoreShell(options = {}) {
   const closeAuthBtn = document.getElementById('close-auth-btn');
   if (openAuthBtn && authModal) openAuthBtn.onclick = () => {
     if (getSessionCustomer()) window.location.href = 'account.html';
-    else authModal.classList.remove('hidden');
+    else openAuthModal('login');
   };
   if (closeAuthBtn && authModal) closeAuthBtn.onclick = () => authModal.classList.add('hidden');
   if (authModal) authModal.onclick = (e) => { if (e.target === authModal) authModal.classList.add('hidden'); };

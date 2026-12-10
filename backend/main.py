@@ -54,9 +54,17 @@ def _ensure_ready():
     if not _cluster_ready.is_set():
         with _sync_lock:
             if not _cluster_ready.is_set():
-                bootstrap_cluster(force_reseed=False)
-                ensure_unstructured_ready(force_reseed=False)
-                _cluster_ready.set()
+                try:
+                    bootstrap_cluster(force_reseed=False)
+                    ensure_unstructured_ready(force_reseed=False)
+                    _cluster_ready.set()
+                except Exception as exc:
+                    # Local Autonomy: if pg-hq is down but branch shards are online, allow serving from shards
+                    status = get_cluster_status()
+                    if status.get("onlineShards", 0) > 0:
+                        print(f"[TechCore Local Autonomy] pg-hq offline, serving from {status['onlineShards']}/5 shards: {exc}")
+                    else:
+                        raise
 
 
 @app.on_event("startup")
@@ -148,11 +156,8 @@ def api_bridge_state():
 
 @app.post("/api/bridge/sync")
 def api_bridge_sync(payload: Dict[str, Any]):
+    _ensure_ready()
     with _sync_lock:
-        if not _cluster_ready.is_set():
-            bootstrap_cluster(force_reseed=False)
-            ensure_unstructured_ready(force_reseed=False)
-            _cluster_ready.set()
         return sync_bridge_state(payload)
 
 

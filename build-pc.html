@@ -469,6 +469,7 @@
       };
 
       document.getElementById('add-build-to-cart').onclick = () => {
+        if (!requireCustomerLogin('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!')) return;
         const chosen = BUILD_SLOTS.map(s => findItem(s.key, currentBuild[s.key])).filter(Boolean);
         if (chosen.length === 0) { showStoreToast('Vui lòng chọn ít nhất 1 linh kiện!'); return; }
         let added = 0;
