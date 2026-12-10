@@ -58,3 +58,26 @@ def get_branch_dsn(branch_id: int) -> dict:
         "password": PG_PASS,
         "connect_timeout": 3,
     }
+
+
+def get_hq_replication_target() -> tuple[str, int]:
+    """Host & port that remote branch shards use to subscribe to pg-hq (e.g. Tailscale IP:55400)."""
+    repl_host = os.environ.get("PG_REPL_HOST_HQ") or os.environ.get("TS_IP_HQ")
+    repl_port = os.environ.get("PG_REPL_PORT_HQ")
+    if repl_host:
+        return repl_host.strip(), int(repl_port or 55400)
+    return "pg-hq", 5432
+
+
+def get_branch_fdw_target(branch_id: int) -> tuple[str, int]:
+    """Host & port that pg-hq uses via postgres_fdw to reach branch shard (e.g. Tailscale IP:55401/55402)."""
+    node = BRANCH_ID_TO_NODE[branch_id]
+    fdw_host = (
+        os.environ.get(f"PG_FDW_HOST_CN{branch_id}")
+        or os.environ.get(f"PG_HOST_CN{branch_id}")
+        or os.environ.get(f"TS_IP_CN{branch_id}")
+    )
+    fdw_port = os.environ.get(f"PG_FDW_PORT_CN{branch_id}") or os.environ.get(f"PG_PORT_CN{branch_id}")
+    if fdw_host and fdw_host.strip() not in ("127.0.0.1", "localhost", node.service):
+        return fdw_host.strip(), int(fdw_port or node.host_port)
+    return node.service, 5432

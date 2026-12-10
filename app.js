@@ -1622,9 +1622,11 @@ function renderCluster() {
   const demo = state.clusterDemoResult;
   const nodesHtml = (cs.nodes || []).map(n => {
     const isHQ = n.branchId === 0;
+    const isRemote = n.host && !['127.0.0.1', 'localhost', n.node].includes(n.host);
+    const endpointLabel = isRemote ? `${escHtml(n.host)}:${n.port}` : `:${n.port}`;
     const badge = n.online
-      ? `<span class="badge badge-success">ONLINE · :${n.port}</span>`
-      : `<span class="badge badge-crimson">OFFLINE</span>`;
+      ? `<span class="badge badge-success">ONLINE · ${endpointLabel}</span>`
+      : `<span class="badge badge-crimson">OFFLINE · ${endpointLabel}</span>`;
     const c = n.counts || {};
     return `
       <article class="card cluster-node-card" data-node="${escHtml(n.node)}" style="display:flex;flex-direction:column;gap:8px;border-left:4px solid ${n.online ? (isHQ ? 'var(--brand-navy)' : 'var(--success)') : 'var(--error)'};">
@@ -1632,7 +1634,7 @@ function renderCluster() {
           <span class="mono fw-700" style="font-size:14px;">${escHtml(n.node)}</span>
           ${badge}
         </div>
-        <div class="fw-600" style="font-size:13px;">${escHtml(n.role)}</div>
+        <div class="fw-600" style="font-size:13px;">${escHtml(n.role)}${isRemote ? ` <span class="badge badge-info" style="font-size:10.5px;">Tailscale / Remote</span>` : ''}</div>
         ${n.online ? (
           isHQ
             ? `<div class="muted" style="font-size:12px;">Master Catalog: <strong>${c.products ?? 0}</strong> SKU · <strong>${c.customers ?? 0}</strong> KH · <strong>${c.transfers ?? 0}</strong> Điều chuyển</div>

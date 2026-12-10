@@ -1,7 +1,17 @@
 import json
 import time
 import psycopg2
-from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID, PG_DB, PG_PASS, PG_USER, get_hq_dsn, get_branch_dsn
+from backend.config import (
+    BRANCH_NODES,
+    CODE_TO_BRANCH_ID,
+    PG_DB,
+    PG_PASS,
+    PG_USER,
+    get_branch_dsn,
+    get_branch_fdw_target,
+    get_hq_dsn,
+    get_hq_replication_target,
+)
 from backend.db import connect_hq, connect_branch, execute, fetch_one
 from backend import seed_data
 
@@ -517,6 +527,7 @@ def setup_fdw_on_hq(conn):
     ]
     for node in BRANCH_NODES:
         srv_name = f"srv_cn{node.branch_id}"
+        fdw_host, fdw_port = get_branch_fdw_target(node.branch_id)
         execute(
             conn,
             f"""
@@ -524,7 +535,9 @@ def setup_fdw_on_hq(conn):
             BEGIN
               IF NOT EXISTS (SELECT 1 FROM pg_foreign_server WHERE srvname = '{srv_name}') THEN
                 CREATE SERVER {srv_name} FOREIGN DATA WRAPPER postgres_fdw
-                  OPTIONS (host '{node.service}', port '5432', dbname '{PG_DB}');
+                  OPTIONS (host '{fdw_host}', port '{fdw_port}', dbname '{PG_DB}');
+              ELSE
+                ALTER SERVER {srv_name} OPTIONS (SET host '{fdw_host}', SET port '{fdw_port}', SET dbname '{PG_DB}');
               END IF;
             END $$;
             """,
@@ -902,8 +915,10 @@ def bootstrap_cluster(force_reseed: bool = False):
             seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
 
         # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
+        hq_repl_host, hq_repl_port = get_hq_replication_target()
+        sub_conninfo = f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} user={PG_USER} password={PG_PASS}"
         with connect_branch(node.branch_id, autocommit=True) as cn_auto:
-            sub = fetch_one(cn_auto, "SELECT 1 AS ok FROM pg_subscription WHERE subname = 'sub_global_catalog'")
+            sub = fetch_one(cn_auto, "SELECT subconninfo FROM pg_subscription WHERE subname = 'sub_global_catalog'")
             if not sub:
                 for attempt in range(4):
                     try:
@@ -911,7 +926,7 @@ def bootstrap_cluster(force_reseed: bool = False):
                             cn_auto,
                             f"""
                             CREATE SUBSCRIPTION sub_global_catalog
-                            CONNECTION 'host=pg-hq port=5432 dbname={PG_DB} user={PG_USER} password={PG_PASS}'
+                            CONNECTION '{sub_conninfo}'
                             PUBLICATION pub_global_catalog
                             WITH (slot_name = 'slot_cn{node.branch_id}_global', create_slot = true, enabled = true, copy_data = true);
                             """,
@@ -921,12 +936,20 @@ def bootstrap_cluster(force_reseed: bool = False):
                         if attempt == 3:
                             raise
                         time.sleep(1.2)
+            elif sub.get("subconninfo") != sub_conninfo:
+                try:
+                    execute(
+                        cn_auto,
+                        f"ALTER SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}';",
+                    )
+                except Exception:
+                    pass
 
-    # 3. Configure postgres_fdw + Declarative LIST Partitioning on pg-hq pointing to pg-cn1..5
+    # 3. Configure postgres_fdw + Declarative LIST Partitioning on pg-hq pointing to branch shards
     with connect_hq() as hq:
         setup_fdw_on_hq(hq)
 
 
 if __name__ == "__main__":
     bootstrap_cluster()
-    print("TechCore 6-node PostgreSQL cluster bootstrapped successfully!")
+    print(f"TechCore {1 + len(BRANCH_NODES)}-node PostgreSQL cluster bootstrapped successfully!")

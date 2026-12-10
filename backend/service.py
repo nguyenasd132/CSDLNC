@@ -5,7 +5,15 @@ import os
 import re
 import time
 from typing import Any, Dict, List, Optional
-from backend.config import BRANCH_NODES, BRANCH_ID_TO_CODE, BRANCH_ID_TO_NODE, CODE_TO_BRANCH_ID
+from backend.config import (
+    BRANCH_NODES,
+    BRANCH_ID_TO_CODE,
+    BRANCH_ID_TO_NODE,
+    CODE_TO_BRANCH_ID,
+    get_branch_dsn,
+    get_hq_dsn,
+    get_hq_replication_target,
+)
 from backend.db import connect_hq, connect_branch, fetch_all, fetch_one, execute
 from backend import seed_data
 from backend.bootstrap import bootstrap_cluster
@@ -33,6 +41,7 @@ def get_cluster_status() -> Dict[str, Any]:
     hq_products = 0
     hq_customers = 0
     hq_transfers = 0
+    hq_err = ""
     try:
         with connect_hq() as hq:
             hq_online = True
@@ -63,7 +72,23 @@ def get_cluster_status() -> Dict[str, Any]:
                 """,
             )
     except Exception as exc:
-        nodes.append({"node": "pg-hq", "role": "HQ Coordinator (Master & FDW)", "port": 55400, "online": False, "error": str(exc)})
+        hq_err = str(exc)
+
+    hq_dsn = get_hq_dsn()
+    hq_repl_host, hq_repl_port = get_hq_replication_target()
+    hq_display_host = hq_repl_host if hq_repl_host != "pg-hq" else hq_dsn["host"]
+    hq_display_port = hq_repl_port if hq_repl_host != "pg-hq" else 55400
+
+    if not hq_online:
+        nodes.append({
+            "node": "pg-hq",
+            "role": "HQ Coordinator (Master & FDW)",
+            "branchId": 0,
+            "host": hq_display_host,
+            "port": hq_display_port,
+            "online": False,
+            "error": hq_err,
+        })
 
     if hq_online:
         nodes.append({
@@ -71,13 +96,17 @@ def get_cluster_status() -> Dict[str, Any]:
             "role": "HQ Master + postgres_fdw",
             "branchId": 0,
             "branchCode": "HQ-MASTER",
-            "port": 55400,
+            "host": hq_display_host,
+            "port": hq_display_port,
             "online": True,
             "counts": {"products": hq_products, "customers": hq_customers, "transfers": hq_transfers},
         })
 
     online_count = 1 if hq_online else 0
     for bn in BRANCH_NODES:
+        b_dsn = get_branch_dsn(bn.branch_id)
+        b_host = b_dsn["host"]
+        b_port = b_dsn["port"] if b_host not in ("127.0.0.1", "localhost", bn.service) else bn.host_port
         try:
             with connect_branch(bn.branch_id) as cn:
                 orders_cnt = (fetch_one(cn, "SELECT COUNT(*) AS c FROM orders") or {}).get("c", 0)
@@ -94,7 +123,8 @@ def get_cluster_status() -> Dict[str, Any]:
                     "branchCode": bn.branch_code,
                     "codeId": bn.code_id,
                     "name": bn.name,
-                    "port": bn.host_port,
+                    "host": b_host,
+                    "port": b_port,
                     "online": True,
                     "subscription": sub["subname"] if sub else None,
                     "counts": {
@@ -114,7 +144,8 @@ def get_cluster_status() -> Dict[str, Any]:
                 "branchCode": bn.branch_code,
                 "codeId": bn.code_id,
                 "name": bn.name,
-                "port": bn.host_port,
+                "host": b_host,
+                "port": b_port,
                 "online": False,
                 "error": str(exc),
             })

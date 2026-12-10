@@ -1,0 +1,80 @@
+# =============================================================================
+# MÁY 2 (CHI NHÁNH 1 — HCM01 · Quận 1, TP.HCM)
+# Chỉ chạy Shard PostgreSQL 16 `pg-cn1` (cổng 55401).
+#
+# Cách chạy:
+#   docker compose -f docker-compose.cn1.yml up -d
+#
+# (Tùy chọn) Chạy kèm Web Backend tự trị tại chi nhánh HCM01 (dù Máy 1 tắt vẫn mở web ở :8080):
+#   docker compose --env-file .env.tailscale -f docker-compose.cn1.yml --profile autonomy-web up -d --build
+# =============================================================================
+
+services:
+  pg-cn1:
+    image: postgres:16-alpine
+    container_name: techcore-pg-cn1
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_logical_replication_workers=6
+    ports:
+      - "0.0.0.0:55401:5432"
+    volumes:
+      - pg_cn1_data:/var/lib/postgresql/data
+    networks:
+      - techcore-cn1-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  backend-cn1:
+    profiles: ["autonomy-web"]
+    build: .
+    container_name: techcore-backend-cn1
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      PG_PASS: techcore_pass
+      PG_USER: postgres
+      PG_DB: techcore
+      PG_HOST_HQ: ${TS_IP_HQ}
+      PG_PORT_HQ: "55400"
+      PG_REPL_HOST_HQ: ${TS_IP_HQ}
+      PG_REPL_PORT_HQ: "55400"
+      PG_HOST_CN1: pg-cn1
+      PG_PORT_CN1: "5432"
+      PG_FDW_HOST_CN1: ${TS_IP_CN1}
+      PG_FDW_PORT_CN1: "55401"
+      PG_HOST_CN2: ${TS_IP_CN2}
+      PG_PORT_CN2: "55402"
+      PG_FDW_HOST_CN2: ${TS_IP_CN2}
+      PG_FDW_PORT_CN2: "55402"
+      MONGO_URI: mongodb://${TS_IP_HQ}:27017
+      MONGO_DB: techcore_docs
+      MINIO_ENDPOINT: ${TS_IP_HQ}:9000
+      MINIO_ACCESS_KEY: techcore_minio
+      MINIO_SECRET_KEY: techcore_minio_pass
+      MINIO_BUCKET: techcore-media
+    ports:
+      - "0.0.0.0:8080:8080"
+    depends_on:
+      pg-cn1:
+        condition: service_healthy
+    networks:
+      - techcore-cn1-net
+
+networks:
+  techcore-cn1-net:
+    driver: bridge
+
+volumes:
+  pg_cn1_data:

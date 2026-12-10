@@ -1,0 +1,118 @@
+# =============================================================================
+# MÁY 1 (TRỤ SỞ HQ) — Chạy pg-hq + MongoDB 7 + MinIO S3 + FastAPI Backend
+# Kết nối tới Máy 2 (pg-cn1 HCM01) và Máy 3 (pg-cn2 HN01) qua IP Tailscale.
+#
+# Cách chạy:
+#   docker compose --env-file .env.tailscale -f docker-compose.hq.yml up -d --build
+# =============================================================================
+
+services:
+  pg-hq:
+    image: postgres:16-alpine
+    container_name: techcore-pg-hq
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: techcore_pass
+      POSTGRES_DB: techcore
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_worker_processes=10
+    ports:
+      - "0.0.0.0:55400:5432"
+    volumes:
+      - pg_hq_data:/var/lib/postgresql/data
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  mongodb:
+    image: mongo:7
+    container_name: techcore-mongodb
+    ports:
+      - "0.0.0.0:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: techcore-minio
+    user: "0"
+    environment:
+      MINIO_ROOT_USER: techcore_minio
+      MINIO_ROOT_PASSWORD: techcore_minio_pass
+    command: server /data --console-address ":9001"
+    ports:
+      - "0.0.0.0:9000:9000"
+      - "0.0.0.0:9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - techcore-net
+
+  backend:
+    build: .
+    container_name: techcore-backend
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      PG_PASS: techcore_pass
+      PG_USER: postgres
+      PG_DB: techcore
+      # Backend kết nối cục bộ tới pg-hq cùng máy
+      PG_HOST_HQ: pg-hq
+      PG_PORT_HQ: "5432"
+      # Địa chỉ Tailscale của Máy 1 để các Shard chi nhánh subscribe Logical Replication
+      PG_REPL_HOST_HQ: ${TS_IP_HQ}
+      PG_REPL_PORT_HQ: "55400"
+      # Địa chỉ Tailscale của 2 Shard chi nhánh (dùng cho cả Backend & postgres_fdw trên pg-hq)
+      PG_HOST_CN1: ${TS_IP_CN1}
+      PG_PORT_CN1: "55401"
+      PG_FDW_HOST_CN1: ${TS_IP_CN1}
+      PG_FDW_PORT_CN1: "55401"
+      PG_HOST_CN2: ${TS_IP_CN2}
+      PG_PORT_CN2: "55402"
+      PG_FDW_HOST_CN2: ${TS_IP_CN2}
+      PG_FDW_PORT_CN2: "55402"
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: techcore_docs
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: techcore_minio
+      MINIO_SECRET_KEY: techcore_minio_pass
+      MINIO_BUCKET: techcore-media
+    ports:
+      - "0.0.0.0:8080:8080"
+    depends_on:
+      pg-hq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - techcore-net
+
+networks:
+  techcore-net:
+    driver: bridge
+
+volumes:
+  pg_hq_data:
+  mongo_data:
+  minio_data:
