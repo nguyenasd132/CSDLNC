@@ -1,6 +1,6 @@
-# Kịch Bản Thuyết Trình 15 Phút Kèm Live Demo — Đồ Án CSDL Nâng Cao (TechToYou)
+# Kịch Bản Thuyết Trình 15 Phút Kèm Live Demo — Đồ Án CSDL Nâng Cao
 
-- **Đề tài:** Hệ thống Phân tán & Quản lý Dữ liệu Đa mô hình — Chuỗi Cửa hàng Vi tính TechToYou
+- **Đề tài:** Hệ thống các cửa hàng thương mại thiết bị vi tính *(Ứng dụng TechToYou)*
 - **Giảng viên hướng dẫn:** TS. Văn Thế Thành — Trưởng bộ môn Công nghệ Giáo dục, Khoa CNTT (HCMUE)
 - **Nhóm thực hiện (2 thành viên):**
   - **Thành viên 1:** Dương Trung Nguyên — `50.01.104.102` (Trang 1 – 14 + Demo 1 & Demo 4)
@@ -37,7 +37,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 ## PHẦN 1 — DƯƠNG TRUNG NGUYÊN (`00:00 – 06:05` · 14 Trang)
 
 ### Slide 1 — Trang Bìa (`00:00 – 00:25`, 25s)
-> *"Em xin kính chào TS. Văn Thế Thành và các bạn. Nhóm em gồm 2 thành viên là Dương Trung Nguyên và Nguyễn Văn Tuấn. Hôm nay nhóm xin trình bày báo cáo đồ án môn Cơ sở Dữ liệu Nâng cao với đề tài: Hệ thống phân tán và quản lý dữ liệu đa mô hình cho chuỗi cửa hàng vi tính TechToYou. Bài trình bày dài 15 phút gồm 28 trang chia đều cho 2 thành viên và 3 phút rưỡi trình diễn trực tiếp trên hệ thống."*
+> *"Em xin kính chào TS. Văn Thế Thành và các bạn. Nhóm em gồm 2 thành viên là Dương Trung Nguyên và Nguyễn Văn Tuấn. Hôm nay nhóm xin trình bày báo cáo đồ án môn Cơ sở Dữ liệu Nâng cao với đề tài: Hệ thống các cửa hàng thương mại thiết bị vi tính (xây dựng trên hệ thống mẫu TechToYou). Bài trình bày dài 15 phút gồm 28 trang chia đều cho 2 thành viên và 3 phút rưỡi trình diễn trực tiếp trên hệ thống."*
 
 ### Slide 2 — Bài Toán Thực Tế & Tổng Quan Giải Pháp (`00:25 – 00:55`, 30s)
 > *"Xuất phát từ thực tế vận hành chuỗi cửa hàng vi tính có 2 chi nhánh TP.HCM và Hà Nội, hệ thống tập trung giải quyết 3 bài toán cốt lõi:*
