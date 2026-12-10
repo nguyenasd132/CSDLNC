@@ -243,7 +243,7 @@ const state = {
 const fmtVND = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + '₫';
 const fmtTrieu = (m) => new Intl.NumberFormat('vi-VN').format(m) + ' Tr';
 const branchCode = (id) => BRANCHES.find(b => b.id === id)?.code || id;
-const branchName = (id) => id === 'ALL' ? 'Toàn chuỗi (5 CN)' : `${branchCode(id)} · ${BRANCHES.find(b => b.id === id)?.name || ''}`;
+const branchName = (id) => id === 'ALL' ? `Toàn chuỗi (${BRANCHES.length} CN)` : `${branchCode(id)} · ${BRANCHES.find(b => b.id === id)?.name || ''}`;
 const findProduct = (sku) => PRODUCTS.find(p => p.sku === sku);
 const findCustomer = (id) => CUSTOMERS.find(c => c.id === id);
 const findSupplier = (id) => SUPPLIERS.find(s => s.id === id);
