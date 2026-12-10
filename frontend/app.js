@@ -512,23 +512,45 @@ async function uploadMediaToMinio(fileList, meta = {}) {
   return { urls, items, dedupCount };
 }
 
+let _unifiedSearchAbort = null;
+
 async function runUnifiedSearch() {
   if (!window.location || !window.location.protocol.startsWith('http')) return;
+  if (_unifiedSearchAbort) {
+    try { _unifiedSearchAbort.abort(); } catch (_) {}
+  }
+  _unifiedSearchAbort = new AbortController();
+  const signal = _unifiedSearchAbort.signal;
+
   state.unifiedLoading = true;
-  if (state.tab === 'unified') render();
+  const zone = document.getElementById('unified-results-zone');
+  const inp = document.getElementById('unified-search-input');
+  if (inp && inp.value !== (state.unifiedQuery || '')) inp.value = state.unifiedQuery || '';
+  if (zone) {
+    zone.innerHTML = renderUnifiedResultsMarkup();
+  } else if (state.tab === 'unified') {
+    render();
+  }
   try {
     const params = new URLSearchParams({
       q: state.unifiedQuery || '',
       branch: state.branch || 'ALL',
       entity_type: state.unifiedEntityType || 'ALL'
     });
-    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store' });
+    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store', signal });
     if (res.ok) {
       state.unifiedResults = await res.json();
     }
-  } catch (_) {}
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
   state.unifiedLoading = false;
-  if (state.tab === 'unified') render();
+  const zoneAfter = document.getElementById('unified-results-zone');
+  if (zoneAfter) {
+    zoneAfter.innerHTML = renderUnifiedResultsMarkup();
+  } else if (state.tab === 'unified') {
+    render();
+  }
 }
 
 function replaceArray(target, next) {
@@ -1851,10 +1873,97 @@ function renderCluster() {
   `;
 }
 
-function renderUnified() {
+function renderUnifiedResultsMarkup() {
   const data = state.unifiedResults;
   const rows = (data && Array.isArray(data.results)) ? data.results : [];
-  const chips = ['FurMark', 'rè quạt', '3d-vcache', 'di-day-trang', 'ram-b2', 'RTX 5070'];
+  if (state.unifiedLoading) {
+    return `<div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL, MongoDB và MinIO...</div>`;
+  }
+  if (!data) {
+    return `<div class="card muted text-center" style="padding:28px;">Đang tải dữ liệu hợp nhất từ Backend...</div>`;
+  }
+  if (rows.length === 0) {
+    return `<div class="card muted text-center" style="padding:28px;">Không tìm thấy hồ sơ cấu trúc/phi cấu trúc nào khớp từ khóa "${escHtml(state.unifiedQuery)}".</div>`;
+  }
+  const msText = typeof data.elapsedMs === 'number' ? ` · <strong>${data.elapsedMs} ms</strong>` : '';
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12.5px;" class="muted">
+      <span>Tìm thấy <strong>${rows.length}</strong> hồ sơ hợp nhất (PostgreSQL 3NF + MongoDB + MinIO)${msText}</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      ${rows.map(r => {
+        const st = r.structured || {};
+        const un = r.unstructured;
+        const media = Array.isArray(r.media) ? r.media : [];
+        const typeLabel = r.entityType === 'order' ? 'Đơn hàng' : (r.entityType === 'warranty' ? 'Bảo hành RMA' : 'Sản phẩm');
+        const typeBadge = r.entityType === 'order' ? 'badge-navy' : (r.entityType === 'warranty' ? 'badge-warning' : 'badge-crimson');
+        return `
+          <article class="card unified-result-card" data-eid="${escHtml(r.entityId)}" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="badge ${typeBadge}">${typeLabel}</span>
+                  <span class="mono fw-700" style="color:var(--tertiary);">${escHtml(r.entityId)}</span>
+                  <span class="badge badge-neutral">${branchCode(r.branch)}</span>
+                </div>
+                <h3 style="margin:6px 0 0;font-size:15.5px;">${escHtml(r.title)}</h3>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${escHtml(src)}</span>`).join('')}
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
+                <div class="fw-600" style="margin-bottom:4px;color:var(--brand-navy);">Dữ liệu Có cấu trúc (PostgreSQL 3NF)</div>
+                ${r.entityType === 'order' ? `
+                  <div>Khách: <strong>${escHtml(st.customerName || '-')}</strong> · Loại: ${escHtml(st.orderType || '-')}</div>
+                  <div>Trạng thái: <span class="badge badge-info">${escHtml(st.status || '-')}</span> · Tổng: <strong style="color:var(--primary);">${fmtVND(st.total || 0)}</strong></div>
+                  ${st.shardNode ? `<div class="mono muted" style="font-size:11px;margin-top:4px;">Shard: ${escHtml(st.shardNode)}</div>` : ''}
+                ` : r.entityType === 'warranty' ? `
+                  <div>Serial: <span class="mono fw-600">${escHtml(st.serial || '-')}</span> · Khách: <strong>${escHtml(st.customerName || '-')}</strong></div>
+                  <div>Lỗi: ${escHtml(st.issue || '-')} · <span class="badge badge-warning">${escHtml(st.status || '-')}</span></div>
+                ` : `
+                  <div>SKU: <span class="mono fw-600">${escHtml(st.sku || r.entityId)}</span> · Hãng: ${escHtml(st.brand || '-')}</div>
+                  <div>Giá: <strong style="color:var(--primary);">${fmtVND(st.price || 0)}</strong> · Tồn toàn chuỗi: <strong>${st.totalStock ?? 0} SP</strong></div>
+                `}
+              </div>
+
+              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
+                <div class="fw-600" style="margin-bottom:4px;color:var(--success);">Tài liệu &amp; Nhật ký Phi cấu trúc (MongoDB)</div>
+                ${un ? `
+                  <div><strong>${escHtml(un.summary || '')}</strong></div>
+                  ${un.notes ? `<div class="muted" style="margin-top:3px;line-height:1.4;">${escHtml(un.notes)}</div>` : ''}
+                  ${(un.tags && un.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${un.tags.map(t => `<span class="badge badge-neutral mono" style="font-size:10.5px;">#${escHtml(t)}</span>`).join('')}</div>` : ''}
+                ` : `<div class="muted">Chưa có ghi chú MongoDB cho bản ghi này.</div>`}
+              </div>
+            </div>
+
+            ${media.length ? `
+              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px dashed var(--border);">
+                <div class="fw-600" style="font-size:12px;margin-bottom:6px;">Đối tượng Nhị phân MinIO S3 (${media.length} tệp · SHA-256)</div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                  ${media.map(m => `
+                    <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-card);">
+                      <img src="${escHtml(m.url)}" alt="${escHtml(m.caption || m.objectKey)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />
+                      <div style="font-size:11px;">
+                        <div class="fw-600">${escHtml(m.caption || m.filename || 'Media Object')}</div>
+                        <div class="mono muted">SHA256: ${escHtml((m.sha256 || '').slice(0, 16))}…</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderUnified() {
+  const chips = ['FurMark', 'rè quạt', 'coil-whine', 'dead-pixel', 'liquid-metal', 'di-day-trang', 'RTX 5080', 'ram-b2'];
 
   return `
     <div class="card" style="display:flex;flex-direction:column;gap:12px;">
@@ -1869,7 +1978,7 @@ function renderUnified() {
       </div>
 
       <form id="unified-search-form" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="unified-search-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.unifiedQuery)}" placeholder="VD: FurMark, rè quạt, đi dây trắng, ram-b2, hoặc prefix SHA-256..." />
+        <input id="unified-search-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.unifiedQuery)}" placeholder="VD: FurMark, rè quạt, coil-whine, liquid-metal, RTX 5080, hoặc prefix SHA-256..." />
         <select id="unified-type-sel" class="select-input" style="width:auto;">
           <option value="ALL" ${state.unifiedEntityType === 'ALL' ? 'selected' : ''}>Tất cả đối tượng</option>
           <option value="order" ${state.unifiedEntityType === 'order' ? 'selected' : ''}>Đơn hàng &amp; Build PC</option>
@@ -1886,83 +1995,9 @@ function renderUnified() {
       </div>
     </div>
 
-    ${state.unifiedLoading ? `
-      <div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL 3 nodes, MongoDB và MinIO...</div>
-    ` : !data ? `
-      <div class="card muted text-center" style="padding:28px;">Đang tải dữ liệu hợp nhất từ Backend...</div>
-    ` : rows.length === 0 ? `
-      <div class="card muted text-center" style="padding:28px;">Không tìm thấy hồ sơ cấu trúc/phi cấu trúc nào khớp từ khóa "${escHtml(state.unifiedQuery)}".</div>
-    ` : `
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        ${rows.map(r => {
-          const st = r.structured || {};
-          const un = r.unstructured;
-          const media = Array.isArray(r.media) ? r.media : [];
-          const typeLabel = r.entityType === 'order' ? 'Đơn hàng' : (r.entityType === 'warranty' ? 'Bảo hành RMA' : 'Sản phẩm');
-          const typeBadge = r.entityType === 'order' ? 'badge-navy' : (r.entityType === 'warranty' ? 'badge-warning' : 'badge-crimson');
-          return `
-            <article class="card unified-result-card" data-eid="${escHtml(r.entityId)}" style="display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-                <div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span class="badge ${typeBadge}">${typeLabel}</span>
-                    <span class="mono fw-700" style="color:var(--tertiary);">${escHtml(r.entityId)}</span>
-                    <span class="badge badge-neutral">${branchCode(r.branch)}</span>
-                  </div>
-                  <h3 style="margin:6px 0 0;font-size:15.5px;">${escHtml(r.title)}</h3>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${escHtml(src)}</span>`).join('')}
-                </div>
-              </div>
-
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
-                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
-                  <div class="fw-600" style="margin-bottom:4px;color:var(--brand-navy);">Dữ liệu Có cấu trúc (PostgreSQL 3NF)</div>
-                  ${r.entityType === 'order' ? `
-                    <div>Khách: <strong>${escHtml(st.customerName || '-')}</strong> · Loại: ${escHtml(st.orderType || '-')}</div>
-                    <div>Trạng thái: <span class="badge badge-info">${escHtml(st.status || '-')}</span> · Tổng: <strong style="color:var(--primary);">${fmtVND(st.total || 0)}</strong></div>
-                    ${st.shardNode ? `<div class="mono muted" style="font-size:11px;margin-top:4px;">Shard: ${escHtml(st.shardNode)}</div>` : ''}
-                  ` : r.entityType === 'warranty' ? `
-                    <div>Serial: <span class="mono fw-600">${escHtml(st.serial || '-')}</span> · Khách: <strong>${escHtml(st.customerName || '-')}</strong></div>
-                    <div>Lỗi: ${escHtml(st.issue || '-')} · <span class="badge badge-warning">${escHtml(st.status || '-')}</span></div>
-                  ` : `
-                    <div>SKU: <span class="mono fw-600">${escHtml(st.sku || r.entityId)}</span> · Hãng: ${escHtml(st.brand || '-')}</div>
-                    <div>Giá: <strong style="color:var(--primary);">${fmtVND(st.price || 0)}</strong> · Tồn toàn chuỗi: <strong>${st.totalStock ?? 0} SP</strong></div>
-                  `}
-                </div>
-
-                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
-                  <div class="fw-600" style="margin-bottom:4px;color:var(--success);">Tài liệu &amp; Nhật ký Phi cấu trúc (MongoDB)</div>
-                  ${un ? `
-                    <div><strong>${escHtml(un.summary || '')}</strong></div>
-                    ${un.notes ? `<div class="muted" style="margin-top:3px;line-height:1.4;">${escHtml(un.notes)}</div>` : ''}
-                    ${(un.tags && un.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${un.tags.map(t => `<span class="badge badge-neutral mono" style="font-size:10.5px;">#${escHtml(t)}</span>`).join('')}</div>` : ''}
-                  ` : `<div class="muted">Chưa có ghi chú MongoDB cho bản ghi này.</div>`}
-                </div>
-              </div>
-
-              ${media.length ? `
-                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px dashed var(--border);">
-                  <div class="fw-600" style="font-size:12px;margin-bottom:6px;">Đối tượng Nhị phân MinIO S3 (${media.length} tệp · SHA-256)</div>
-                  <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                    ${media.map(m => `
-                      <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-card);">
-                        <img src="${escHtml(m.url)}" alt="${escHtml(m.caption || m.objectKey)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />
-                        <div style="font-size:11px;">
-                          <div class="fw-600">${escHtml(m.caption || m.filename || 'Media Object')}</div>
-                          <div class="mono muted">SHA256: ${escHtml((m.sha256 || '').slice(0, 16))}…</div>
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-            </article>
-          `;
-        }).join('')}
-      </div>
-    `}
+    <div id="unified-results-zone" style="margin-top:12px;">
+      ${renderUnifiedResultsMarkup()}
+    </div>
   `;
 }
 

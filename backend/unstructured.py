@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import mimetypes
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -118,7 +119,7 @@ def ensure_unstructured_ready(force_reseed: bool = False):
         with connect_hq() as hq:
             execute(hq, "TRUNCATE TABLE media_registry")
 
-    if rec_col.count_documents({}) == 0:
+    if rec_col.count_documents({}) < 12:
         seed_unstructured_defaults()
 
 
@@ -358,31 +359,31 @@ def get_unstructured_record(entity_type: str, entity_id: str) -> Optional[Dict[s
 def seed_unstructured_defaults():
     # Seed sample binary photos into MinIO with SHA-256 deduplication
     assets_dir = BASE_DIR / "frontend" / "assets" / "products"
-    sample_pc = assets_dir / "PC-WHITE.jpg"
-    sample_gpu = assets_dir / "GPU-NV4070S.webp"
+    media_specs = [
+        ("PC-WHITE.jpg", "order", "DH-2611-083", "HN01", ["build-pc", "ryzen7-7800x3d", "white-setup", "stress-test"], "Ảnh bàn giao Build PC Ryzen 7 7800X3D đi dây gọn mặt sau"),
+        ("GPU-NV4070S.webp", "warranty", "RMA-2611-12", "HCM01", ["rma", "rtx-4070-super", "re-quat", "asus"], "Ảnh chụp cận cảnh cụm quạt VGA RTX 4070 SUPER trước khi gửi hãng"),
+        ("PC-BLACK.jpg", "order", "DH-2611-085", "HCM01", ["build-pc", "ryzen7-9800x3d", "rtx-5080", "aio-360"], "Ảnh nghiệm thu bộ PC Ryzen 7 9800X3D + RTX 5080 full đen"),
+        ("MON-LG27GP850.jpg", "warranty", "RMA-2611-14", "HN01", ["rma", "dead-pixel", "nano-ips", "lg-27gp850"], "Ảnh chụp kiểm tra 2 điểm chết trên nền trắng màn hình LG 27GP850"),
+        ("LAP-ROG16G.webp", "warranty", "RMA-2611-15", "HCM01", ["rma", "liquid-metal", "qua-nhiet", "rog-zephyrus"], "Ảnh vệ sinh tản nhiệt & tra keo Liquid Metal cho ASUS ROG Zephyrus G16"),
+    ]
 
-    pc_upload = None
-    gpu_upload = None
-    if sample_pc.exists():
-        pc_upload = upload_media_object(
-            raw_bytes=sample_pc.read_bytes(),
-            filename="PC-WHITE.jpg",
-            entity_type="order",
-            entity_id="DH-2611-083",
-            branch_code="HN01",
-            tags=["build-pc", "ryzen7-7800x3d", "white-setup", "stress-test"],
-            caption="Ảnh bàn giao Build PC Ryzen 7 7800X3D đi dây gọn mặt sau",
-        )
-    if sample_gpu.exists():
-        gpu_upload = upload_media_object(
-            raw_bytes=sample_gpu.read_bytes(),
-            filename="GPU-NV4070S.webp",
-            entity_type="warranty",
-            entity_id="RMA-2611-12",
-            branch_code="HCM01",
-            tags=["rma", "rtx-4070-super", "re-quat", "asus"],
-            caption="Ảnh chụp cận cảnh cụm quạt VGA RTX 4070 SUPER trước khi gửi hãng",
-        )
+    uploaded_by_entity: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for fname, etype, eid, br, tags, caption in media_specs:
+        fpath = assets_dir / fname
+        if fpath.exists():
+            try:
+                up = upload_media_object(
+                    raw_bytes=fpath.read_bytes(),
+                    filename=fname,
+                    entity_type=etype,
+                    entity_id=eid,
+                    branch_code=br,
+                    tags=tags,
+                    caption=caption,
+                )
+                uploaded_by_entity[(etype, eid)] = {**up, "caption": caption}
+            except Exception:
+                pass
 
     samples = [
         {
@@ -404,6 +405,37 @@ def seed_unstructured_defaults():
             "summary": "Lắp card ASUS Dual RTX 4070 SUPER và nguồn Corsair RM850e ATX 3.0",
             "notes": "Đã kiểm tra dây cấp nguồn 12VHPWR cắm khít hoàn toàn, cập nhật driver NVIDIA Studio mới nhất và chạy 3DMark Time Spy đạt 21.400 điểm.",
             "tags": ["vga", "rtx-4070s", "12vhpwr", "atx-3.0"],
+            "author": "NV-02",
+        },
+        {
+            "entityType": "order",
+            "entityId": "DH-2611-085",
+            "branch": "HCM01",
+            "title": "Build PC Flagship Ryzen 7 9800X3D + RTX 5080 · Đơn DH-2611-085",
+            "summary": "Lắp ráp cấu hình 4K Gaming & AI Local LLM kèm màn hình LG 2K 180Hz",
+            "notes": "Cấu hình chạy tản nước AIO 360mm, test Cinebench R24 đạt 1385 điểm đa nhân, GPU RTX 5080 giữ 64°C dưới tải FurMark 4K. Đã cân chỉnh đường cong quạt siêu êm.",
+            "tags": ["build-pc", "rtx-5080", "9800x3d", "furmark", "aio-360", "ai-llm"],
+            "author": "NV-04",
+            "diagnostics": {"symptom": "Yêu cầu tối ưu độ ồn < 38dB khi chạy AI & game 4K", "solution": "Chỉnh fan curve PWM & undervolt nhẹ -15mV"},
+        },
+        {
+            "entityType": "order",
+            "entityId": "DH-2611-086",
+            "branch": "HN01",
+            "title": "Bàn giao 2 Máy trạm Render Kiến trúc · Đơn DH-2611-086",
+            "summary": "Lô 2 bộ PC Intel i7-14700K + 64GB DDR5 cho Công ty Kiến trúc V-Design",
+            "notes": "Đã cài đặt sẵn Lumion, V-Ray, Blender Benchmark và kích hoạt XMP 6000MHz cho bộ RAM Kingston 64GB. Kèm biên bản nghiệm thu doanh nghiệp và hóa đơn VAT.",
+            "tags": ["workstation", "doanh-nghiep", "blender", "render", "64gb-ddr5"],
+            "author": "NV-05",
+        },
+        {
+            "entityType": "order",
+            "entityId": "DH-2611-087",
+            "branch": "HCM01",
+            "title": "Build PC Full Trắng NZXT H6 Flow · Đơn DH-2611-087",
+            "summary": "Lắp vỏ kính panoramic trắng + tản nước DeepCool LS720 360mm ARGB",
+            "notes": "Đi dây cáp nối dài màu trắng toàn bộ mặt trước, đồng bộ LED ARGB qua phần mềm MSI Mystic Light. Đang chờ hoàn tất test nhiệt 20 phút trước khi giao.",
+            "tags": ["build-pc", "di-day-trang", "nzxt-h6", "aio-360", "argb"],
             "author": "NV-02",
         },
         {
@@ -429,6 +461,50 @@ def seed_unstructured_defaults():
             "diagnostics": {"symptom": "Không nhận khe RAM B2, báo đèn vàng DRAM", "solution": "Đang test BIOS mới nhất & kiểm tra chân DIMM"},
         },
         {
+            "entityType": "warranty",
+            "entityId": "RMA-2611-13",
+            "branch": "HCM01",
+            "title": "Phiếu RMA-2611-13 · Nguồn Corsair RM850e sập nguồn & coil whine",
+            "summary": "Kiểm tra sụt áp đường 12V và tiếng rít cuộn cảm (coil whine) khi full load",
+            "notes": "Đo tải giả lập 750W bằng thiết bị test nguồn: đường +12V tụt xuống 11.1V và kích hoạt bảo vệ OCP sau 4 phút. Đề xuất đổi mới nguồn theo chính sách 84 tháng.",
+            "tags": ["rma", "coil-whine", "sap-nguon", "psu-850w", "ocp"],
+            "author": "NV-04",
+            "diagnostics": {"symptom": "Sập nguồn khi tải GPU 100%, phát tiếng coil whine", "solution": "Đổi mới nguồn Corsair RM850e chính hãng"},
+        },
+        {
+            "entityType": "warranty",
+            "entityId": "RMA-2611-14",
+            "branch": "HN01",
+            "title": "Phiếu RMA-2611-14 · Màn hình LG 27GP850 có 2 điểm chết",
+            "summary": "Kiểm tra tấm nền Nano IPS 2K 180Hz phát hiện 2 dead pixel góc phải",
+            "notes": "Đã test trên 5 nền màu chuẩn (đỏ, xanh, lục, trắng, đen) và chụp ảnh lưu MinIO. Đủ điều kiện bảo hành thay tấm nền chính hãng LG Việt Nam.",
+            "tags": ["rma", "dead-pixel", "man-hinh", "nano-ips", "lg-27gp850"],
+            "author": "NV-06",
+            "diagnostics": {"symptom": "2 điểm chết góc phải trên nền trắng", "solution": "Gửi TTBH LG thay tấm nền mới"},
+        },
+        {
+            "entityType": "warranty",
+            "entityId": "RMA-2611-15",
+            "branch": "HCM01",
+            "title": "Phiếu RMA-2611-15 · Laptop ROG Zephyrus G16 quá nhiệt 96°C",
+            "summary": "Vệ sinh bụi quạt và tra lại keo tản nhiệt Liquid Metal cho CPU Ultra 9",
+            "notes": "Sau khi vệ sinh heatsink và phủ lại lớp Liquid Metal chuẩn hãng, nhiệt độ CPU khi render Premiere giảm từ 96°C xuống còn 78°C, không còn throttle xung nhịp.",
+            "tags": ["rma", "qua-nhiet", "liquid-metal", "ve-sinh-laptop", "rog-zephyrus"],
+            "author": "NV-02",
+            "diagnostics": {"symptom": "Quá nhiệt 96°C gây tụt xung khi render", "solution": "Hoàn tất tra keo Liquid Metal, nhiệt độ ổn định 78°C"},
+        },
+        {
+            "entityType": "warranty",
+            "entityId": "RMA-2611-16",
+            "branch": "HN01",
+            "title": "Phiếu RMA-2611-16 · SSD Samsung 990 PRO giảm tốc độ ghi",
+            "summary": "Kiểm tra sức khỏe SMART 98% và cập nhật firmware qua Samsung Magician",
+            "notes": "Test CrystalDiskMark trước bảo hành chỉ đạt 900MB/s ghi tuần tự do lỗi firmware cũ. Đã sao lưu dữ liệu khách và hẹn kiểm tra lại sau khi nạp firmware bản mới nhất.",
+            "tags": ["rma", "ssd-nvme", "firmware", "samsung-990pro", "smart"],
+            "author": "NV-05",
+            "diagnostics": {"symptom": "Tốc độ ghi tụt còn 900MB/s", "solution": "Cập nhật firmware Samsung Magician & test lại"},
+        },
+        {
             "entityType": "product",
             "entityId": "TTY-PC-7800X3D",
             "branch": "HCM01",
@@ -448,19 +524,25 @@ def seed_unstructured_defaults():
             "tags": ["rtx-4070s", "axial-tech", "2k-ultra", "blender"],
             "author": "NV-02",
         },
+        {
+            "entityType": "product",
+            "entityId": "LAP-ROG16G",
+            "branch": "HCM01",
+            "title": "Hồ sơ kỹ thuật ASUS ROG Zephyrus G16 OLED 240Hz",
+            "summary": "Màn hình ROG Nebula OLED 240Hz chuẩn màu 100% DCI-P3, mỏng nhẹ 1.85kg",
+            "notes": "Hỗ trợ sạc nhanh Type-C PD 100W, tản nhiệt Tri-Fan kết hợp keo Liquid Metal. Rất phù hợp đồ họa di động, dựng phim 4K và gaming AAA.",
+            "tags": ["oled-240hz", "liquid-metal", "rog-zephyrus", "dci-p3", "type-c-pd"],
+            "author": "NV-01",
+        },
     ]
     for s in samples:
         upsert_unstructured_record(s)
 
-    if pc_upload:
-        get_mongo_db()["unstructured_records"].update_one(
-            {"entity_type": "order", "entity_id": "DH-2611-083"},
-            {"$addToSet": {"media_refs": {"sha256": pc_upload["sha256"], "url": pc_upload["url"], "object_key": pc_upload["objectKey"], "caption": "Ảnh bàn giao Build PC"}}},
-        )
-    if gpu_upload:
-        get_mongo_db()["unstructured_records"].update_one(
-            {"entity_type": "warranty", "entity_id": "RMA-2611-12"},
-            {"$addToSet": {"media_refs": {"sha256": gpu_upload["sha256"], "url": gpu_upload["url"], "object_key": gpu_upload["objectKey"], "caption": "Ảnh VGA gửi hãng"}}},
+    rec_col = get_mongo_db()["unstructured_records"]
+    for (etype, eid), up in uploaded_by_entity.items():
+        rec_col.update_one(
+            {"entity_type": etype, "entity_id": eid},
+            {"$addToSet": {"media_refs": {"sha256": up["sha256"], "url": up["url"], "object_key": up["objectKey"], "caption": up["caption"]}}},
         )
 
 
@@ -473,9 +555,10 @@ def unified_search(
     """
     Federated search merging:
     - MongoDB ($text full-text search + tags + media_assets SHA-256)
-    - PostgreSQL 6-node cluster (pg_trgm/tsvector products + sharded orders/warranties/inventory)
+    - PostgreSQL 3-node cluster (products + sharded orders/warranties/inventory)
     - MinIO S3 media objects
     """
+    t0 = time.perf_counter()
     db = get_mongo_db()
     rec_col = db["unstructured_records"]
     med_col = db["media_assets"]
@@ -498,6 +581,15 @@ def unified_search(
                 "media": [],
             }
         return records_by_key[k]
+
+    # Pre-fetch media_assets once (eliminates N+1 MongoDB queries per result card)
+    all_media_docs = list(med_col.find({}, {"_id": 0}))
+    media_by_entity: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for m in all_media_docs:
+        for link in (m.get("linked_entities") or []):
+            et, ei = link.get("entity_type"), link.get("entity_id")
+            if et and ei:
+                media_by_entity.setdefault((et, ei), []).append(m)
 
     # 1. Search MongoDB unstructured_records ($text + regex partial fallback)
     mongo_filter: Dict[str, Any] = {}
@@ -544,19 +636,17 @@ def unified_search(
                 mongo_hits.append(doc)
                 seen_ids.add(key)
 
-        # 1c. Search MinIO media_assets by SHA-256 / filename / caption / tags
-        med_cursor = med_col.find(
-            {
-                "$or": [
-                    {"sha256": rx},
-                    {"filename": rx},
-                    {"caption": rx},
-                    {"tags": rx},
-                ]
-            },
-            {"_id": 0},
-        ).limit(15)
-        for m in med_cursor:
+        # 1c. Search MinIO media_assets in-memory (already fetched once) by SHA-256 / filename / caption / tags
+        kw_low_media = clean_kw.lower()
+        for m in all_media_docs:
+            hay_m = " ".join([
+                str(m.get("sha256") or ""),
+                str(m.get("filename") or ""),
+                str(m.get("caption") or ""),
+                " ".join(m.get("tags") or []),
+            ]).lower()
+            if kw_low_media not in hay_m:
+                continue
             for link in (m.get("linked_entities") or []):
                 etype = link.get("entity_type")
                 eid = link.get("entity_id")
@@ -608,27 +698,39 @@ def unified_search(
                     "caption": mr.get("caption", ""),
                 })
 
-    # 2. Search PostgreSQL Structured Tables (pg_trgm + tsvector products)
-    if kw and entity_type in ("ALL", "product"):
+    # 2. Load PostgreSQL products ONCE (used for both pg_trgm search and enrichment)
+    pg_products_map: Dict[str, Dict[str, Any]] = {}
+    try:
         with connect_hq() as hq:
-            pg_prods = fetch_all(
+            for row in fetch_all(
                 hq,
-                """
-                SELECT sku, name, category, brand, price
-                FROM products
-                WHERE NOT is_deleted
-                  AND (name ILIKE %s OR sku ILIKE %s OR brand ILIKE %s OR category ILIKE %s)
-                ORDER BY price DESC
-                LIMIT 10
-                """,
-                (f"%{kw}%", f"%{kw}%", f"%{kw}%", f"%{kw}%"),
-            )
-        for p in pg_prods:
-            ent = ensure_entry("product", p["sku"])
-            ent["title"] = p["name"]
-            ent["score"] = max(ent["score"], 1.5)
-            if "PostgreSQL (pg_trgm)" not in ent["matchSources"]:
-                ent["matchSources"].append("PostgreSQL (pg_trgm)")
+                "SELECT sku, name, category, brand, price, image FROM products WHERE NOT is_deleted ORDER BY price DESC",
+            ):
+                pg_products_map[row["sku"]] = {
+                    "sku": row["sku"],
+                    "name": row["name"],
+                    "category": row["category"],
+                    "brand": row["brand"],
+                    "price": int(row["price"]) if row.get("price") is not None else 0,
+                    "image": row.get("image") or "assets/products/PC-BLACK.jpg",
+                }
+    except Exception:
+        pass
+
+    if kw and entity_type in ("ALL", "product"):
+        kw_low_p = kw.lower()
+        matched_p = 0
+        for p in pg_products_map.values():
+            hay_p = f"{p['sku']} {p['name']} {p['brand']} {p['category']}".lower()
+            if kw_low_p in hay_p:
+                ent = ensure_entry("product", p["sku"])
+                ent["title"] = p["name"]
+                ent["score"] = max(ent["score"], 1.5)
+                if "PostgreSQL (pg_trgm)" not in ent["matchSources"]:
+                    ent["matchSources"].append("PostgreSQL (pg_trgm)")
+                matched_p += 1
+                if matched_p >= 10:
+                    break
 
     # 3. Federate & Enrich every result with live PostgreSQL 3NF data + MinIO assets
     state = bridge_state or {}
@@ -666,30 +768,22 @@ def unified_search(
                     if "PostgreSQL (Shard)" not in ent["matchSources"]:
                         ent["matchSources"].append("PostgreSQL (Shard)")
 
-    # Load all non-deleted PostgreSQL products so seeded products always have full structured fields
-    pg_products_map: Dict[str, Dict[str, Any]] = {}
-    try:
-        with connect_hq() as hq:
-            for row in fetch_all(
-                hq,
-                "SELECT sku, name, category, brand, price, image FROM products WHERE NOT is_deleted",
-            ):
-                pg_products_map[row["sku"]] = {
-                    "sku": row["sku"],
-                    "name": row["name"],
-                    "category": row["category"],
-                    "brand": row["brand"],
-                    "price": int(row["price"]) if row.get("price") is not None else 0,
-                    "image": row.get("image") or "assets/products/PC-BLACK.jpg",
-                }
-    except Exception:
-        pass
+    # Batch-fetch any missing unstructured_records in 1 query (eliminates N+1 find_one)
+    missing_or = [
+        {"entity_type": et, "entity_id": ei}
+        for (et, ei), ent in records_by_key.items()
+        if ent["unstructured"] is None
+    ]
+    missing_docs_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    if missing_or:
+        for d in rec_col.find({"$or": missing_or}, {"_id": 0}):
+            missing_docs_map[(d["entity_type"], d["entity_id"])] = d
 
     # Enrich each entry with PG + MinIO + Mongo
     results = []
     for (etype, eid), ent in records_by_key.items():
-        # Attach any additional media_assets linked to this entity
-        for m in med_col.find({"linked_entities": {"$elemMatch": {"entity_type": etype, "entity_id": eid}}}, {"_id": 0}):
+        # Attach any additional media_assets linked to this entity (from pre-fetched map)
+        for m in media_by_entity.get((etype, eid), []):
             if not any(x["sha256"] == m["sha256"] for x in ent["media"]):
                 ent["media"].append({
                     "sha256": m["sha256"],
@@ -704,7 +798,7 @@ def unified_search(
                 ent["matchSources"].append("MinIO (S3)")
 
         if ent["unstructured"] is None:
-            mongo_doc = rec_col.find_one({"entity_type": etype, "entity_id": eid}, {"_id": 0})
+            mongo_doc = missing_docs_map.get((etype, eid))
             if mongo_doc:
                 ent["unstructured"] = {
                     "summary": mongo_doc.get("summary", ""),
@@ -772,6 +866,7 @@ def unified_search(
     return {
         "query": kw,
         "count": len(results),
+        "elapsedMs": round((time.perf_counter() - t0) * 1000, 1),
         "results": results[:30],
     }
 

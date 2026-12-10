@@ -344,6 +344,32 @@ def seed_global_hq(conn, force: bool = False):
     meta = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v1'")
     if meta and not force:
         _backfill_product_specs_jsonb(conn)
+        meta_v2 = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v2_demo'")
+        if not meta_v2:
+            for c in seed_data.CUSTOMERS:
+                execute(
+                    conn,
+                    """
+                    INSERT INTO customers (customer_id, name, phone, email, address, tier)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (customer_id) DO NOTHING
+                    """,
+                    (c["id"], c["name"], c["phone"], c.get("email"), c.get("address", ""), c.get("tier", "Thành viên")),
+                )
+            for t in seed_data.TRANSFERS:
+                execute(
+                    conn,
+                    """
+                    INSERT INTO transfers (transfer_id, from_branch_id, to_branch_id, sku, qty, time_label, status)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (transfer_id) DO NOTHING
+                    """,
+                    (t["id"], CODE_TO_BRANCH_ID[t["from"]], CODE_TO_BRANCH_ID[t["to"]], t["sku"], t["qty"], t["time"], t["status"]),
+                )
+            execute(
+                conn,
+                "INSERT INTO cluster_meta (meta_key, meta_val) VALUES ('seeded_v2_demo', '1') ON CONFLICT (meta_key) DO UPDATE SET meta_val = '1', updated_at = NOW()",
+            )
         return
 
     if force:
@@ -447,32 +473,35 @@ def seed_global_hq(conn, force: bool = False):
 
 def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
     has_inv = fetch_one(conn, "SELECT 1 AS ok FROM branch_inventory LIMIT 1")
-    if has_inv and not force:
+    sentinel_order = "DH-2611-085" if code_id == "HCM01" else "DH-2611-086"
+    has_v2 = fetch_one(conn, "SELECT 1 AS ok FROM orders WHERE order_id = %s LIMIT 1", (sentinel_order,))
+    if has_inv and has_v2 and not force:
         return
 
     if force:
         execute(conn, "TRUNCATE TABLE warranties, serials, purchase_orders, order_items, orders, staff, branch_inventory")
 
-    for sku, row in seed_data.INVENTORY.items():
-        qty = int(row.get(code_id, 0))
-        execute(
-            conn,
-            "INSERT INTO branch_inventory (branch_id, sku, qty) VALUES (%s, %s, %s) ON CONFLICT (branch_id, sku) DO UPDATE SET qty = EXCLUDED.qty",
-            (branch_id, sku, qty),
-        )
-
-    for st in seed_data.STAFF:
-        if st["branch"] == code_id:
+    if not has_inv or force:
+        for sku, row in seed_data.INVENTORY.items():
+            qty = int(row.get(code_id, 0))
             execute(
                 conn,
-                """
-                INSERT INTO staff (branch_id, staff_id, name, email, role_title, rbac_role, shift, performance)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (branch_id, staff_id) DO UPDATE SET
-                  name = EXCLUDED.name, role_title = EXCLUDED.role_title, rbac_role = EXCLUDED.rbac_role
-                """,
-                (branch_id, st["id"], st["name"], st.get("email"), st["role"], st["rbacRole"], st["shift"], st["performance"]),
+                "INSERT INTO branch_inventory (branch_id, sku, qty) VALUES (%s, %s, %s) ON CONFLICT (branch_id, sku) DO UPDATE SET qty = EXCLUDED.qty",
+                (branch_id, sku, qty),
             )
+
+        for st in seed_data.STAFF:
+            if st["branch"] == code_id:
+                execute(
+                    conn,
+                    """
+                    INSERT INTO staff (branch_id, staff_id, name, email, role_title, rbac_role, shift, performance)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (branch_id, staff_id) DO UPDATE SET
+                      name = EXCLUDED.name, role_title = EXCLUDED.role_title, rbac_role = EXCLUDED.rbac_role
+                    """,
+                    (branch_id, st["id"], st["name"], st.get("email"), st["role"], st["rbacRole"], st["shift"], st["performance"]),
+                )
 
     for o in seed_data.ORDERS:
         if o["branch"] == code_id:

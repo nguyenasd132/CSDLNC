@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -158,11 +159,35 @@ def api_cluster_routines():
     return get_db_routines_status()
 
 
+_bridge_cache: Dict[str, Any] = {"ts": 0.0, "data": None}
+_bridge_cache_lock = threading.Lock()
+
+
+def _invalidate_bridge_cache():
+    with _bridge_cache_lock:
+        _bridge_cache["ts"] = 0.0
+        _bridge_cache["data"] = None
+
+
+def _get_cached_bridge_state(ttl_sec: float = 12.0) -> Dict[str, Any]:
+    now = time.monotonic()
+    with _bridge_cache_lock:
+        if _bridge_cache["data"] is not None and (now - _bridge_cache["ts"]) < ttl_sec:
+            return _bridge_cache["data"]
+    data = get_bridge_state()
+    with _bridge_cache_lock:
+        _bridge_cache["data"] = data
+        _bridge_cache["ts"] = time.monotonic()
+    return data
+
+
 @app.post("/api/cluster/run-routine")
 def api_cluster_run_routine(req: RoutineDemoReq):
     _ensure_ready()
     try:
-        return run_db_routine_demo(req.routine, req.branch_id)
+        res = run_db_routine_demo(req.routine, req.branch_id)
+        _invalidate_bridge_cache()
+        return res
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -171,6 +196,7 @@ def api_cluster_run_routine(req: RoutineDemoReq):
 def api_cluster_reset():
     with _sync_lock:
         res = reset_cluster_data()
+        _invalidate_bridge_cache()
         _cluster_ready.set()
         return res
 
@@ -178,14 +204,20 @@ def api_cluster_reset():
 @app.get("/api/bridge/state")
 def api_bridge_state():
     _ensure_ready()
-    return get_bridge_state()
+    data = get_bridge_state()
+    with _bridge_cache_lock:
+        _bridge_cache["data"] = data
+        _bridge_cache["ts"] = time.monotonic()
+    return data
 
 
 @app.post("/api/bridge/sync")
 def api_bridge_sync(payload: Dict[str, Any]):
     _ensure_ready()
     with _sync_lock:
-        return sync_bridge_state(payload)
+        res = sync_bridge_state(payload)
+        _invalidate_bridge_cache()
+        return res
 
 
 @app.post("/api/media/upload")
@@ -260,14 +292,14 @@ def api_unstructured_get(entity_type: str, entity_id: str):
 @app.get("/api/unified/search")
 def api_unified_search(q: str = "", branch: str = "ALL", entity_type: str = "ALL"):
     _ensure_ready()
-    bridge = get_bridge_state()
+    bridge = _get_cached_bridge_state()
     return unified_search(q=q, branch_code=branch, entity_type=entity_type, bridge_state=bridge)
 
 
 @app.get("/api/customer/search")
 def api_customer_safe_search(q: str = "", scope: str = "public", customer_id: str = ""):
     _ensure_ready()
-    bridge = get_bridge_state()
+    bridge = _get_cached_bridge_state()
     return customer_safe_search(q=q, scope=scope, customer_id=customer_id, bridge_state=bridge)
 
 
