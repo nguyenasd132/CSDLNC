@@ -1,0 +1,152 @@
+# KỊCH BẢN THUYẾT TRÌNH & DEMO TRỰC TIẾP (15 PHÚT — 2 NGƯỜI)
+
+- **Môn học:** Cơ sở dữ liệu Nâng cao (HCMUE)
+- **Giảng viên hướng dẫn:** TS. Văn Thế Thành
+- **Đề tài:** Hệ thống các cửa hàng thương mại thiết bị vi tính (**TechToYou**)
+- **Slide sử dụng:** `docs/BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx` (19 trang)
+- **Nhóm thực hiện:**
+  - **Người 1 — Dương Trung Nguyên** (`50.01.104.102`): Trang 1 → 10 (~5 phút) + Demo phần 1 (Web, lọc JSONB, cụm 3 máy Tailscale)
+  - **Người 2 — Nguyễn Văn Tuấn** (`50.01.104.175`): Trang 11 → 19 (~5 phút) + Demo phần 2 (Phân mảnh, Nhân bản, Tra cứu hợp nhất & Tự trị chi nhánh)
+
+> **Nguyên tắc nói cho tự nhiên (tránh giọng đọc bài):**
+> - Không đọc nguyên văn chữ trên slide, chỉ nói ý chính và chỉ tay vào sơ đồ/ảnh.
+> - Giữ tổng thời gian trình bày slide đúng **10 phút**, dành **5 phút** chạy demo trực tiếp trên 3 laptop kết nối Tailscale để gây ấn tượng mạnh nhất.
+
+---
+
+## PHẦN 1: DƯƠNG TRUNG NGUYÊN (Trang 1 – 10 | ~5 phút)
+
+### Trang 1 — Bìa đề tài (0:00 – 0:25)
+> "Em chào thầy Thành và các bạn. Hôm nay nhóm em gồm em là **Dương Trung Nguyên** và bạn **Nguyễn Văn Tuấn** xin trình bày đồ án môn Cơ sở dữ liệu Nâng cao với đề tài: **Hệ thống các cửa hàng thương mại thiết bị vi tính**."
+
+### Trang 2 — Bài toán thực tế & Định hướng giải pháp (0:25 – 1:00)
+> "Xuất phát từ thực tế các chuỗi bán lẻ máy tính lớn như GearVN hay CellphoneS có nhiều chi nhánh ở các tỉnh thành khác nhau, nếu dồn toàn bộ dữ liệu vào một máy chủ duy nhất thì khi mạng liên tỉnh gặp sự cố, các cửa hàng sẽ bị gián đoạn bán hàng. Ngoài ra, dữ liệu ngành máy tính rất đa dạng: có dữ liệu bảng chuẩn như đơn hàng, tồn kho; dữ liệu thông số linh kiện thay đổi liên tục theo từng loại sản phẩm; và dữ liệu phi cấu trúc như nhật ký lắp ráp PC, ảnh bảo hành.
+> Vì vậy nhóm em xây dựng hệ thống theo mô hình **CSDL phân tán kết hợp hợp nhất đa mô hình** gồm 3 nút PostgreSQL 16 (1 trụ sở HQ + 2 chi nhánh TP.HCM và Hà Nội), kết hợp MongoDB 7 và MinIO S3."
+
+### Trang 3 — Tổng hợp công nghệ & công cụ sử dụng (1:00 – 1:35)
+> "Về công nghệ cốt lõi, nhóm sử dụng **PostgreSQL 16** cho dữ liệu có cấu trúc và bán cấu trúc (`JSONB`) nhờ hỗ trợ mạnh cả nhân bản logic (`Logical Replication`) lẫn truy vấn liên kết phân mảnh (`postgres_fdw`). **MongoDB 7** dùng lưu nhật ký kỹ thuật và chẩn đoán bảo hành với tìm kiếm toàn văn `$text`. **MinIO S3** dùng lưu ảnh nhị phân có khử trùng bằng mã băm `SHA-256`. Toàn bộ được đóng gói bằng **Docker** và kết nối thật giữa 3 laptop qua mạng riêng ảo **Tailscale**."
+
+### Trang 4 – 5 — Sản phẩm Web: Bán hàng, lọc thông số & Xây dựng cấu hình PC (1:35 – 2:30)
+> *(Lướt nhanh, tự nhiên, tập trung vào trải nghiệm người dùng)*
+> - **Trang 4:** "Trước khi đi sâu vào thiết kế CSDL, em xin điểm nhanh giao diện ứng dụng thực tế. Đây là trang bán hàng trực tuyến: khách hàng có thể xem sản phẩm, lọc theo giá, hãng và đặc biệt là **lọc theo thông số kỹ thuật** như dung lượng RAM, công suất nguồn, loại Socket — phía sau truy vấn trực tiếp vào cột `JSONB` có chỉ mục GIN của PostgreSQL."
+> - **Trang 5:** "Tiếp theo là công cụ **Xây dựng cấu hình PC**: người dùng chọn từng linh kiện như CPU, Mainboard, RAM, VGA, nguồn... hệ thống tự kiểm tra tương thích chân cắm, chuẩn RAM và ước tính công suất nguồn cần thiết."
+
+### Trang 6 – 7 — Trang quản trị chuỗi & Phân quyền RBAC (2:30 – 3:15)
+> - **Trang 6:** "Ở phía quản trị, nhân viên và quản lý có thể theo dõi doanh thu, tồn kho theo từng chi nhánh, tạo đơn POS và tra cứu bảo hành theo mã Serial."
+> - **Trang 7:** "Hệ thống có phân quyền theo 3 vai trò: Quản trị viên, Nhân viên bán hàng và Kỹ thuật viên. Đáng chú ý là thông tin đăng nhập mật khẩu được tách riêng ở trụ sở HQ để đảm bảo bảo mật — phần này bạn Tuấn sẽ phân tích kỹ ở slide phân mảnh dọc."
+
+### Trang 8 — Kiến trúc tổng thể 6 container dịch vụ (3:15 – 3:55)
+> *(Chỉ vào sơ đồ 3 nút)*
+> "Đi vào trọng tâm thiết kế CSDL phân tán: hệ thống gồm **3 nút PostgreSQL 16 độc lập** triển khai trên 3 máy qua Tailscale:
+> - **Máy HQ** giữ danh mục sản phẩm gốc, khách hàng, nhà cung cấp, điều chuyển kho, đồng thời chạy MongoDB và MinIO.
+> - **Máy 1 (`pg-cn1` · HCM01)** và **Máy 2 (`pg-cn2` · HN01)** là 2 shard chi nhánh, mỗi nơi tự giữ tồn kho, đơn hàng, serial và bảo hành của riêng mình. Hai chi nhánh này có tính **tự trị cục bộ** — kể cả khi máy HQ mất kết nối, chi nhánh vẫn đọc được danh mục nhân bản và tiếp tục bán hàng."
+
+### Trang 9 — Định tuyến đọc/ghi & 4 tính trong suốt phân tán (3:55 – 4:30)
+> "Về cơ chế vận hành: ghi dữ liệu danh mục đi qua HQ rồi tự động nhân bản xuống các chi nhánh; ghi đơn hàng hay bảo hành đi thẳng vào shard của chi nhánh đó; còn khi HQ cần xem báo cáo tổng toàn chuỗi thì dùng `postgres_fdw` gắn các phân mảnh từ xa vào bảng cha theo `PARTITION BY LIST (branch_id)`. Nhờ vậy ứng dụng đạt được 4 tính trong suốt: phân mảnh, vị trí, nhân bản và lỗi cục bộ."
+
+### Trang 10 — Chiến lược phân bố 16 bảng SQL, MongoDB & MinIO (4:30 – 5:00)
+> "Tổng kết chiến lược phân bố dữ liệu: nhóm chia làm 4 nhóm rõ ràng — 5 bảng danh mục chung được nhân bản từ HQ xuống 2 chi nhánh; 7 bảng nghiệp vụ phát sinh hàng ngày được phân mảnh ngang về đúng chi nhánh; 4 bảng điều phối/bảo mật giữ tại HQ; và phần tài liệu/ảnh phi cấu trúc đặt ở MongoDB + MinIO.
+> Sau đây em xin mời bạn **Tuấn** trình bày chi tiết về phân mảnh, nhân bản và cơ chế hợp nhất dữ liệu."
+
+---
+
+## PHẦN 2: NGUYỄN VĂN TUẤN (Trang 11 – 19 | ~5 phút)
+
+### Trang 11 — Phân mảnh ngang, ngang dẫn xuất & 3 quy tắc đúng đắn (5:00 – 5:55)
+> "Em chào thầy và các bạn, em là **Tuấn**, em xin tiếp tục phần thiết kế phân mảnh.
+> Về **phân mảnh ngang**, bảng `orders`, `branch_inventory`, `staff`, `purchase_orders`, `serials` và `warranties` được tách trực tiếp theo khóa `branch_id` (`1` cho TP.HCM, `2` cho Hà Nội) bằng điều kiện `CHECK` trên từng shard và `PARTITION BY LIST` trên HQ.
+> Riêng bảng chi tiết đơn hàng `order_items` áp dụng **phân mảnh ngang dẫn xuất** — tức là đi theo `branch_id` của đơn hàng cha `orders`, giúp khi JOIN đơn hàng với chi tiết đơn hàng thì 100% xử lý cục bộ trên cùng 1 máy, không tốn chi phí mạng.
+> Cách chia này thỏa đủ 3 quy tắc đúng đắn: **đầy đủ** (mọi bản ghi đều thuộc 1 shard), **tái tạo** (gộp bằng UNION qua FDW ra đúng bảng gốc) và **tách rời** (không có đơn hàng nào bị trùng giữa 2 chi nhánh)."
+
+### Trang 12 — Phân mảnh dọc 2 cấp (5:55 – 6:40)
+> "Về **phân mảnh dọc**, nhóm thiết kế ở 2 cấp độ:
+> - **Cấp 1 (bảo mật bảng SQL):** Tách bảng nhân sự thành `staff` (thông tin công việc đặt tại chi nhánh) và `staff_accounts` (mật khẩu băm `scrypt`, quyền hạn đặt tập trung tại HQ) liên kết qua `staff_id`.
+> - **Cấp 2 (tách theo bản chất dữ liệu):** Tách riêng dữ liệu chuẩn 3NF vào PostgreSQL, thông số linh kiện bán cấu trúc vào cột `JSONB`, nhật ký tự do vào MongoDB và tệp ảnh nhị phân vào MinIO."
+
+### Trang 13 — Nhân bản logic (WAL) & Vì sao chọn nhân bản (6:40 – 7:25)
+> "Nhóm chỉ nhân bản **5 bảng ít thay đổi nhưng đọc rất nhiều** (`products`, `branches`, `customers`, `suppliers`, `rbac_perms`) theo cơ chế **Logical Replication** của PostgreSQL (`PUBLICATION` tại HQ → `SUBSCRIPTION` tại CN1, CN2).
+> Lý do không dùng Physical Replication là vì Physical sao chép nguyên toàn bộ đĩa nên chi nhánh sẽ bị ở chế độ chỉ-đọc, không thể tự ghi đơn hàng. Còn Logical Replication cho phép đồng bộ đúng 5 bảng danh mục, trong khi mỗi chi nhánh vẫn tự do đọc/ghi các bảng nghiệp vụ riêng."
+
+### Trang 14 — Lưu ảnh đồng bộ 3 hệ CSDL, khử trùng SHA-256 & chống xóa nhầm (7:25 – 8:05)
+> "Chuyển sang phần **hợp nhất và dữ liệu phi cấu trúc**. Khi nhân viên tải lên một ảnh Build PC hoặc ảnh lỗi bảo hành, Backend tính mã băm `SHA-256` của tệp ảnh:
+> - Nếu ảnh đã tồn tại trong bảng `media_registry` trên PostgreSQL thì **không lưu trùng** trên MinIO mà chỉ tăng bộ đếm tham chiếu `ref_count`.
+> - Đồng thời gắn metadata và khóa logic `(entity_type, entity_id)` vào MongoDB để liên kết ngược về đúng đơn hàng hoặc phiếu bảo hành trên PostgreSQL."
+
+### Trang 15 — Hồ sơ kỹ thuật & Chỉ mục trên MongoDB 7 (8:05 – 8:40)
+> "Trên MongoDB 7, mỗi đơn Build PC, phiếu RMA hay sản phẩm có thể lưu ghi chú tự do, danh sách `tags` và kết quả chẩn đoán kỹ thuật. Nhóm tạo chỉ mục toàn văn `$text` có trọng số (ưu tiên `tags` và `title`), kết hợp tìm kiếm biểu thức chính quy cho tiếng Việt có dấu và chỉ mục `hashed` trên mã `sha256`."
+
+### Trang 16 — Cơ chế tìm kiếm song song & Hợp nhất từ 3 nguồn (8:40 – 9:15)
+> *(Chỉ vào luồng hợp nhất)*
+> "Khi người dùng nhập một từ khóa tự do — ví dụ `FurMark`, `rè quạt` hay `coil-whine` — hệ thống truy vấn đồng thời **MongoDB** (tìm trong nhật ký/tag), **PostgreSQL** (tìm sản phẩm/đơn hàng/RMA) và **MinIO** (tìm theo mã ảnh SHA-256), sau đó gộp lại theo cặp khóa `(entity_type, entity_id)` để hiển thị thành một hồ sơ hoàn chỉnh duy nhất."
+
+### Trang 17 – 18 — Kết quả tra cứu thực tế (9:15 – 9:45)
+> "Trang 17 và 18 minh họa 2 kết quả thực tế khi tra cứu từ khóa `FurMark` và triệu chứng `rè quạt`: cùng một màn hình trả về đồng thời tổng tiền/trạng thái đơn hàng từ PostgreSQL, ghi chú kỹ thuật từ MongoDB và ảnh chụp thực tế từ MinIO."
+
+### Trang 19 — Tổng kết & Chuyển sang Demo trực tiếp (9:45 – 10:00)
+> "Tóm lại, nhóm đã hoàn thiện hệ thống thương mại thiết bị vi tính đáp ứng đầy đủ kiến trúc phân tán 3 nút trên mạng thật Tailscale và hợp nhất 3 loại dữ liệu cấu trúc – bán cấu trúc – phi cấu trúc.
+> Sau đây nhóm em xin phép **Demo trực tiếp** hệ thống đang chạy trên 3 máy tính ạ."
+
+---
+
+## PHẦN 3: KỊCH BẢN DEMO TRỰC TIẾP TRÊN 3 MÁY TAILSCALE (10:00 – 15:00 | 5 phút)
+
+> **Chuẩn bị trước khi lên bảng:**
+> - Máy HQ, Máy 1 (CN1), Máy 2 (CN2) đều đã bật Tailscale và chạy Docker (`3/3 Nodes ONLINE`).
+> - Mở sẵn 2 tab trình duyệt trên Máy HQ:
+>   - Tab 1: `http://localhost:8080/shop.html` (Trang bán hàng)
+>   - Tab 2: `http://localhost:8080/admin.html` (Trang quản trị — đăng nhập sẵn `admin@techtoyou.vn`)
+
+### Bước 1 — Nguyên demo Bán hàng & Lọc bán cấu trúc JSONB (10:00 – 11:00)
+1. Mở **Tab 1 (`shop.html`)**.
+2. Chọn bộ lọc thông số kỹ thuật: VD chọn **RAM `32 GB`** hoặc **Nguồn `850W`** / **Socket `AM5`**.
+3. Chỉ vào kết quả lọc và thanh SQL hiển thị câu truy vấn `specifications @> '{"socket":"AM5"}'::jsonb` dùng chỉ mục GIN.
+   > **Lời nói:** *"Đây là phần tra cứu dữ liệu bán cấu trúc: thay vì tạo hàng chục cột rỗng cho từng loại linh kiện, thông số được lưu trong JSONB và lọc trực tiếp bằng toán tử `@>` dùng chỉ mục GIN."*
+
+### Bước 2 — Nguyên demo Cụm 3 máy thật trên Tailscale (11:00 – 12:00)
+1. Chuyển sang **Tab 2 (`admin.html`)** → mục **Giám sát cụm**.
+2. Chỉ rõ **3/3 Nodes ONLINE** với 3 IP Tailscale thật khác nhau (`pg-hq :55400`, `pg-cn1 :55401`, `pg-cn2 :55402`), trạng thái `streaming` của Logical Replication và `6 FDW Partitions`.
+3. Chạy thử **1 nút Query Demo** (`Partition Pruning` cho CN1 hoặc CN2) để cho thầy thấy `EXPLAIN ANALYZE` chỉ quét đúng 1 shard duy nhất, không quét shard còn lại.
+   > **Lời nói:** *"Thưa thầy, trên màn hình là 3 máy thật kết nối qua Tailscale. Khi em lọc đơn hàng của chi nhánh 1, kế hoạch thực thi `EXPLAIN` của PostgreSQL tự động cắt tỉa phân mảnh, chỉ đẩy truy vấn xuống đúng máy CN1."*
+
+### Bước 3 — Tuấn demo Nhân bản & Phân mảnh trực tiếp (12:00 – 13:15)
+1. **Kiểm chứng Nhân bản (HQ → CN1 & CN2):**
+   - Sang tab **Sản phẩm & Tồn kho**, sửa giá 1 sản phẩm (hoặc thêm 1 SKU demo nhanh) → quay lại tab **Giám sát cụm** bấm **Làm mới**, chỉ số `Replicated Products` ở cả `pg-cn1` và `pg-cn2` tự động cập nhật theo HQ qua WAL.
+2. **Kiểm chứng Phân mảnh ngang (Tạo đơn POS):**
+   - Bấm **Tạo đơn POS**, chọn chi nhánh **CN-HCM01** (hoặc **CN-HN01**), tạo 1 đơn hàng.
+   - Quay lại tab **Giám sát cụm** → số lượng đơn hàng (`orders`) **chỉ tăng đúng ở shard chi nhánh đó**, shard kia giữ nguyên.
+
+### Bước 4 — Tuấn demo Tra cứu Hợp nhất Phi cấu trúc (13:15 – 14:15)
+1. Vào mục **Tra cứu hợp nhất** trên `admin.html`.
+2. Bấm lần lượt 2 chip gợi ý: **`FurMark`** và **`rè quạt`** (hoặc **`coil-whine`**, **`liquid-metal`**).
+3. Chỉ rõ tốc độ phản hồi (~25–30 ms) và 3 khung dữ liệu gộp chung trên 1 thẻ kết quả:
+   - Khung trái: Dữ liệu có cấu trúc từ **PostgreSQL 3NF** (Khách hàng, tổng tiền, trạng thái, shard lưu trữ).
+   - Khung phải: Nhật ký & tag kỹ thuật từ **MongoDB 7**.
+   - Khung dưới: Ảnh hiện trường từ **MinIO S3** kèm mã băm **SHA-256**.
+
+### Bước 5 — Tuấn demo Chịu lỗi / Ngắt kết nối 1 máy thật (14:15 – 15:00) *(Điểm ăn tiền nhất!)*
+1. Trên **Máy 2 (`pg-cn2`)**, chạy `docker stop techcore-pg-cn2` (hoặc tắt mạng máy 2).
+2. Trên Máy HQ bấm **Làm mới trạng thái** ở tab **Giám sát cụm**:
+   - Giao diện lập tức báo **2/3 Nodes Hoạt động** (`pg-hq` & `pg-cn1` xanh, `pg-cn2` đỏ).
+   - Mở tab **Đơn hàng** / **Tra cứu hợp nhất** → toàn bộ hệ thống & chi nhánh 1 **vẫn hoạt động bình thường**, không bị sập web.
+3. Bật lại `docker start techcore-pg-cn2` trên Máy 2 → bấm **Làm mới** → tự động phục hồi **3/3 Nodes ONLINE**.
+   > **Lời kết:** *"Phần trình bày và demo thực tế của nhóm em xin kết thúc tại đây. Em cảm ơn thầy và các bạn đã lắng nghe, nhóm em rất mong nhận được góp ý và câu hỏi từ thầy ạ."*
+
+---
+
+## PHỤ LỤC: GỢI Ý TRẢ LỜI NHANH 4 CÂU THẦY HAY HỎI NHẤT
+
+1. **"Tra cứu dữ liệu bán cấu trúc và phi cấu trúc khác nhau thế nào trong hệ thống em?"**
+   - **Bán cấu trúc (`JSONB` trong PostgreSQL):** Dữ liệu có cặp `key-value` linh hoạt theo từng loại linh kiện (VD: CPU có `socket`, nguồn có `wattage`, RAM có `ram_gb`). Tra cứu bằng toán tử `@>` có chỉ mục **GIN (`jsonb_path_ops`)** ngay trong PostgreSQL.
+   - **Phi cấu trúc (MongoDB + MinIO):** Văn bản nhật ký tự do, chẩn đoán lỗi, ảnh nhị phân. Tra cứu bằng **MongoDB `$text` index** (tìm kiếm toàn văn có trọng số) + **mã băm `SHA-256`** đối chiếu sang tệp ảnh trên **MinIO S3**, sau đó gộp với dữ liệu 3NF từ PostgreSQL theo cặp khóa `(entity_type, entity_id)`.
+
+2. **"Em phân mảnh ngang, ngang dẫn xuất và phân mảnh dọc ở đâu?"**
+   - **Phân mảnh ngang:** 6 bảng (`orders`, `branch_inventory`, `staff`, `purchase_orders`, `serials`, `warranties`) chia theo `branch_id` (`1` = HCM01, `2` = HN01).
+   - **Phân mảnh ngang dẫn xuất:** Bảng `order_items` chia theo `branch_id` của đơn hàng cha `orders` để JOIN cục bộ tại chi nhánh.
+   - **Phân mảnh dọc:** Tách `staff` (tại chi nhánh) và `staff_accounts` (mật khẩu, quyền hạn tại HQ) qua khóa `staff_id`; và tách dữ liệu cấu trúc / bán cấu trúc / phi cấu trúc ra 3 kho chuyên biệt.
+
+3. **"Em nhân bản những bảng nào, vì sao nhân bản những bảng đó mà không nhân bản hết?"**
+   - Chỉ nhân bản **5 bảng danh mục** (`products`, `branches`, `customers`, `suppliers`, `rbac_perms`) bằng **Logical Replication** vì đây là dữ liệu **đọc nhiều – ghi ít**, cần có sẵn ở chi nhánh để chi nhánh vẫn bán hàng được khi HQ mất mạng (Local Autonomy) và JOIN nhanh không cần gọi qua mạng.
+   - **Không nhân bản** các bảng giao dịch (`orders`, `serials`, `branch_inventory`) vì ghi rất nhiều, dễ xung đột dữ liệu giữa các chi nhánh và tốn băng thông/lưu trữ.
+
+4. **"Nếu máy HQ bị tắt thì chi nhánh có bán hàng được không?"**
+   - Có. Nhờ cơ chế **Local Autonomy** (chế độ tự trị cục bộ), mỗi chi nhánh đã có sẵn bản sao 5 bảng danh mục và toàn bộ bảng tồn kho/đơn hàng của riêng mình; Backend tự động fallback đọc danh mục từ shard đang sống và ghi đơn hàng cục bộ tại chi nhánh.
