@@ -2,11 +2,11 @@
 # MÁY 3 (CHI NHÁNH 2 — HN01 · Cầu Giấy, Hà Nội)
 # Chỉ chạy Shard PostgreSQL 16 `pg-cn2` (cổng 55402).
 #
-# Cách chạy:
-#   docker compose -f docker-compose.cn2.yml up -d
+# Cách chạy (từ thư mục gốc dự án):
+#   docker compose -f deploy/docker-compose.cn2.yml up -d
 #
 # (Tùy chọn) Chạy kèm Web Backend tự trị tại chi nhánh HN01 (dù Máy 1 tắt vẫn mở web ở :8080):
-#   docker compose --env-file .env.tailscale -f docker-compose.cn2.yml --profile autonomy-web up -d --build
+#   docker compose --env-file deploy/.env.tailscale -f deploy/docker-compose.cn2.yml --profile autonomy-web up -d --build
 # =============================================================================
 
 services:
@@ -39,7 +39,7 @@ services:
 
   backend-cn2:
     profiles: ["autonomy-web"]
-    build: .
+    build: ..
     container_name: techcore-backend-cn2
     environment:
       TECHCORE_IN_DOCKER: "1"

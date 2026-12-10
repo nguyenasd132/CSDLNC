@@ -6,7 +6,7 @@
 - **Nhóm thực hiện (2 thành viên):**
   - **Thành viên 1:** Dương Trung Nguyên — `50.01.104.102` (**Trang 1 – 14** + Demo 1 & Demo 4)
   - **Thành viên 2:** Nguyễn Văn Tuấn — `50.01.104.175` (**Trang 15 – 28** + Demo 2 & Demo 3)
-- **Tệp trình chiếu:** `BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx` (**28 trang · 14 + 14**)
+- **Tệp trình chiếu:** `docs/BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx` (**28 trang · 14 + 14**)
 
 ---
 
@@ -19,11 +19,16 @@ docker compose up -d
 docker ps --format "table {{.Names}}\t{{.Status}}"
 
 # 2. Mở sẵn 3 tab trình duyệt (phóng to 110% để chữ trên máy chiếu rõ nét):
-#    - Tab 1: http://localhost:8080/              (Kênh Bán hàng & Build PC)
-#    - Tab 2: http://localhost:8080/admin.html    (Trang Quản trị · Cụm DB · Tra cứu Hợp nhất)
+#    - Tab 1: http://localhost:8080/shop.html     (Kênh Bán hàng & Build PC)
+#    - Tab 2: http://localhost:8080/index.html    (Trang Quản trị · Cụm DB · Tra cứu Hợp nhất)
 #    - Tab 3: http://localhost:9001/              (MinIO Console — đăng nhập sẵn vào bucket techcore-media)
 
-# 3. Mở sẵn 1 cửa sổ Terminal chữ to, gõ sẵn lệnh chờ (chưa nhấn Enter):
+# 3. (Hoặc) Chạy kịch bản Live Demo Slow-Mo tự động nổi bật từng thao tác (12 bước):
+python3 tests/demo_slowmo_live.py
+# Chế độ dừng chờ nhấn Enter từng bước (để người thuyết trình làm chủ nhịp nói):
+STEP_MODE=1 python3 tests/demo_slowmo_live.py
+
+# 4. Nếu demo tay: Mở sẵn 1 cửa sổ Terminal chữ to, gõ sẵn lệnh chờ (chưa nhấn Enter):
 #    docker stop techcore-pg-hq
 ```
 

@@ -4,11 +4,11 @@ Với **Tailscale**, 3 máy tính vật lý khác nhau (dù ở khác mạng Wi-
 
 | Máy | Vai trò | File Compose | Cổng mở qua Tailscale |
 |---|---|---|---|
-| **Máy 1 (HQ)** | Trụ sở chính `pg-hq` + MongoDB 7 + MinIO S3 + Web Backend | `docker-compose.hq.yml` | `55400`, `8080`, `27017`, `9000`, `9001` |
-| **Máy 2 (CN1)** | Shard Chi nhánh `HCM01` (`pg-cn1`, `branch_id = 1`) | `docker-compose.cn1.yml` | `55401` (+ tùy chọn `8080`) |
-| **Máy 3 (CN2)** | Shard Chi nhánh `HN01` (`pg-cn2`, `branch_id = 2`) | `docker-compose.cn2.yml` | `55402` (+ tùy chọn `8080`) |
+| **Máy 1 (HQ)** | Trụ sở chính `pg-hq` + MongoDB 7 + MinIO S3 + Web Backend | `deploy/docker-compose.hq.yml` | `55400`, `8080`, `27017`, `9000`, `9001` |
+| **Máy 2 (CN1)** | Shard Chi nhánh `HCM01` (`pg-cn1`, `branch_id = 1`) | `deploy/docker-compose.cn1.yml` | `55401` (+ tùy chọn `8080`) |
+| **Máy 3 (CN2)** | Shard Chi nhánh `HN01` (`pg-cn2`, `branch_id = 2`) | `deploy/docker-compose.cn2.yml` | `55402` (+ tùy chọn `8080`) |
 
-*(Nếu nhóm chỉ có **2 máy**, bạn chạy cả `docker-compose.hq.yml` và `docker-compose.cn1.yml` trên Máy 1, rồi chạy `docker-compose.cn2.yml` trên Máy 2 — đặt `TS_IP_CN1` trùng `TS_IP_HQ`.)*
+*(Nếu nhóm chỉ có **2 máy**, bạn chạy cả `deploy/docker-compose.hq.yml` và `deploy/docker-compose.cn1.yml` trên Máy 1, rồi chạy `deploy/docker-compose.cn2.yml` trên Máy 2 — đặt `TS_IP_CN1` trùng `TS_IP_HQ`.)*
 
 ---
 
@@ -45,15 +45,15 @@ Mở **PowerShell bằng quyền Administrator** trên từng máy tương ứng
 ---
 
 ## Bước 3: Khởi chạy Shard Chi nhánh trước (Máy 2 & Máy 3)
-Clone/pull code về cả 3 máy (`git pull`), sau đó khởi chạy 2 shard trước để `pg-hq` có thể kết nối tạo `postgres_fdw` và `Logical Replication`:
+Clone/pull code về cả 3 máy (`git pull`), sau đó đứng tại thư mục gốc dự án khởi chạy 2 shard trước để `pg-hq` có thể kết nối tạo `postgres_fdw` và `Logical Replication`:
 
 - **Trên Máy 2 (HCM01):**
   ```powershell
-  docker compose -f docker-compose.cn1.yml up -d
+  docker compose -f deploy/docker-compose.cn1.yml up -d
   ```
 - **Trên Máy 3 (HN01):**
   ```powershell
-  docker compose -f docker-compose.cn2.yml up -d
+  docker compose -f deploy/docker-compose.cn2.yml up -d
   ```
 
 ---
@@ -61,10 +61,10 @@ Clone/pull code về cả 3 máy (`git pull`), sau đó khởi chạy 2 shard tr
 ## Bước 4: Cấu hình IP Tailscale & Khởi chạy Máy 1 (Trụ sở HQ)
 1. Trên **Máy 1**, copy file mẫu và điền 3 IP Tailscale vừa lấy ở Bước 1:
    ```powershell
-   copy .env.tailscale.example .env.tailscale
-   notepad .env.tailscale
+   copy deploy\.env.tailscale.example deploy\.env.tailscale
+   notepad deploy\.env.tailscale
    ```
-   Ví dụ nội dung `.env.tailscale`:
+   Ví dụ nội dung `deploy/.env.tailscale`:
    ```env
    TS_IP_HQ=100.88.12.10
    TS_IP_CN1=100.88.12.11
@@ -72,7 +72,7 @@ Clone/pull code về cả 3 máy (`git pull`), sau đó khởi chạy 2 shard tr
    ```
 2. Khởi chạy Trụ sở HQ & Web Backend trên **Máy 1**:
    ```powershell
-   docker compose --env-file .env.tailscale -f docker-compose.hq.yml up -d --build
+   docker compose --env-file deploy/.env.tailscale -f deploy/docker-compose.hq.yml up -d --build
    ```
    Khi khởi động, `backend` sẽ tự động:
    - Khởi tạo bảng & dữ liệu chuẩn trên `pg-hq`, `pg-cn1` (Máy 2), `pg-cn2` (Máy 3).
@@ -88,8 +88,8 @@ Clone/pull code về cả 3 máy (`git pull`), sau đó khởi chạy 2 shard tr
 - Trong tab **Cụm Phân tán DB**, bạn sẽ thấy cả 3 node hiện **ONLINE** kèm **IP Tailscale thật** (`100.x.y.z:55400`, `100.x.y.z:55401`, `100.x.y.z:55402`) và badge **`Tailscale / Remote`**.
 
 ### Kiểm chứng Local Autonomy (Tắt hẳn Máy 1)
-Nếu muốn chứng minh **ngay cả khi tắt Máy 1 (HQ), chi nhánh ở Máy 2 vẫn bán hàng bình thường**, chạy thêm Web Backend cục bộ trên Máy 2 (có file `.env.tailscale` giống Máy 1):
+Nếu muốn chứng minh **ngay cả khi tắt Máy 1 (HQ), chi nhánh ở Máy 2 vẫn bán hàng bình thường**, chạy thêm Web Backend cục bộ trên Máy 2 (có file `deploy/.env.tailscale` giống Máy 1):
 ```powershell
-docker compose --env-file .env.tailscale -f docker-compose.cn1.yml --profile autonomy-web up -d --build
+docker compose --env-file deploy/.env.tailscale -f deploy/docker-compose.cn1.yml --profile autonomy-web up -d --build
 ```
-Khi tắt Máy 1 (`docker compose -f docker-compose.hq.yml down` hoặc ngắt mạng Máy 1), mở `http://127.0.0.1:8080/index.html` trên Máy 2 → hệ thống tự chuyển sang **`LOCAL_AUTONOMY`**, vẫn hiển thị danh mục từ bản sao cục bộ trên `pg-cn1`, vẫn cho đăng nhập khách hàng và tạo đơn hàng tại chi nhánh `HCM01`!
+Khi tắt Máy 1 (`docker compose -f deploy/docker-compose.hq.yml down` hoặc ngắt mạng Máy 1), mở `http://127.0.0.1:8080/index.html` trên Máy 2 → hệ thống tự chuyển sang **`LOCAL_AUTONOMY`**, vẫn hiển thị danh mục từ bản sao cục bộ trên `pg-cn1`, vẫn cho đăng nhập khách hàng và tạo đơn hàng tại chi nhánh `HCM01`!

@@ -357,8 +357,9 @@ def get_unstructured_record(entity_type: str, entity_id: str) -> Optional[Dict[s
 
 def seed_unstructured_defaults():
     # Seed sample binary photos into MinIO with SHA-256 deduplication
-    sample_pc = BASE_DIR / "assets" / "products" / "PC-WHITE.jpg"
-    sample_gpu = BASE_DIR / "assets" / "products" / "GPU-NV4070S.webp"
+    assets_dir = BASE_DIR / "frontend" / "assets" / "products"
+    sample_pc = assets_dir / "PC-WHITE.jpg"
+    sample_gpu = assets_dir / "GPU-NV4070S.webp"
 
     pc_upload = None
     gpu_upload = None

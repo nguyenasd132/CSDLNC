@@ -4,4 +4,7 @@ __pycache__
 *.pyc
 *.pptx
 *.md
+docs
+deploy
+database
 tests

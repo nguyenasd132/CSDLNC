@@ -356,7 +356,7 @@ def run_tests():
             page.locator('.nav-btn[data-tab="inventory"]').click()
             page.locator('.view-stock-btn[data-sku="GPU-NV4070S"]').click()
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#sku-img-upload").set_input_files(os.path.join(REPO_DIR, "assets", "products", "GPU-NV4070S.webp"))
+                page.locator("#sku-img-upload").set_input_files(os.path.join(REPO_DIR, "frontend", "assets", "products", "GPU-NV4070S.webp"))
             page.locator("#sku-gallery-grid .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
             page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
@@ -378,7 +378,7 @@ def run_tests():
             check("DH-WEB-" in page.locator("#view-container").inner_text(), "Website order synced to Admin Orders tab")
             page.locator('tr:has-text("DH-WEB-") .view-order-btn').first.click()
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#order-build-upload").set_input_files(os.path.join(REPO_DIR, "assets", "products", "PC-WHITE.jpg"))
+                page.locator("#order-build-upload").set_input_files(os.path.join(REPO_DIR, "frontend", "assets", "products", "PC-WHITE.jpg"))
             page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
             check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
             page.locator("#ship-web-order-btn").click()
@@ -415,7 +415,7 @@ def run_tests():
             page.locator('.nav-btn[data-tab="pc-templates"]').click()
             bom_before = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             with page.expect_response(lambda r: "/api/media/upload" in r.url and r.status == 200):
-                page.locator("#tpl-upload-input").set_input_files(os.path.join(REPO_DIR, "assets", "products", "PC-BLACK.jpg"))
+                page.locator("#tpl-upload-input").set_input_files(os.path.join(REPO_DIR, "frontend", "assets", "products", "PC-BLACK.jpg"))
             page.locator("#tpl-gallery-strip .img-thumb-item").nth(1).wait_for(state="visible", timeout=5000)
             check(page.locator("#tpl-gallery-strip .img-thumb-item").count() == 2, "PC template gallery strip shows uploaded photo")
             page.locator("#tpl-name").fill("PC Test RTX 5080 Phantom")

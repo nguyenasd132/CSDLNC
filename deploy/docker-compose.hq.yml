@@ -2,8 +2,8 @@
 # MÁY 1 (TRỤ SỞ HQ) — Chạy pg-hq + MongoDB 7 + MinIO S3 + FastAPI Backend
 # Kết nối tới Máy 2 (pg-cn1 HCM01) và Máy 3 (pg-cn2 HN01) qua IP Tailscale.
 #
-# Cách chạy:
-#   docker compose --env-file .env.tailscale -f docker-compose.hq.yml up -d --build
+# Cách chạy (từ thư mục gốc dự án):
+#   docker compose --env-file deploy/.env.tailscale -f deploy/docker-compose.hq.yml up -d --build
 # =============================================================================
 
 services:
@@ -68,7 +68,7 @@ services:
       - techcore-net
 
   backend:
-    build: .
+    build: ..
     container_name: techcore-backend
     environment:
       TECHCORE_IN_DOCKER: "1"

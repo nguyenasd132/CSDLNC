@@ -324,9 +324,10 @@ def api_staff_login(req: StaffLoginReq):
     return staff_login(req.identifier, req.password)
 
 
-# Serve static files cleanly (assets + HTML/CSS/JS)
-if (BASE_DIR / "assets").exists():
-    app.mount("/assets", StaticFiles(directory=str(BASE_DIR / "assets")), name="assets")
+# Serve static files cleanly (frontend/assets + HTML/CSS/JS)
+FRONTEND_DIR = BASE_DIR / "frontend"
+if (FRONTEND_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
 
 ALLOWED_STATIC = {
     "shop.html",
@@ -351,7 +352,7 @@ def root_redirect():
 @app.get("/{filename}")
 def serve_root_file(filename: str):
     if filename in ALLOWED_STATIC:
-        path = BASE_DIR / filename
+        path = FRONTEND_DIR / filename
         if path.exists():
             return FileResponse(str(path), headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="Not found")

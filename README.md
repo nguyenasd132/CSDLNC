@@ -1,34 +1,104 @@
-# TechCore Chain ERP — Hệ thống Phân tán & Quản lý Dữ liệu Hợp nhất (CSDLNC)
+# Hệ thống các cửa hàng thương mại thiết bị vi tính (Đồ án CSDL Nâng Cao — HCMUE)
 
-Hệ thống Full-stack quản lý chuỗi cửa hàng thiết bị vi tính **TechToYou (2 Chi nhánh)** theo kiến trúc **Polyglot Persistence (PostgreSQL 16 phân tán + MongoDB 7 + MinIO S3)**:
+- **GVHD:** TS. Văn Thế Thành — Trưởng bộ môn Công nghệ Giáo dục, Khoa CNTT (Trường ĐH Sư phạm TP.HCM)
+- **Nhóm thực hiện:** Dương Trung Nguyên (`50.01.104.102`) · Nguyễn Văn Tuấn (`50.01.104.175`)
+- **Trọng tâm:** Thiết kế **CSDL Phân tán** (3 nút PostgreSQL 16 + Tự trị cục bộ) & **Hợp nhất 3 loại dữ liệu** (Cấu trúc · Bán cấu trúc · Phi cấu trúc).
 
-## Kiến trúc 6 Container (`docker-compose.yml`)
+---
 
-1. **3 Node PostgreSQL 16 Phân tán (Có cấu trúc 3NF & `JSONB`)**:
-   - `pg-hq` (port `55400`): Master Catalog + `PUBLICATION pub_global_catalog` + `postgres_fdw` Declarative List Partitioning + bảng `media_registry` (`USING HASH (sha256)`).
-   - `pg-cn1` (`HCM01`, `55401`) và `pg-cn2` (`HN01`, `55402`): 2 shard vật lý độc lập với `SUBSCRIPTION sub_global_catalog`, `CHECK (branch_id = i)` và chế độ tự trị cục bộ **Local Autonomy** khi `pg-hq` ngoại tuyến.
-2. **MongoDB 7 (`techcore-mongodb`, port `27017` — Bán cấu trúc & Văn bản linh hoạt)**:
-   - Lưu nhật ký lắp ráp/stress test Build PC, lịch sử chẩn đoán RMA, tags kỹ thuật (`unstructured_records`) và metadata ảnh (`media_assets`).
-   - Đánh chỉ mục Weighted `$text` (`unstructured_fts_idx`), Compound, Multikey (`tags`), và **Hashed** (`{ sha256: "hashed" }`).
-3. **MinIO S3 (`techcore-minio`, API port `9000`, Console port `9001` — Phi cấu trúc nhị phân)**:
-   - Lưu ảnh Build PC thực tế, ảnh linh kiện, ảnh lỗi RMA trong bucket `techcore-media`.
-   - Áp dụng **SHA-256 Content-Addressable Hashing** (`objects/sha256/<prefix>/<sha256>.<ext>`) + **Reference Counting** để chống lưu trùng nội dung file.
-4. **FastAPI Unified Backend (`techcore-backend`, port `8080`) + Web Storefront & Admin ERP**:
-   - API hợp nhất: `/api/media/upload`, `/api/media/hash/{sha256}`, `/api/unstructured/record`, `/api/unified/search`, `/api/cluster/status`, `/api/cluster/query-demo`, `/api/bridge/*`.
-   - Giao diện Admin ERP bổ sung tab **`Tra cứu Hợp nhất`** (tìm kiếm đồng thời MongoDB `$text` + MinIO `SHA-256` + PostgreSQL `pg_trgm`/3NF) và tab **`Cụm Phân tán DB`**.
+## Cấu trúc thư mục dự án
 
-## Khởi chạy & Kiểm thử
+```text
+CSDLNC/
+├── backend/                     # Dịch vụ điều phối API & CSDL (FastAPI, PostgreSQL, MongoDB, MinIO)
+│   ├── bootstrap.py             # Khởi tạo cụm 3 nút PostgreSQL, FDW, Partitioning, Logical Replication
+│   ├── config.py                # Cấu hình môi trường (Docker / Tailscale / Local)
+│   ├── db.py                    # Kết nối PostgreSQL phân tán
+│   ├── main.py                  # REST API & phục vụ giao diện từ frontend/
+│   ├── seed_data.py             # Dữ liệu mẫu chuỗi 2 chi nhánh (HCM01, HN01)
+│   ├── service.py               # Nghiệp vụ phân tán, định tuyến, Local Autonomy, điều chuyển 2 pha
+│   └── unstructured.py          # MongoDB 7 (8 chỉ mục) + MinIO S3 (SHA-256 & RefCount) + Unified Search
+├── frontend/                    # Giao diện Web Storefront, Build PC & Quản trị ERP
+│   ├── assets/                  # Hình ảnh sản phẩm & giao diện
+│   ├── shop.html                # Kênh bán hàng trực tuyến (Trang chủ)
+│   ├── product.html             # Chi tiết sản phẩm (tồn kho 2 chi nhánh + thông số JSONB)
+│   ├── build-pc.html            # Xây dựng cấu hình PC 8 linh kiện (kiểm tra tương thích JSONB)
+│   ├── cart.html                # Giỏ hàng & Thanh toán định tuyến chi nhánh
+│   ├── account.html             # Tài khoản khách hàng & theo dõi đơn
+│   ├── index.html               # Trang Quản trị chuỗi ERP (Cụm Phân tán DB & Tra cứu Hợp nhất)
+│   └── *.js, *.css              # Logic & giao diện Frontend
+├── database/                    # Kịch bản SQL thiết kế lược đồ & truy vấn tham chiếu
+│   ├── database_setup.sql
+│   ├── seed_data_and_queries.sql
+│   ├── schema_postgresql.sql
+│   └── schema_sqlserver.sql
+├── deploy/                      # Cấu hình triển khai phân tán thật 3 máy qua Tailscale VPN
+│   ├── docker-compose.hq.yml    # Máy 1: Trụ sở HQ (pg-hq + MongoDB + MinIO + Web/API)
+│   ├── docker-compose.cn1.yml   # Máy 2: Chi nhánh TP.HCM (pg-cn1)
+│   ├── docker-compose.cn2.yml   # Máy 3: Chi nhánh Hà Nội (pg-cn2)
+│   ├── .env.tailscale.example   # Mẫu khai báo IP Tailscale 3 máy
+│   └── TAILSCALE_SETUP.md       # Hướng dẫn chi tiết triển khai 3 máy qua Tailscale
+├── docs/                        # Slide báo cáo & tài liệu thuyết trình
+│   ├── BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx   # Slide chính thức 28 trang (14 + 14)
+│   ├── KichBan_ThuyetTrinh_15Phut.md            # Kịch bản thuyết trình 2 người + Live Demo
+│   ├── BAO_CAO_CSDLNC_HE_THONG_VI_TINH.md       # Báo cáo chi tiết đồ án
+│   └── template_hcmue.pptx                      # Mẫu slide HCMUE
+├── tests/                       # Bộ kiểm thử tự động & kịch bản Live Demo Slow-Mo
+│   ├── demo_slowmo_live.py      # ★ Live Demo Slow-Mo 12 bước (HUD thuyết minh + Spotlight + Step Mode)
+│   ├── test_distributed_slowmo.py               # Kiểm chứng CSDL phân tán & Tự trị cục bộ (25 checks)
+│   ├── test_polyglot_demo.py                    # Kiểm chứng Hợp nhất 3 kho & SHA-256 (13 checks)
+│   └── e2e.py                                   # Kiểm thử toàn diện End-to-End (8 kịch bản)
+├── Dockerfile
+├── docker-compose.yml           # Khởi chạy toàn bộ 6 container dịch vụ trên 1 máy
+└── requirements.txt
+```
 
+---
+
+## Kiến trúc 6 Container dịch vụ (`docker-compose.yml`)
+
+1. **3 nút PostgreSQL 16 Phân tán (Dữ liệu có cấu trúc 3NF & `JSONB`):**
+   - `techcore-pg-hq` (`:55400`): Danh mục gốc + `PUBLICATION pub_global_catalog` (WAL) + `postgres_fdw` Declarative List Partitioning + bảng `media_registry` (`USING HASH (sha256)`).
+   - `techcore-pg-cn1` (`HCM01`, `:55401`) & `techcore-pg-cn2` (`HN01`, `:55402`): 2 nút chi nhánh phân mảnh ngang theo `branch_id`, nhận nhân bản Logic `SUBSCRIPTION` và tự vận hành **Tự trị cục bộ (Local Autonomy)** khi ngắt Trụ sở.
+2. **MongoDB 7 (`techcore-mongodb`, `:27017` — Dữ liệu bán cấu trúc):**
+   - Lưu nhật ký lắp ráp/stress test, chẩn đoán RMA, thẻ kỹ thuật (`unstructured_records`) và siêu dữ liệu ảnh (`media_assets`) với 8 chỉ mục (`$text` có trọng số giữ dấu tiếng Việt, Compound, Multikey, Hashed `O(1)`).
+3. **MinIO S3 (`techcore-minio`, API `:9000`, Console `:9001` — Dữ liệu phi cấu trúc):**
+   - Lưu ảnh Build PC, ảnh linh kiện, ảnh lỗi RMA trong bucket `techcore-media`, định địa chỉ theo vân tay `SHA-256` kèm **Đếm tham chiếu (Reference Counting)** chống lưu trùng.
+4. **Dịch vụ điều phối & Web (`techcore-backend`, `:8080`):**
+   - Kênh bán hàng: `http://localhost:8080/shop.html`
+   - Trang Quản trị ERP (Cụm Phân tán DB & Tra cứu Hợp nhất): `http://localhost:8080/index.html`
+
+---
+
+## Hướng dẫn khởi chạy & Live Demo
+
+### 1. Khởi chạy 6 container (Docker)
 ```bash
-# Khởi chạy toàn bộ 6 container (3 PostgreSQL + MongoDB + MinIO + FastAPI Web)
 docker compose up -d --build
+```
+*(Triển khai phân tán thật trên 3 máy tính qua Tailscale VPN: xem hướng dẫn tại [`deploy/TAILSCALE_SETUP.md`](deploy/TAILSCALE_SETUP.md).)*
 
-# Chạy bộ kiểm thử tự động End-to-End (8 kịch bản)
-python3 tests/e2e.py
+### 2. Chạy Live Demo Slow-Mo (12 bước trực quan cho báo cáo)
+Chỉ cần cài `playwright` (`pip install playwright && playwright install chromium`):
+```bash
+# Chạy tự động chậm rãi, có bảng HUD thuyết minh & viền sáng từng thao tác:
+python3 tests/demo_slowmo_live.py
 
-# Chạy demo Slow-Mo phân tán & Local Autonomy
+# Chế độ dừng từng bước (nhấn Enter để sang bước tiếp theo khi thuyết trình):
+STEP_MODE=1 python3 tests/demo_slowmo_live.py
+
+# Tùy chỉnh trên Windows PowerShell:
+$env:STEP_MODE="1"; python tests/demo_slowmo_live.py
+```
+
+### 3. Chạy các bộ kiểm thử chuyên sâu khác
+```bash
+# Kiểm chứng phân tán CSDL & Local Autonomy (25 checks — cần thêm psycopg2-binary)
 python3 tests/test_distributed_slowmo.py
 
-# Chạy demo Slow-Mo hợp nhất 3 loại dữ liệu & tìm kiếm phi cấu trúc
+# Kiểm chứng hợp nhất 3 loại dữ liệu & khử trùng SHA-256 (13 checks)
 python3 tests/test_polyglot_demo.py
+
+# Kiểm thử End-to-End toàn bộ ứng dụng (8 kịch bản)
+python3 tests/e2e.py
 ```

@@ -797,8 +797,9 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception:
         hq_online = False
 
-    # 7. Distribute Sharded Tables to each Branch Node pg-cn1..pg-cn5
+    # 7. Distribute Sharded Tables to each Branch Node pg-cn1..pg-cn2
     has_full_orders = isinstance(payload.get("orders"), list)
+    deleted_skus = set(payload.get("deletedSkus") or [])
     inv_map = payload.get("inventory") or {}
     staff_list = payload.get("staff") if isinstance(payload.get("staff"), list) else None
     staff_roles = payload.get("staffRoles") or {}

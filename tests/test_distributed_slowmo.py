@@ -319,6 +319,7 @@ def verify_ui_slowmo(base_url: str, check):
         )
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="fdw_global"]').click()
+        page.locator("#view-container").get_by_text("GROUP BY branch_id").wait_for(state="visible", timeout=5000)
         pause()
         fdw_txt = page.locator("#view-container").inner_text()
         check(
