@@ -666,6 +666,25 @@ def unified_search(
                     if "PostgreSQL (Shard)" not in ent["matchSources"]:
                         ent["matchSources"].append("PostgreSQL (Shard)")
 
+    # Load all non-deleted PostgreSQL products so seeded products always have full structured fields
+    pg_products_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        with connect_hq() as hq:
+            for row in fetch_all(
+                hq,
+                "SELECT sku, name, category, brand, price, image FROM products WHERE NOT is_deleted",
+            ):
+                pg_products_map[row["sku"]] = {
+                    "sku": row["sku"],
+                    "name": row["name"],
+                    "category": row["category"],
+                    "brand": row["brand"],
+                    "price": int(row["price"]) if row.get("price") is not None else 0,
+                    "image": row.get("image") or "assets/products/PC-BLACK.jpg",
+                }
+    except Exception:
+        pass
+
     # Enrich each entry with PG + MinIO + Mongo
     results = []
     for (etype, eid), ent in records_by_key.items():
@@ -705,6 +724,7 @@ def unified_search(
                 ent["structured"] = {
                     "status": o.get("status"),
                     "orderType": o.get("orderType"),
+                    "customerId": o.get("customerId"),
                     "customerName": cust.get("name") or o.get("customerId") or "Khách lẻ",
                     "total": int(total),
                     "itemCount": len(o.get("items") or []),
@@ -722,21 +742,24 @@ def unified_search(
                     "serial": w.get("serial"),
                     "issue": w.get("issue"),
                     "status": w.get("status"),
+                    "customerId": w.get("customerId"),
                     "customerName": cust.get("name") or w.get("customerId"),
                     "receivedDate": w.get("receivedDate"),
                 }
                 if not any("PostgreSQL" in s for s in ent["matchSources"]):
                     ent["matchSources"].append("PostgreSQL (3NF)")
         elif etype == "product":
-            p = prods_by_sku.get(eid)
+            p = prods_by_sku.get(eid) or pg_products_map.get(eid)
             if p:
                 inv_row = inv_map.get(eid) or {}
                 ent["title"] = p.get("name") or ent["title"]
                 ent["structured"] = {
                     "sku": eid,
+                    "name": p.get("name") or ent["title"],
                     "category": p.get("category"),
                     "brand": p.get("brand"),
                     "price": p.get("price"),
+                    "image": p.get("image") or (pg_products_map.get(eid) or {}).get("image") or "assets/products/PC-BLACK.jpg",
                     "totalStock": sum(inv_row.values()),
                     "branchStock": inv_row,
                 }
@@ -750,6 +773,95 @@ def unified_search(
         "query": kw,
         "count": len(results),
         "results": results[:30],
+    }
+
+
+def customer_safe_search(
+    q: str = "",
+    scope: str = "public",
+    customer_id: str = "",
+    bridge_state: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Safe customer-facing unstructured & unified search with strict privacy isolation:
+    - scope='public': searches ONLY public product records (entity_type='product'),
+      never exposing internal orders, RMA tickets, serials, or other customers' data.
+    - scope='personal': requires a valid logged-in customer_id and strictly filters
+      results to ONLY orders and RMA warranties owned by that customer_id.
+    """
+    clean_scope = (scope or "public").strip().lower()
+    kw = (q or "").strip()
+    state = bridge_state or {}
+
+    if clean_scope == "personal":
+        cid = (customer_id or "").strip()
+        if not cid:
+            return {
+                "ok": False,
+                "scope": "personal",
+                "privacyEnforced": True,
+                "query": kw,
+                "count": 0,
+                "results": [],
+                "message": "Yêu cầu đăng nhập để tra cứu hồ sơ kỹ thuật cá nhân.",
+            }
+
+        owned_orders = {o["id"] for o in (state.get("orders") or []) if o.get("customerId") == cid and o.get("id")}
+        owned_warranties = {w["id"] for w in (state.get("warranties") or []) if w.get("customerId") == cid and w.get("id")}
+
+        if not owned_orders and not owned_warranties:
+            return {
+                "ok": True,
+                "scope": "personal",
+                "customerId": cid,
+                "privacyEnforced": True,
+                "query": kw,
+                "count": 0,
+                "results": [],
+            }
+
+        raw = unified_search(q=kw, branch_code="ALL", entity_type="ALL", bridge_state=state)
+        filtered = []
+        for item in raw.get("results") or []:
+            et = item.get("entityType")
+            eid = item.get("entityId")
+            if (et == "order" and eid in owned_orders) or (et == "warranty" and eid in owned_warranties):
+                # Strip internal staff author code before returning to customer
+                un = item.get("unstructured")
+                if isinstance(un, dict):
+                    un = {k: v for k, v in un.items() if k != "author"}
+                    item = {**item, "unstructured": un}
+                filtered.append(item)
+
+        return {
+            "ok": True,
+            "scope": "personal",
+            "customerId": cid,
+            "privacyEnforced": True,
+            "query": kw,
+            "count": len(filtered),
+            "results": filtered[:20],
+        }
+
+    # Default: strict public scope (products ONLY)
+    raw = unified_search(q=kw, branch_code="ALL", entity_type="product", bridge_state=state)
+    pub_results = []
+    for item in raw.get("results") or []:
+        if item.get("entityType") != "product":
+            continue
+        un = item.get("unstructured")
+        if isinstance(un, dict):
+            un = {k: v for k, v in un.items() if k != "author"}
+            item = {**item, "unstructured": un}
+        pub_results.append(item)
+
+    return {
+        "ok": True,
+        "scope": "public",
+        "privacyEnforced": True,
+        "query": kw,
+        "count": len(pub_results),
+        "results": pub_results[:12],
     }
 
 

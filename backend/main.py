@@ -27,6 +27,7 @@ from backend.service import (
     update_customer_profile,
 )
 from backend.unstructured import (
+    customer_safe_search,
     ensure_unstructured_ready,
     get_media_stream,
     get_unstructured_record,
@@ -236,6 +237,13 @@ def api_unified_search(q: str = "", branch: str = "ALL", entity_type: str = "ALL
     _ensure_ready()
     bridge = get_bridge_state()
     return unified_search(q=q, branch_code=branch, entity_type=entity_type, bridge_state=bridge)
+
+
+@app.get("/api/customer/search")
+def api_customer_safe_search(q: str = "", scope: str = "public", customer_id: str = ""):
+    _ensure_ready()
+    bridge = get_bridge_state()
+    return customer_safe_search(q=q, scope=scope, customer_id=customer_id, bridge_state=bridge)
 
 
 class CustomerRegisterRequest(BaseModel):

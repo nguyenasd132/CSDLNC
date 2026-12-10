@@ -1093,16 +1093,55 @@ function initStoreShell(options = {}) {
     btn.onclick = (e) => { e.preventDefault(); openTrackOrdersModal(); };
   });
 
+  async function storeCustomerSearch(q, scope = 'public', customerId = '') {
+    if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+      return { ok: false, results: [] };
+    }
+    try {
+      const params = new URLSearchParams({ q: q || '', scope: scope || 'public' });
+      if (customerId) params.set('customer_id', customerId);
+      const res = await fetch('/api/customer/search?' + params.toString(), { cache: 'no-store' });
+      if (!res.ok) return { ok: false, results: [] };
+      return await res.json();
+    } catch (_) {
+      return { ok: false, results: [] };
+    }
+  }
+  window.storeCustomerSearch = storeCustomerSearch;
+
   // Global live search droplist (shared across shop.html, product.html, build-pc.html, cart.html)
   const searchForm = document.getElementById('header-search-form');
   const searchInput = document.getElementById('header-search-input');
   const searchCat = document.getElementById('header-search-cat');
   const searchDropdown = document.getElementById('search-dropdown');
   const searchResultsList = document.getElementById('search-results-list');
+  let _pubSearchSeq = 0;
+  let _pubSearchTimer = null;
+
+  function renderSearchItemRow(p, unstructuredSnippet = '') {
+    const qty = totalStock(p.sku);
+    return `
+      <a href="product.html?sku=${encodeURIComponent(p.sku)}" class="search-result-item">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+          <img src="${p.image}" alt="${p.name}" class="search-result-thumb" />
+          <div style="min-width:0;">
+            <div class="fw-600" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</div>
+            <div class="mono muted">${p.sku} · ${p.category}${unstructuredSnippet ? ' · <span style="color:#0369A1;font-weight:700;">MongoDB $text</span>' : ''}</div>
+            ${unstructuredSnippet ? `<div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${unstructuredSnippet}</div>` : ''}
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div class="fw-600 tabular" style="font-size:14px;color:var(--primary);">${fmtVND(p.price)}</div>
+          <span style="font-size:11px;font-weight:600;color:${qty > 0 ? 'var(--success)' : 'var(--warning)'};">${qty > 0 ? 'Còn hàng' : 'Đặt trước'}</span>
+        </div>
+      </a>
+    `;
+  }
 
   function renderSearchDropdown(queryText) {
     if (!searchResultsList) return;
-    const kw = (queryText || '').trim().toLowerCase();
+    const rawKw = (queryText || '').trim();
+    const kw = rawKw.toLowerCase();
     const cat = searchCat ? searchCat.value : 'ALL';
     const hits = getAllProducts().filter(p => {
       const matchCat = cat === 'ALL' || p.category === cat;
@@ -1112,25 +1151,52 @@ function initStoreShell(options = {}) {
     }).slice(0, 6);
 
     searchResultsList.innerHTML = hits.length === 0
-      ? `<div class="muted text-center" style="padding:18px;">Không tìm thấy sản phẩm phù hợp với "${queryText}".</div>`
-      : hits.map(p => {
-        const qty = totalStock(p.sku);
-        return `
-          <a href="product.html?sku=${encodeURIComponent(p.sku)}" class="search-result-item">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <img src="${p.image}" alt="${p.name}" class="search-result-thumb" />
-              <div style="min-width:0;">
-                <div class="fw-600" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</div>
-                <div class="mono muted">${p.sku} · ${p.category}</div>
-              </div>
-            </div>
-            <div style="text-align:right;flex-shrink:0;">
-              <div class="fw-600 tabular" style="font-size:14px;color:var(--primary);">${fmtVND(p.price)}</div>
-              <span style="font-size:11px;font-weight:600;color:${qty > 0 ? 'var(--success)' : 'var(--warning)'};">${qty > 0 ? 'Còn hàng' : 'Đặt trước'}</span>
-            </div>
-          </a>
-        `;
-      }).join('');
+      ? `<div class="muted text-center" style="padding:18px;">${kw.length >= 2 ? 'Đang tìm thêm trong mô tả & hồ sơ kỹ thuật sản phẩm...' : `Không tìm thấy sản phẩm phù hợp với "${queryText}".`}</div>`
+      : hits.map(p => renderSearchItemRow(p)).join('');
+
+    if (_pubSearchTimer) clearTimeout(_pubSearchTimer);
+    const reqSeq = ++_pubSearchSeq;
+    if (kw.length >= 2) {
+      _pubSearchTimer = setTimeout(async () => {
+        const res = await storeCustomerSearch(rawKw, 'public');
+        if (reqSeq !== _pubSearchSeq || !searchResultsList) return;
+        const remoteItems = (res && Array.isArray(res.results)) ? res.results : [];
+        const existingSkus = new Set(hits.map(h => h.sku));
+        const extraRows = [];
+        for (const r of remoteItems) {
+          if (r.entityType !== 'product') continue;
+          const st = r.structured || {};
+          const sku = st.sku || r.entityId;
+          const localP = findProduct(sku) || {
+            sku,
+            name: st.name || r.title || sku,
+            category: st.category || 'Sản phẩm',
+            price: st.price || 0,
+            image: st.image || 'assets/products/PC-BLACK.jpg'
+          };
+          if (cat !== 'ALL' && localP.category !== cat) continue;
+          const snippet = (r.unstructured && (r.unstructured.summary || r.unstructured.notes)) || '';
+          if (existingSkus.has(sku)) continue;
+          existingSkus.add(sku);
+          extraRows.push(renderSearchItemRow(localP, snippet));
+        }
+
+        const baseHtml = hits.map(p => {
+          const matchedRemote = remoteItems.find(r => (r.structured?.sku || r.entityId) === p.sku && r.unstructured);
+          const snippet = matchedRemote ? (matchedRemote.unstructured.summary || '') : '';
+          return renderSearchItemRow(p, snippet);
+        }).join('');
+
+        if (!baseHtml && !extraRows.length) {
+          searchResultsList.innerHTML = `<div class="muted text-center" style="padding:18px;">Không tìm thấy sản phẩm phù hợp với "${queryText}".</div>`;
+        } else {
+          const divider = extraRows.length
+            ? `<div class="muted" style="font-size:11px;font-weight:700;padding:6px 12px;background:var(--surface-low);border-top:1px solid var(--border);border-bottom:1px solid var(--border);">KHỚP MÔ TẢ &amp; HỒ SƠ KỸ THUẬT CÔNG KHAI (MONGODB $TEXT)</div>`
+            : '';
+          searchResultsList.innerHTML = baseHtml + divider + extraRows.join('');
+        }
+      }, 150);
+    }
   }
 
   if (searchInput && searchDropdown) {

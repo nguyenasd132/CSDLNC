@@ -233,6 +233,7 @@
         { id: 'overview', icon: 'dashboard', label: 'Tổng quan' },
         { id: 'orders', icon: 'receipt_long', label: 'Lịch sử đơn hàng' },
         { id: 'warranty', icon: 'verified_user', label: 'Tra cứu bảo hành' },
+        { id: 'records', icon: 'document_scanner', label: 'Hồ sơ kỹ thuật & Ảnh' },
         { id: 'tiers', icon: 'workspace_premium', label: 'Quyền lợi hạng thành viên' },
         { id: 'account', icon: 'manage_accounts', label: 'Thông tin & Địa chỉ mặc định' }
       ];
@@ -242,6 +243,10 @@
       let orderFilter = 'all';
       let orderQuery = '';
       let warrantyQuery = '';
+      let personalRecordQuery = '';
+      let personalRecordResults = null;
+      let personalRecordLoading = false;
+      let personalRecordOwner = null;
       let profileSaved = false;
       let remoteProfile = null;
       let remoteFetchedFor = null;
@@ -365,6 +370,7 @@
         if (tab === 'overview') panelOverview(panel, cust, orders);
         else if (tab === 'orders') panelOrders(panel, orders);
         else if (tab === 'warranty') panelWarranty(panel, serials);
+        else if (tab === 'records') panelRecords(panel, cust);
         else if (tab === 'tiers') panelTiers(panel, cust, tier);
         else panelAccount(panel, cust);
       }
@@ -584,6 +590,141 @@
         draw();
       }
 
+      async function runPersonalRecordSearch(cust, queryText) {
+        if (!cust || !cust.id) return;
+        personalRecordQuery = (queryText || '').trim();
+        personalRecordOwner = cust.id;
+        personalRecordLoading = true;
+        renderPersonalRecordResults(cust);
+        const data = typeof window.storeCustomerSearch === 'function'
+          ? await window.storeCustomerSearch(personalRecordQuery, 'personal', cust.id)
+          : { ok: false, results: [] };
+        if (getSessionCustomer()?.id !== cust.id) return;
+        personalRecordLoading = false;
+        personalRecordResults = data;
+        renderPersonalRecordResults(cust);
+      }
+
+      function renderPersonalRecordResults(cust) {
+        const box = document.getElementById('cust-records-list');
+        if (!box) return;
+        if (personalRecordLoading) {
+          box.innerHTML = '<div class="acc-card muted" style="padding:24px;text-align:center;">Đang truy vấn hợp nhất PostgreSQL + MongoDB 7 + MinIO S3 trong phạm vi tài khoản của bạn...</div>';
+          return;
+        }
+        const items = (personalRecordResults && Array.isArray(personalRecordResults.results)) ? personalRecordResults.results : [];
+        if (!items.length) {
+          box.innerHTML = `
+            <div class="acc-card muted" style="padding:26px;text-align:center;">
+              ${personalRecordQuery
+                ? `Không tìm thấy hồ sơ kỹ thuật / ảnh thuộc tài khoản <strong>${esc(cust.id)}</strong> khớp từ khóa "<strong>${esc(personalRecordQuery)}</strong>".<br/><span style="font-size:12px;">(Hồ sơ của khách hàng khác được ẩn hoàn toàn để bảo mật.)</span>`
+                : 'Tài khoản của bạn hiện chưa có nhật ký lắp ráp hoặc biên bản bảo hành nào.'}
+            </div>`;
+          return;
+        }
+        box.innerHTML = items.map(r => {
+          const st = r.structured || {};
+          const un = r.unstructured || null;
+          const media = Array.isArray(r.media) ? r.media : [];
+          const isW = r.entityType === 'warranty';
+          const badgeLbl = isW ? 'Phiếu bảo hành RMA' : 'Đơn hàng & Build PC';
+          return `
+            <article class="acc-card cust-record-card" data-eid="${esc(r.entityId)}" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                    <span class="badge ${isW ? 'badge-warning' : 'badge-info'}">${badgeLbl}</span>
+                    <span class="mono fw-600" style="color:#0369A1;">#${esc(r.entityId)}</span>
+                    <span class="badge badge-neutral">CN ${esc(r.branch || 'HCM01')}</span>
+                    ${st.status ? `<span class="badge ${statusCls(st.status)}">${esc(st.status)}</span>` : ''}
+                  </div>
+                  <div class="fw-600" style="font-size:15px;">${esc(r.title || r.entityId)}</div>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${esc(src)}</span>`).join('')}
+                </div>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;" class="muted">
+                ${st.date ? `<span>Ngày đặt: <strong>${esc(st.date)}</strong></span>` : ''}
+                ${st.total ? `<span>Tổng tiền: <strong style="color:var(--primary);">${fmtVND(st.total)}</strong></span>` : ''}
+                ${st.serial ? `<span>Serial: <strong class="mono">${esc(st.serial)}</strong></span>` : ''}
+                ${st.receivedDate ? `<span>Tiếp nhận: <strong>${esc(st.receivedDate)}</strong></span>` : ''}
+              </div>
+              ${un ? `
+                <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);display:flex;flex-direction:column;gap:5px;">
+                  ${un.summary ? `<div class="fw-600" style="font-size:13px;">${esc(un.summary)}</div>` : ''}
+                  ${un.notes ? `<div class="muted" style="font-size:12.5px;line-height:1.45;">${esc(un.notes)}</div>` : ''}
+                  ${un.diagnostics ? `<div style="font-size:12px;color:#0369A1;">Chẩn đoán: ${esc(un.diagnostics.symptom || '')}${un.diagnostics.solution ? ' → ' + esc(un.diagnostics.solution) : ''}</div>` : ''}
+                  ${Array.isArray(un.tags) && un.tags.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;">${un.tags.map(t => `<span class="badge badge-neutral" style="font-size:11px;">#${esc(t)}</span>`).join('')}</div>` : ''}
+                </div>
+              ` : ''}
+              ${media.length ? `
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  ${media.map(m => `
+                    <a href="${esc(m.url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:inherit;background:var(--surface-card);max-width:100%;">
+                      <img src="${esc(m.url)}" alt="${esc(m.caption || 'Ảnh kỹ thuật')}" style="width:52px;height:52px;object-fit:cover;border-radius:6px;flex-shrink:0;" />
+                      <div style="min-width:0;">
+                        <div class="fw-600" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${esc(m.caption || 'Ảnh bàn giao / bảo hành')}</div>
+                        <div class="mono muted" style="font-size:10.5px;">SHA-256: ${esc((m.sha256 || '').slice(0, 12))}…</div>
+                      </div>
+                    </a>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </article>`;
+        }).join('');
+      }
+
+      function panelRecords(panel, cust) {
+        const chips = ['12VHPWR', '3DMark', 'FurMark', 'rè quạt'];
+        panel.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="acc-card" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="acc-card-head">
+                <div>
+                  <h2 style="margin:0;font-size:18px;font-weight:600;">Tra cứu hồ sơ kỹ thuật &amp; ảnh bàn giao của bạn</h2>
+                  <p class="muted" style="margin:4px 0 0;font-size:12.5px;">
+                    Tìm toàn văn tiếng Việt trong nhật ký lắp ráp, đo nhiệt, biên bản bảo hành (MongoDB 7) &amp; ảnh thực tế (MinIO S3).
+                  </p>
+                </div>
+                <span class="badge badge-success" style="white-space:nowrap;">Phạm vi riêng tư · ${esc(cust.id)}</span>
+              </div>
+              <form id="cust-records-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div class="acc-search-wrap" style="flex:1 1 240px;">
+                  <span class="material-symbols-outlined">search</span>
+                  <input id="cust-unstructured-q" type="search" class="text-input" value="${esc(personalRecordQuery)}" placeholder="VD: 12VHPWR, 3DMark, đi dây, nhiệt độ, mã đơn..." />
+                </div>
+                <button id="cust-unstructured-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu hồ sơ</button>
+              </form>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span class="muted" style="font-size:12px;">Gợi ý:</span>
+                ${chips.map(c => `<button type="button" class="acc-chip cust-rec-chip" data-rq="${esc(c)}">${esc(c)}</button>`).join('')}
+                <button type="button" class="acc-chip cust-rec-chip" data-rq="">Tất cả hồ sơ của tôi</button>
+              </div>
+            </div>
+            <div id="cust-records-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+          </div>`;
+
+        document.getElementById('cust-records-form').onsubmit = (e) => {
+          e.preventDefault();
+          runPersonalRecordSearch(cust, document.getElementById('cust-unstructured-q').value);
+        };
+        panel.querySelectorAll('.cust-rec-chip').forEach(btn => {
+          btn.onclick = () => {
+            const val = btn.dataset.rq || '';
+            const inp = document.getElementById('cust-unstructured-q');
+            if (inp) inp.value = val;
+            runPersonalRecordSearch(cust, val);
+          };
+        });
+
+        if (personalRecordOwner !== cust.id || personalRecordResults === null) {
+          runPersonalRecordSearch(cust, personalRecordQuery);
+        } else {
+          renderPersonalRecordResults(cust);
+        }
+      }
+
       function panelTiers(panel, cust, tier) {
         const perks = {
           'Bạc': ['Từ 15 triệu', 'Miễn phí giao hàng tiêu chuẩn và giảm 1% khi mua Gaming Gear.', 'badge-neutral'],
@@ -653,7 +794,13 @@
         };
       }
 
-      window.addEventListener('tty-auth-change', () => { remoteFetchedFor = null; render(); });
+      window.addEventListener('tty-auth-change', () => {
+        remoteFetchedFor = null;
+        personalRecordResults = null;
+        personalRecordOwner = null;
+        personalRecordQuery = '';
+        render();
+      });
       initStoreShell({ onHydrated: () => { if (tab !== 'account' && !(document.activeElement && document.activeElement.closest('#acc-panel'))) render(true); } });
       render();
     })();
