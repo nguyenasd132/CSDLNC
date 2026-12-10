@@ -18,41 +18,41 @@
 
 ### Sơ đồ phân vai 3 máy tính (tách riêng HQ, Máy 1, Máy 2)
 
-| Máy | Vai trò | Container chạy | Cổng mở |
-| :--- | :--- | :--- | :--- |
-| **Máy HQ** | Trụ sở chính + Web | `pg-hq`, `mongodb`, `minio`, `backend` | `55400`, `8080`, `27017`, `9000` |
-| **Máy 1 (CN1 · HCM01)** | Chi nhánh TP.HCM | Chỉ `pg-cn1` | `55401` |
-| **Máy 2 (CN2 · HN01)** | Chi nhánh Hà Nội (`100.78.213.70`) | Chỉ `pg-cn2` | `55402` |
+| Máy | Vai trò | IP Tailscale | Container chạy | Cổng mở |
+| :--- | :--- | :--- | :--- | :--- |
+| **Máy HQ** | Trụ sở chính + Web | `100.115.111.126` | `pg-hq`, `mongodb`, `minio`, `backend` | `55400`, `8080`, `27017`, `9000` |
+| **Máy 1 (CN1 · HCM01)** | Chi nhánh TP.HCM | `100.78.213.70` | Chỉ `pg-cn1` | `55401` |
+| **Máy 2 (CN2 · HN01)** | Chi nhánh Hà Nội | `<IP_TAILSCALE_MAY_2>` | Chỉ `pg-cn2` | `55402` |
 
-### Bước 0.1 — Kiểm tra Tailscale & lấy IP trên cả 3 máy
-1. Bật **Tailscale** trên cả 3 máy (cùng đăng nhập chung 1 mạng Tailnet).
-2. Mở PowerShell trên từng máy, chạy `tailscale ip -4` để lấy IP `100.x.y.z` của từng máy.
-3. Mở cổng Windows Firewall trên **CẢ 3 MÁY** (chạy PowerShell bằng **Run as Administrator** — chỉ cần làm 1 lần):
+### Bước 0.1 — Kiểm tra Tailscale & mở Windows Firewall trên cả 3 máy
+1. Bật **Tailscale** trên các máy (cùng đăng nhập chung 1 mạng Tailnet).
+2. Mở cổng Windows Firewall trên **TỪNG MÁY** (chạy PowerShell bằng **Run as Administrator** — chỉ cần làm 1 lần):
    ```powershell
    New-NetFirewallRule -DisplayName "TechCore PostgreSQL Tailscale" -Direction Inbound -Protocol TCP -LocalPort 55400-55402,8080 -Action Allow
    ```
 
-### Bước 0.2 — Khởi chạy trên **Máy 1 (Chi nhánh HCM01)**
+### Bước 0.2 — Khởi chạy trên **Máy 1 (`100.78.213.70` · Chi nhánh HCM01)**
 ```powershell
 git pull origin main
 docker rm -f techcore-pg-cn1 2>$null
 docker compose -p techcore-cn1 -f deploy/docker-compose.cn1.yml up -d
 ```
 
-### Bước 0.3 — Khởi chạy trên **Máy 2 (Chi nhánh HN01 · `100.78.213.70`)**
+### Bước 0.3 — Khởi chạy trên **Máy 2 (Chi nhánh HN01 — khi có Máy 2)**
 ```powershell
 git pull origin main
 docker rm -f techcore-pg-cn2 2>$null
 docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 ```
 
-### Bước 0.4 — Cấu hình `.env.tailscale` & khởi chạy trên **Máy HQ**
-1. Sửa file `deploy/.env.tailscale` trên Máy HQ với đúng 3 IP vừa lấy:
+### Bước 0.4 — Cấu hình `.env.tailscale` & khởi chạy trên **Máy HQ (`100.115.111.126`)**
+1. Sửa file `deploy/.env.tailscale` trên Máy HQ:
    ```env
-   TS_IP_HQ=<IP_TAILSCALE_MAY_HQ>
-   TS_IP_CN1=<IP_TAILSCALE_MAY_1>
-   TS_IP_CN2=100.78.213.70
+   TS_IP_HQ=100.115.111.126
+   TS_IP_CN1=100.78.213.70
+   TS_IP_CN2=100.64.0.2
    ```
+   *(Khi có Máy 2 thì thay `100.64.0.2` bằng IP Tailscale thật của Máy 2.)*
 2. Kéo code mới, xóa container cũ (nếu có) và khởi chạy **chỉ HQ**:
    ```powershell
    git pull origin main
@@ -63,11 +63,11 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 ### Bước 0.5 — Kiểm tra sẵn sàng trước giờ báo cáo
 1. Mở sẵn 2 tab trình duyệt trên Máy HQ:
    - Tab 1: `http://localhost:8080/shop.html` (Trang bán hàng)
-   - Tab 2: `http://localhost:8080/admin.html` (Đăng nhập sẵn `admin@techtoyou.vn` → mở tab **Giám sát cụm** → xác nhận **3/3 Nodes Hoạt động** đều màu xanh).
+   - Tab 2: `http://localhost:8080/admin.html` (Đăng nhập sẵn `admin@techtoyou.vn` → mở tab **Giám sát cụm** → xác nhận `pg-hq` & `pg-cn1` màu xanh; khi bật Máy 2 sẽ lên **3/3 Nodes Hoạt động**).
 2. *(Nếu 1 máy chi nhánh bị đỏ OFFLINE)*:
    - Kiểm tra máy đó đã chạy `docker ps` thấy `healthy` chưa.
    - Kiểm tra lại Bước 0.1 (Windows Firewall đã mở cổng `55400-55402` chưa) và ping thử `ping 100.78.213.70` từ Máy HQ.
-   - Nếu vẫn bật 2 máy (chỉ HQ + CN1, chưa bật CN2) thì hệ thống vẫn chạy bình thường ở chế độ **2/3 Nodes**, lát bật CN2 lên bấm **Làm mới trạng thái** là tự lên **3/3**.
+   - Nếu mới bật 2 máy (HQ + Máy 1) thì hệ thống vẫn chạy bình thường ở chế độ **2/3 Nodes**, lát bật Máy 2 lên bấm **Làm mới trạng thái** là tự lên **3/3**.
 
 ---
 
