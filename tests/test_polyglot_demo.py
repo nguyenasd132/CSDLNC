@@ -200,6 +200,47 @@ def run_demo_tests():
         # TC-04: Demo Slow-Mo trên giao diện Admin ERP (Tab Tra cứu Hợp nhất)
         # ==================================================================
         print(f"\n=== [TC-04] Demo Slow-Mo giao diện Tra cứu Hợp nhất (HEADLESS={HEADLESS}, SLOWMO={SLOWMO}ms) ===")
+
+        def show_step_banner(page, step_no: int, total_steps: int, title: str, detail: str):
+            print(f"\n  >> [Bước {step_no}/{total_steps}] {title}: {detail}")
+            page.evaluate(
+                """([stepNo, totalSteps, title, detail]) => {
+                    let box = document.getElementById('__slowmo_narrator');
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = '__slowmo_narrator';
+                        Object.assign(box.style, {
+                            position: 'fixed',
+                            left: '50%',
+                            bottom: '18px',
+                            transform: 'translateX(-50%)',
+                            zIndex: '999999',
+                            maxWidth: '860px',
+                            width: 'calc(100vw - 40px)',
+                            background: 'rgba(15, 23, 42, 0.94)',
+                            color: '#F8FAFC',
+                            border: '2px solid #A855F7',
+                            borderRadius: '12px',
+                            padding: '12px 18px',
+                            boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+                            fontFamily: 'system-ui, -apple-system, sans-serif',
+                            pointerEvents: 'none',
+                        });
+                        document.body.appendChild(box);
+                    }
+                    box.innerHTML = `
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+                            <span style="background:#7C3AED;color:#fff;font-weight:700;font-size:12px;padding:2px 8px;border-radius:999px;">
+                                BƯỚC ${stepNo}/${totalSteps}
+                            </span>
+                            <strong style="font-size:15px;color:#C084FC;">${title}</strong>
+                        </div>
+                        <div style="font-size:13px;color:#E2E8F0;line-height:1.45;">${detail}</div>
+                    `;
+                }""",
+                [step_no, total_steps, title, detail],
+            )
+
         console_errors = []
         with sync_playwright() as p:
             launcher = getattr(p, BROWSER_NAME, p.firefox)
@@ -214,6 +255,13 @@ def run_demo_tests():
             )
 
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            show_step_banner(
+                page,
+                1,
+                4,
+                "Mở tab Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)",
+                "Truy cập công cụ tìm kiếm hợp nhất 3 tầng dữ liệu trên giao diện Admin ERP.",
+            )
             pause()
 
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
@@ -221,6 +269,13 @@ def run_demo_tests():
             pause()
 
             # Tìm theo từ khóa kỹ thuật vừa ghi vào MongoDB
+            show_step_banner(
+                page,
+                2,
+                4,
+                f"Tìm bằng từ khóa phi cấu trúc '{demo_token}' (MongoDB $text)",
+                "Từ khóa chỉ có trong nhật ký MongoDB -> Hệ thống tự ghép thông tin khách hàng/đơn hàng từ PostgreSQL (pg-cn3) và ảnh SHA-256 từ MinIO S3.",
+            )
             page.locator("#unified-search-input").fill(demo_token)
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
                 page.locator("#unified-search-btn").click()
@@ -234,6 +289,13 @@ def run_demo_tests():
             pause()
 
             # Bấm chip gợi ý "rè quạt" để tìm nhanh hồ sơ RMA
+            show_step_banner(
+                page,
+                3,
+                4,
+                "Tìm hồ sơ bảo hành RMA theo triệu chứng 'rè quạt'",
+                "Bấm chip gợi ý 'rè quạt' -> Khớp phiếu RMA-2611-12 kèm số Serial SN-NV4070S-7120 (PostgreSQL), chẩn đoán lỗi (MongoDB) và ảnh thực tế (MinIO).",
+            )
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
                 page.locator('.unified-chip[data-uq="rè quạt"]').click()
             rma_card = page.locator('.unified-result-card[data-eid="RMA-2611-12"]').first
@@ -246,6 +308,13 @@ def run_demo_tests():
             pause()
 
             # Tìm trực tiếp bằng mã băm SHA-256 trên ô tìm kiếm UI
+            show_step_banner(
+                page,
+                4,
+                4,
+                f"Tìm ngược thực thể bằng mã băm ảnh SHA-256 ({sha_prefix}...)",
+                "Nhập tiền tố SHA-256 của file ảnh -> Tìm ra ngay cả 2 thực thể (đơn DH-2611-083 & sản phẩm GPU-NV4070S) dùng chung 1 file ảnh khử trùng lặp.",
+            )
             page.locator("#unified-search-input").fill(sha_prefix)
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
                 page.locator("#unified-search-btn").click()

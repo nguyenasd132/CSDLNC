@@ -164,10 +164,53 @@ def verify_postgres_distribution(check):
     )
 
 
+def show_step_banner(page, step_no: int, total_steps: int, title: str, detail: str):
+    """Hiển thị thanh thuyết minh nổi ở cuối trình duyệt + in rõ bước hiện tại ra terminal."""
+    print(f"\n  >> [Bước {step_no}/{total_steps}] {title}: {detail}")
+    page.evaluate(
+        """([stepNo, totalSteps, title, detail]) => {
+            let box = document.getElementById('__slowmo_narrator');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = '__slowmo_narrator';
+                Object.assign(box.style, {
+                    position: 'fixed',
+                    left: '50%',
+                    bottom: '18px',
+                    transform: 'translateX(-50%)',
+                    zIndex: '999999',
+                    maxWidth: '860px',
+                    width: 'calc(100vw - 40px)',
+                    background: 'rgba(15, 23, 42, 0.94)',
+                    color: '#F8FAFC',
+                    border: '2px solid #38BDF8',
+                    borderRadius: '12px',
+                    padding: '12px 18px',
+                    boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    pointerEvents: 'none',
+                });
+                document.body.appendChild(box);
+            }
+            box.innerHTML = `
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+                    <span style="background:#0284C7;color:#fff;font-weight:700;font-size:12px;padding:2px 8px;border-radius:999px;">
+                        BƯỚC ${stepNo}/${totalSteps}
+                    </span>
+                    <strong style="font-size:15px;color:#38BDF8;">${title}</strong>
+                </div>
+                <div style="font-size:13px;color:#E2E8F0;line-height:1.45;">${detail}</div>
+            `;
+        }""",
+        [step_no, total_steps, title, detail],
+    )
+
+
 def verify_ui_slowmo(base_url: str, check):
     """Phần 2: Kiểm tra trực quan trên giao diện Admin ERP ở chế độ slow-mo."""
     print(f"\n=== [Phần 2] Demo Slow-Mo trên trình duyệt (HEADLESS={HEADLESS}, SLOWMO={SLOWMO}ms) ===")
     console_errors = []
+    total_steps = 7
 
     with sync_playwright() as p:
         launcher = getattr(p, BROWSER_NAME, p.firefox)
@@ -184,6 +227,13 @@ def verify_ui_slowmo(base_url: str, check):
 
         # Bước 1: Mở trang Quản trị ERP & vào tab Cụm Phân tán DB
         page.goto(f"{base_url}/index.html", wait_until="networkidle")
+        show_step_banner(
+            page,
+            1,
+            total_steps,
+            "Kiểm tra trạng thái cụm 6 Node PostgreSQL + MongoDB + MinIO",
+            "Mở tab Cụm Phân tán DB để xác minh 6/6 node PostgreSQL đang ONLINE, 5 luồng Logical Replication đang streaming, cùng MongoDB 7 & MinIO S3.",
+        )
         pause()
 
         page.locator('.nav-btn[data-tab="cluster"]').click()
@@ -201,6 +251,13 @@ def verify_ui_slowmo(base_url: str, check):
         )
 
         # Bước 2: Demo EXPLAIN Partition Pruning trên chi nhánh HN01 (branch_id=3)
+        show_step_banner(
+            page,
+            2,
+            total_steps,
+            "Chứng minh Partition Pruning cho chi nhánh HN01 (branch_id = 3)",
+            "Chạy EXPLAIN SELECT ... WHERE branch_id = 3 trên pg-hq -> PostgreSQL chỉ quét duy nhất Foreign Table orders_cn3, bỏ qua 4 shard còn lại.",
+        )
         branch_sel = page.locator("#cluster-demo-branch")
         branch_sel.scroll_into_view_if_needed()
         branch_sel.select_option("3")
@@ -215,6 +272,13 @@ def verify_ui_slowmo(base_url: str, check):
         pause()
 
         # Bước 3: Đổi sang chi nhánh HCM01 (branch_id=1) và chạy lại Partition Pruning
+        show_step_banner(
+            page,
+            3,
+            total_steps,
+            "Đổi sang chi nhánh HCM01 (branch_id = 1) để kiểm chứng định tuyến",
+            "Chạy lại EXPLAIN với branch_id = 1 -> kế hoạch thực thi tự chuyển sang Foreign Scan on orders_cn1.",
+        )
         branch_sel.select_option("1")
         pause(0.6)
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
@@ -227,6 +291,13 @@ def verify_ui_slowmo(base_url: str, check):
         pause()
 
         # Bước 4: Demo Kiểm tra Logical Replication trên node pg-cn3
+        show_step_banner(
+            page,
+            4,
+            total_steps,
+            "Kiểm tra Logical Replication (HQ Master -> Shard pg-cn3)",
+            "Đối chiếu bảng products trên pg-hq với bản sao tại pg-cn3 qua PUBLICATION pub_global_catalog -> SUBSCRIPTION sub_global_catalog.",
+        )
         branch_sel.select_option("3")
         pause(0.6)
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
@@ -239,6 +310,13 @@ def verify_ui_slowmo(base_url: str, check):
         pause()
 
         # Bước 5: Demo Tổng hợp FDW Toàn chuỗi (GROUP BY branch_id trên 5 shard)
+        show_step_banner(
+            page,
+            5,
+            total_steps,
+            "Truy vấn Tổng hợp Toàn chuỗi qua postgres_fdw",
+            "Chạy GROUP BY branch_id trên pg-hq để gom doanh thu và số đơn hàng từ cả 5 shard pg-cn1..5 chỉ bằng 1 câu SQL.",
+        )
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="fdw_global"]').click()
         pause()
@@ -248,7 +326,14 @@ def verify_ui_slowmo(base_url: str, check):
             "UI Demo: Tổng hợp FDW toàn chuỗi gom dữ liệu từ các shard về pg-hq",
         )
 
-        # Bước 5b: Demo Tự trị Cục bộ (Local Autonomy - truy vấn thẳng shard bỏ qua pg-hq)
+        # Bước 6: Demo Tự trị Cục bộ (Local Autonomy - truy vấn thẳng shard bỏ qua pg-hq)
+        show_step_banner(
+            page,
+            6,
+            total_steps,
+            "Kiểm chứng Tự trị Cục bộ (Local Autonomy — Bỏ qua pg-hq)",
+            "Kết nối thẳng tới shard pg-cn3 (không đi qua máy chủ trung tâm pg-hq) để đọc bản sao danh mục, tồn kho và đơn hàng cục bộ.",
+        )
         with page.expect_response(lambda r: "/api/cluster/query-demo" in r.url and r.status == 200):
             page.locator('.cluster-demo-btn[data-mode="local_autonomy"]').click()
         page.locator("#view-container").get_by_text("Bypass pg-hq").wait_for(state="visible", timeout=5000)
@@ -258,7 +343,14 @@ def verify_ui_slowmo(base_url: str, check):
         )
         pause()
 
-        # Bước 6: Kiểm tra Stored Procedure & Trigger phân tán
+        # Bước 7: Kiểm tra Stored Procedure & Trigger phân tán
+        show_step_banner(
+            page,
+            7,
+            total_steps,
+            "Kiểm tra Trigger phân tán chặn tồn kho âm trên Shard",
+            "Thử cập nhật qty = -5 trên shard chi nhánh -> Trigger trg_shard_guard_inventory chặn lại ngay tại chỗ và báo 'Không đủ tồn kho'.",
+        )
         routines_card = page.locator("#cluster-routines-card")
         routines_card.scroll_into_view_if_needed()
         routines_card.wait_for(state="visible", timeout=5000)
