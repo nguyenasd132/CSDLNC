@@ -1008,7 +1008,7 @@ def reset_cluster_data() -> Dict[str, Any]:
         ensure_unstructured_ready(force_reseed=True)
     except Exception as exc:
         print(f"[TechCore Reset Warning] Unstructured reset issue: {exc}")
-    return {"ok": True, "message": "Đã đặt lại dữ liệu chuẩn trên 6 node PostgreSQL, MongoDB và MinIO"}
+    return {"ok": True, "message": f"Đã đặt lại dữ liệu chuẩn trên {1 + len(BRANCH_NODES)} node PostgreSQL, MongoDB và MinIO"}
 
 
 TIER_RANK = {"Thành viên": 0, "Bạc": 1, "Vàng": 2, "Kim Cương": 3, "VIP / Doanh nghiệp": 4}
