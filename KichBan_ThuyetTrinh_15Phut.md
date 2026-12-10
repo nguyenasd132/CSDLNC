@@ -1,24 +1,23 @@
 # Kịch Bản Thuyết Trình 15 Phút Kèm Live Demo — Đồ Án CSDL Nâng Cao
 
-- **Đề tài:** Hệ thống các cửa hàng thương mại thiết bị vi tính *(Ứng dụng TechToYou)*
+- **Đề tài:** Hệ thống các cửa hàng thương mại thiết bị vi tính
+- **Trọng tâm:** Thiết kế CSDL Phân tán & Hợp nhất Dữ liệu Cấu trúc · Bán cấu trúc · Phi cấu trúc
 - **Giảng viên hướng dẫn:** TS. Văn Thế Thành — Trưởng bộ môn Công nghệ Giáo dục, Khoa CNTT (HCMUE)
 - **Nhóm thực hiện (2 thành viên):**
-  - **Thành viên 1:** Dương Trung Nguyên — `50.01.104.102` (Trang 1 – 14 + Demo 1 & Demo 4)
-  - **Thành viên 2:** Nguyễn Văn Tuấn — `50.01.104.175` (Trang 15 – 28 + Demo 2 & Demo 3)
-- **Tệp trình chiếu:** `BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx` (**28 trang · 14 + 14**)
+  - **Thành viên 1:** Dương Trung Nguyên — `50.01.104.102` (**Trang 1 – 13** + Demo 1 & Demo 4)
+  - **Thành viên 2:** Nguyễn Văn Tuấn — `50.01.104.175` (**Trang 14 – 26** + Demo 2 & Demo 3)
+- **Tệp trình chiếu:** `BaoCao_CSDLNC_HeThongViTinh_HCMUE.pptx` (**26 trang · 13 + 13**)
 
 ---
 
 ## 0. Checklist Chuẩn Bị 5 Phút Trước Khi Báo Cáo
-
-Chạy trước các lệnh sau để toàn bộ hệ thống sẵn sàng chuyển cảnh trong 1 giây:
 
 ```bash
 # 1. Đảm bảo toàn bộ 6 container đang chạy khỏe mạnh
 docker compose up -d
 docker ps --format "table {{.Names}}\t{{.Status}}"
 
-# 2. Mở sẵn 3 tab trình duyệt (phóng to chữ 110% để máy chiếu rõ nét):
+# 2. Mở sẵn 3 tab trình duyệt (phóng to 110% để chữ trên máy chiếu rõ nét):
 #    - Tab 1: http://localhost:8080/              (Kênh Bán hàng & Build PC)
 #    - Tab 2: http://localhost:8080/admin.html    (Trang Quản trị · Cụm DB · Tra cứu Hợp nhất)
 #    - Tab 3: http://localhost:9001/              (MinIO Console — đăng nhập sẵn vào bucket techcore-media)
@@ -27,169 +26,159 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 #    docker stop techcore-pg-hq
 ```
 
-> **Quy tắc phối hợp 2 người:**
-> - Khi **Nguyên** nói (Slides 1–14), **Tuấn** đứng bên máy hỗ trợ chuyển slide đúng nhịp.
-> - Khi **Tuấn** nói (Slides 15–28), **Nguyên** hỗ trợ chuyển slide và chuẩn bị sẵn Tab trình duyệt cho Demo.
-> - Khi **Live Demo**, một người thao tác chuột/lệnh thật gọn, người kia thuyết minh điểm nhấn CSDL (tránh im lặng chết khi chờ tải trang).
+> **Phối hợp 2 người mượt mà:**
+> - Khi **Nguyên** trình bày (**Trang 1 – 13**, `00:00 – 05:45`), **Tuấn** đứng bên máy bấm chuyển slide đúng nhịp.
+> - Khi **Tuấn** trình bày (**Trang 14 – 26**, `05:45 – 11:30`), **Nguyên** bấm chuyển slide và chuẩn bị sẵn Tab trình duyệt.
+> - Khi **Live Demo** (`11:30 – 15:00`), người thao tác bấm gọn dứt khoát, người thuyết minh chỉ ngay điểm nhấn CSDL trên màn hình.
 
 ---
 
-## PHẦN 1 — DƯƠNG TRUNG NGUYÊN (`00:00 – 06:05` · 14 Trang)
+## PHẦN 1 — DƯƠNG TRUNG NGUYÊN (`00:00 – 05:45` · Trang 1 – 13)
 
-### Slide 1 — Trang Bìa (`00:00 – 00:25`, 25s)
-> *"Em xin kính chào TS. Văn Thế Thành và các bạn. Nhóm em gồm 2 thành viên là Dương Trung Nguyên và Nguyễn Văn Tuấn. Hôm nay nhóm xin trình bày báo cáo đồ án môn Cơ sở Dữ liệu Nâng cao với đề tài: Hệ thống các cửa hàng thương mại thiết bị vi tính (xây dựng trên hệ thống mẫu TechToYou). Bài trình bày dài 15 phút gồm 28 trang chia đều cho 2 thành viên và 3 phút rưỡi trình diễn trực tiếp trên hệ thống."*
+### Trang 1 — Trang Bìa (`00:00 – 00:20`, 20s)
+> *"Em xin kính chào TS. Văn Thế Thành và các bạn. Nhóm em gồm 2 thành viên là Dương Trung Nguyên và Nguyễn Văn Tuấn. Hôm nay nhóm xin trình bày báo cáo đồ án môn Cơ sở Dữ liệu Nâng cao với đề tài: Hệ thống các cửa hàng thương mại thiết bị vi tính — tập trung vào thiết kế CSDL phân tán và hợp nhất dữ liệu cấu trúc, bán cấu trúc, phi cấu trúc. Bài báo cáo dài 15 phút gồm 26 trang chia đều cho 2 thành viên và 3 phút rưỡi trình diễn trực tiếp trên hệ thống."*
 
-### Slide 2 — Bài Toán Thực Tế & Tổng Quan Giải Pháp (`00:25 – 00:55`, 30s)
-> *"Xuất phát từ thực tế vận hành chuỗi cửa hàng vi tính có 2 chi nhánh TP.HCM và Hà Nội, hệ thống tập trung giải quyết 3 bài toán cốt lõi:*
-> *1. Tránh độ trễ và nguy cơ ngưng bán khi phụ thuộc một máy chủ tập trung ➔ nhóm xây dựng cụm CSDL phân tán 3 nút kèm tự trị cục bộ.*
-> *2. Nhật ký lắp máy, bảo hành thay đổi cấu trúc liên tục và tệp ảnh lớn dễ làm nặng SQL ➔ nhóm tách lưu trữ đa mô hình PostgreSQL – MongoDB – MinIO.*
-> *3. Tra cứu hậu mãi rời rạc ➔ nhóm xây dựng 1 ô tra cứu hợp nhất văn bản tiếng Việt và hình ảnh phản hồi dưới 150 mili-giây."*
+### Trang 2 — Bài Toán Thực Tế & Định Hướng Giải Pháp CSDL (`00:20 – 00:50`, 30s)
+> *"Xuất phát từ mô hình chuỗi cửa hàng vi tính có 2 chi nhánh tại TP.HCM và Hà Nội, hệ thống giải quyết 3 bài toán cốt lõi:*
+> *1. Giảm độ trễ truy cập liên miền và tránh ngưng bán khi đứt đường truyền về Trụ sở ➔ thiết kế CSDL phân tán 3 nút kèm tự trị cục bộ.*
+> *2. Ba loại dữ liệu có bản chất rất khác nhau và tệp ảnh lớn dễ làm nặng SQL ➔ tách riêng và hợp nhất 3 loại dữ liệu: Cấu trúc, Bán cấu trúc và Phi cấu trúc.*
+> *3. Hậu mãi, bảo hành rời rạc ➔ xây dựng cơ chế truy vấn hợp nhất cả 3 nguồn từ 1 ô tìm kiếm duy nhất phản hồi dưới 150 mili-giây."*
 
-### Slide 3 — Tổng Hợp Công Nghệ & Công Cụ Sử Dụng (`00:55 – 01:25`, 30s)
-> *"Về công nghệ, toàn bộ hệ thống tổ chức gọn trong 3 tầng với 6 công cụ nòng cốt:*
-> *- Tầng Dữ liệu gồm PostgreSQL 16 chạy 3 nút phân tán, MongoDB 7 lưu hồ sơ kỹ thuật bán cấu trúc và MinIO S3 làm kho ảnh chuẩn S3.*
-> *- Tầng Ứng dụng dùng Python FastAPI kết nối trực tiếp qua driver gốc để điều hướng chi nhánh và gộp dữ liệu 3 nguồn, kèm giao diện Web và bộ kiểm thử tự động Playwright.*
-> *- Tầng Hạ tầng & Mạng dùng Docker Compose cô lập 6 máy chủ dịch vụ và mạng riêng ảo Tailscale VPN để liên kết an toàn giữa các nút."*
+### Trang 3 — Tổng Hợp Công Nghệ Lưu Trữ & Hạ Tầng Phân Tán (`00:50 – 01:15`, 25s)
+> *"Hệ thống sử dụng 5 công nghệ trọng tâm cho lưu trữ và phân tán:*
+> *- Ở tầng lưu trữ là 3 hệ quản trị tương ứng 3 loại dữ liệu: **PostgreSQL 16** chạy 3 nút cho dữ liệu có cấu trúc, **MongoDB 7** cho dữ liệu bán cấu trúc và **MinIO S3** cho kho hình ảnh phi cấu trúc.*
+> *- Ở tầng hạ tầng là **Docker Compose** cô lập 6 nút dịch vụ độc lập và mạng riêng ảo **Tailscale VPN** chuẩn WireGuard liên kết an toàn giữa các nút; phía dưới là tầng điều phối kết nối trực tiếp tới cả 3 hệ CSDL."*
 
-### Slide 4 — Lý Do Lựa Chọn Từng Công Nghệ (`01:25 – 02:05`, 40s)
-> *"Lý do nhóm chọn đúng 6 công cụ này:*
-> *- **PostgreSQL 16** mạnh về an toàn giao dịch ACID, hỗ trợ sẵn phân mảnh, nhân bản WAL, FDW và JSONB lọc cấu hình chỉ 0.36 ms; tuy nhiên nhóm chủ động không lưu tệp ảnh lớn vào SQL để tránh tăng dung lượng bảng và nghẽn luồng đồng bộ.*
-> *- **MongoDB 7** cho phép thêm chỉ số đo nhiệt độ, ghi chú lắp máy mà không cần sửa cấu trúc bảng, đồng thời tìm toàn văn tiếng Việt theo trọng số rất tốt.*
-> *- **MinIO S3** định danh ảnh theo mã băm SHA-256 giúp tự động khử trùng, tiết kiệm 50% dung lượng và truy cập tập trung xuyên nhiều nút.*
-> *- **FastAPI, Docker và Tailscale** giúp tách biệt tiến trình/ổ đĩa từng nút, triển khai nhất quán 1 lệnh và nối mạng mã hóa WireGuard xuyên NAT mà không cần mở cổng router."*
+### Trang 4 — Cơ Sở Lựa Chọn 3 Hệ CSDL & Hạ Tầng Mạng (`01:15 – 01:50`, 35s)
+> *"Lý do nhóm kết hợp đúng bộ công cụ này:*
+> *- **PostgreSQL 16** bảo đảm an toàn giao dịch ACID, hỗ trợ sẵn phân mảnh, nhân bản WAL, FDW và cột JSONB lọc cấu hình chỉ 0.36 ms; tuy nhiên nhóm không lưu tệp ảnh lớn trực tiếp vào SQL để tránh phình bảng và nghẽn luồng nhân bản WAL.*
+> *- **MongoDB 7** lưu linh hoạt các chỉ số đo nhiệt độ, ghi chú lắp máy mà không cần sửa cấu trúc bảng, đồng thời tìm toàn văn tiếng Việt theo trọng số rất hiệu quả.*
+> *- **MinIO S3** lưu đối tượng ảnh theo mã băm nội dung SHA-256 giúp tự động khử trùng, tiết kiệm 50% dung lượng và chống xóa nhầm ảnh dùng chung.*
+> *- **Docker và Tailscale** giúp cô lập hoàn toàn tài nguyên từng nút CSDL và thiết lập kênh truyền đồng bộ mã hóa xuyên NAT mà không cần mở cổng mạng công khai."*
 
-### Slides 5–6 — Sản Phẩm Web: Kênh Bán Hàng & Build PC (`02:05 – 02:45`, 40s)
-> *(Slide 5 — 20s):* *"Minh họa nhanh sản phẩm web để thầy thấy rõ cách giao diện gắn trực tiếp với CSDL phân tán: khi khách chọn chi nhánh TP.HCM hoặc Hà Nội trên thanh đầu trang, tồn kho được đọc trực tiếp từ đúng nút chi nhánh đó; còn thông số kỹ thuật riêng của từng loại linh kiện được đọc từ cột JSONB."*
+### Trang 5–7 — Ứng Dụng Thực Tế Gắn Kết Trực Tiếp Với CSDL (`01:50 – 02:50`, 60s)
+> *(Trang 5 — 20s):* *"Điểm nhanh trên ứng dụng thực tế TechToYou để thấy rõ sự gắn kết với CSDL: trên kênh bán hàng, khi chuyển đổi showroom TP.HCM hay Hà Nội, tồn kho được đọc trực tiếp từ đúng nút CSDL chi nhánh đó; còn bộ thông số riêng của từng linh kiện đọc từ cột `JSONB`."*
 >
-> *(Slide 6 — 20s):* *"Tính năng đặc trưng là công cụ Xây dựng cấu hình PC 8 linh kiện: hệ thống đọc JSONB để kiểm tra tương thích CPU, Mainboard, RAM và công suất nguồn tự động; khi khách đặt hàng, đơn được định tuyến ghi thẳng về nút chi nhánh nhận hàng và gọi Stored Procedure tự động nâng hạng thành viên."*
-
-### Slides 7–8 — Sản Phẩm Web: Quản Trị Chuỗi & Phân Quyền (`02:45 – 03:20`, 35s)
-> *(Slide 7 — 20s):* *"Trên trang Quản trị chuỗi, quản lý theo dõi doanh thu và tồn kho tổng hợp cả 2 miền (399 sản phẩm ở TP.HCM và 303 ở Hà Nội), thực hiện điều chuyển kho liên miền, và quản lý bảo hành theo 17 mã Serial gắn trực tiếp biên bản chẩn đoán cùng ảnh lỗi."*
+> *(Trang 6 — 20s):* *"Trên công cụ Xây dựng cấu hình PC 8 linh kiện: hệ thống đọc thuộc tính `JSONB` để đối chiếu tương thích chân cắm CPU, Mainboard, chuẩn RAM và công suất nguồn tự động; khách chọn nhận hàng ở miền nào thì đơn hàng và trừ tồn kho được định tuyến ghi thẳng vào nút CSDL miền đó."*
 >
-> *(Slide 8 — 15s):* *"Hệ thống chia 3 vai trò Quản trị viên, Nhân viên bán hàng và Kỹ thuật viên; điểm nối trực tiếp sang thiết kế CSDL là toàn bộ mật khẩu nhân sự được tách dọc cô lập tại Trụ sở, không lưu ở máy chủ chi nhánh."*
+> *(Trang 7 — 20s):* *"Trên trang Quản trị chuỗi: doanh thu và cảnh báo tồn kho được gom tự động từ cả 2 miền qua `postgres_fdw`, hỗ trợ điều chuyển hàng 2 pha liên kho và quản lý bảo hành 17 mã Serial kết nối trực tiếp sang biên bản MongoDB cùng ảnh lỗi MinIO."*
 
-### Slide 9 — Kiến Trúc Tổng Thể 3 Tầng (`03:20 – 03:50`, 30s)
-> *"Bước sang phần trọng tâm về Thiết kế và Cơ chế phân tán. Kiến trúc gồm 6 nút dịch vụ độc lập: máy chủ ứng dụng FastAPI giao tiếp với cụm PostgreSQL 3 nút gồm Trụ sở `pg-hq` (:55400), chi nhánh TP.HCM `pg-cn1` (:55401) và Hà Nội `pg-cn2` (:55402). Trụ sở phát đồng bộ WAL xuống chi nhánh và gom báo cáo qua FDW; đường nét đứt màu vàng thể hiện cơ chế tự trị khi gián đoạn kết nối Trụ sở. Bên phải là MongoDB 7 và MinIO S3 nối với SQL qua mã đơn/bảo hành và mã SHA-256."*
+### Trang 8 — Kiến Trúc Tổng Thể Cụm Phân Tán & Hợp Nhất (`02:50 – 03:20`, 30s)
+> *"Đi sâu vào thiết kế CSDL tổng thể: khối bên trái quản lý dữ liệu có cấu trúc trên cụm PostgreSQL 16 gồm 3 nút độc lập — Trụ sở `pg-hq` (:55400), chi nhánh TP.HCM `pg-cn1` (:55401) và Hà Nội `pg-cn2` (:55402). Trụ sở phát nhân bản WAL xuống 2 chi nhánh và gom báo cáo qua FDW; đường nét đứt màu vàng thể hiện cơ chế tự trị khi ngắt Trụ sở. Khối bên phải là MongoDB 7 và MinIO S3 hợp nhất với SQL qua khóa Mã Đơn/Bảo hành và mã băm `SHA-256`."*
 
-### Slide 10 — Cơ Chế Định Tuyến & 4 Tính Trong Suốt (`03:50 – 04:20`, 30s)
-> *"Về cơ chế định tuyến, hệ thống phân chia rành mạch 3 luồng truy vấn: giao dịch bán hàng ghi thẳng tại nút chi nhánh chỉ mất 0.30 ms; cập nhật danh mục chung ghi 1 lần tại Trụ sở rồi nhân bản WAL; báo cáo toàn chuỗi gom qua FDW hoặc tự gom song song khi ngắt Trụ sở.*
-> *Thiết kế này đảm bảo đủ 4 tính trong suốt chuẩn lý thuyết: Trong suốt phân mảnh, Trong suốt vị trí, Trong suốt nhân bản và Tự trị cục bộ."*
+### Trang 9 — Cơ Chế Định Tuyến Đọc/Ghi & 4 Tính Trong Suốt (`03:20 – 03:50`, 30s)
+> *"Về cơ chế định tuyến, hệ thống phân loại tự động 3 luồng truy vấn: giao dịch bán hàng và tồn kho ghi thẳng tại nút chi nhánh chỉ mất 0.30 ms; cập nhật danh mục chung ghi 1 lần tại Trụ sở rồi nhân bản WAL xuống chi nhánh; báo cáo toàn chuỗi gom qua FDW hoặc tự gom trực tiếp khi gián đoạn Trụ sở.*
+> *Thiết kế này đảm bảo trọn vẹn 4 tính trong suốt chuẩn lý thuyết CSDL phân tán: Trong suốt phân mảnh, Trong suốt vị trí, Trong suốt nhân bản và Tự trị cục bộ."*
 
-### Slide 11 — Chiến Lược Phân Bố Dữ Liệu (`04:20 – 04:45`, 25s)
-> *"16 bảng PostgreSQL cùng tầng đa mô hình được phân bổ thành 4 nhóm rõ ràng: 5 bảng danh mục chung nhân bản WAL xuống 2 chi nhánh; 7 bảng nghiệp vụ bán hàng phân mảnh ngang tại từng chi nhánh; 4 bảng điều phối và bảo mật giữ tập trung tại Trụ sở (như sổ ảnh và mật khẩu nhân sự); cùng 2 bộ sưu tập MongoDB và kho ảnh MinIO."*
+### Trang 10 — Chiến Lược Phân Bố Dữ Liệu (`03:50 – 04:15`, 25s)
+> *"16 bảng PostgreSQL cùng 2 kho phi quan hệ được phân bổ thành 4 nhóm chiến lược: 5 bảng danh mục chung nhân bản WAL xuống cả 2 chi nhánh; 7 bảng nghiệp vụ bán hàng phân mảnh ngang tại từng nút chi nhánh; 4 bảng điều phối và bảo mật giữ tập trung tại Trụ sở (như sổ ảnh và mật khẩu nhân sự); cùng 2 tập tài liệu MongoDB và kho ảnh MinIO."*
 
-### Slide 12 — Phân Mảnh Ngang, Ngang Dẫn Xuất & 3 Quy Tắc (`04:45 – 05:15`, 30s)
-> *"Nhóm triển khai cả phân mảnh ngang nguyên thủy (chia 6 bảng nghiệp vụ trực tiếp theo `branch_id = 1` cho TP.HCM và `2` cho Hà Nội) lẫn phân mảnh ngang dẫn xuất cho bảng con `order_items`: mỗi dòng chi tiết đơn mang theo khóa ngoại ghép `(branch_id, order_id)` đi theo đơn hàng cha để luôn nằm cùng máy chủ, giúp mở hóa đơn nối dữ liệu 100% tại chỗ không truyền qua mạng.*
-> *Cả 3 quy tắc Đầy đủ, Tái tạo qua phép hợp `UNION ALL/FDW`, và Tách biệt bằng ràng buộc `CHECK(branch_id)` đều được kiểm soát chặt ở tầng CSDL."*
+### Trang 11 — Phân Mảnh Ngang, Ngang Dẫn Xuất & 3 Quy Tắc (`04:15 – 04:45`, 30s)
+> *"Nhóm kết hợp cả Phân mảnh ngang nguyên thủy (chia 6 bảng nghiệp vụ trực tiếp theo `branch_id = 1` cho TP.HCM và `2` cho Hà Nội) với Phân mảnh ngang dẫn xuất cho bảng con `order_items`: mỗi dòng chi tiết đơn kế thừa khóa phân mảnh từ bảng cha `orders` qua khóa ngoại ghép `(branch_id, order_id)` để luôn nằm cùng máy chủ, giúp mở hóa đơn nối dữ liệu 100% cục bộ không truyền qua mạng.*
+> *Cả 3 quy tắc Đầy đủ, Tái tạo qua `UNION ALL/FDW` và Tách biệt bằng `CHECK(branch_id)` đều được kiểm chứng chặt chẽ."*
 
-### Slide 13 — Phân Mảnh Dọc 2 Cấp (`05:15 – 05:40`, 25s)
-> *"Song song đó, nhóm thực hiện phân mảnh dọc ở 2 cấp:*
-> *- Cấp 1 trong PostgreSQL: tách thực thể Nhân viên thành bảng `staff` (hồ sơ ca làm tại chi nhánh) và `staff_accounts` (mật khẩu mã hóa cô lập tại Trụ sở), tái tạo không mất mát bằng Natural Join theo `staff_id`.*
-> *- Cấp 2 đa mô hình: tách thuộc tính giao dịch chuẩn về SQL, nhật ký kỹ thuật động sang MongoDB và tệp ảnh gốc sang MinIO."*
+### Trang 12 — Phân Mảnh Dọc 2 Cấp (`04:45 – 05:15`, 30s)
+> *"Song song với phân mảnh ngang, hệ thống triển khai phân mảnh dọc ở 2 cấp:*
+> *- Cấp 1 trong PostgreSQL: tách thực thể Nhân viên theo cột thành bảng `staff` (hồ sơ ca trực tại chi nhánh) và `staff_accounts` (mật khẩu mã hóa cô lập tại Trụ sở), tái tạo không mất mát bằng Natural Join theo khóa chính `staff_id`.*
+> *- Cấp 2 theo 3 loại dữ liệu: tách phần giao dịch có cấu trúc về PostgreSQL, nhật ký bán cấu trúc sang MongoDB và hình ảnh phi cấu trúc sang MinIO."*
 
-### Slide 14 — Cơ Chế Nhân Bản Logic (WAL) & Chuyển Lời (`05:40 – 06:05`, 25s)
-> *"Để chi nhánh luôn có đủ 33 sản phẩm và thông tin khách hàng, nhóm sử dụng Nhân bản Logic (Logical Replication) qua nhật ký WAL từ Trụ sở xuống 2 chi nhánh.*
-> *Nhóm không chọn Nhân bản Vật lý vì cơ chế đó khóa máy chi nhánh ở chế độ chỉ đọc nên không thể tự ghi đơn hàng, lại sao chép cả bảng mật khẩu nhân sự. Nhân bản Logic giúp chọn đúng 5 bảng cần thiết và chi nhánh vừa đồng bộ vừa đọc-ghi độc lập.*
-> *Phần trình bày của em xin dừng tại đây, mời bạn Nguyễn Văn Tuấn tiếp tục từ trang 15 ạ!"*
+### Trang 13 — Cơ Chế Nhân Bản Logic (WAL) & Chuyển Lời (`05:15 – 05:45`, 30s)
+> *"Để chi nhánh luôn có đủ danh mục 33 sản phẩm, khách hàng và phân quyền thống nhất, nhóm sử dụng Nhân bản Logic (Logical Replication) qua nhật ký WAL từ Trụ sở xuống 2 chi nhánh.*
+> *Nhóm không chọn Nhân bản Vật lý vì cơ chế đó khóa máy chi nhánh ở chế độ chỉ đọc nên không thể tự ghi đơn hàng, đồng thời sao chép nguyên khối cả bảng mật khẩu nhân sự. Nhân bản Logic giúp chọn lọc đúng 5 bảng danh mục và chi nhánh vẫn đọc-ghi độc lập.*
+> *Phần trình bày 13 trang đầu của em xin dừng tại đây, mời bạn Nguyễn Văn Tuấn tiếp tục từ trang 14 ạ!"*
 
 ---
 
-## PHẦN 2 — NGUYỄN VĂN TUẤN (`06:05 – 11:30` · 14 Trang)
+## PHẦN 2 — NGUYỄN VĂN TUẤN (`05:45 – 11:30` · Trang 14 – 26)
 
-### Slide 15 — Truy Vấn Liên Máy (FDW) & Lọc Phân Vùng (`06:05 – 06:35`, 30s)
-> *"Em xin kính chào thầy và các bạn, em là Nguyễn Văn Tuấn xin tiếp tục phần vận hành phân tán, hợp nhất dữ liệu và đánh giá thực nghiệm.*
-> *Tại Trụ sở, nhóm cấu hình `postgres_fdw` kết hợp `PARTITION BY LIST (branch_id)`. Khi lọc đơn hàng riêng của Hà Nội (`branch_id = 2`), bộ tối ưu Partition Pruning loại bỏ hoàn toàn máy chủ TP.HCM ngay trước khi gửi gói tin qua mạng — giảm thời gian từ 2.92 ms xuống còn 1.14 ms, nhanh gấp 2.56 lần như kế hoạch thực thi `EXPLAIN` thực tế bên phải."*
+### Trang 14 — Truy Vấn Liên Máy (`postgres_fdw`) & Lọc Phân Vùng (`05:45 – 06:15`, 30s)
+> *"Em xin kính chào thầy và các bạn, em là Nguyễn Văn Tuấn xin tiếp nối 13 trang sau về vận hành phân tán, hợp nhất dữ liệu và đánh giá thực nghiệm.*
+> *Tại Trụ sở, nhóm gắn các bảng ngoại qua `postgres_fdw` kết hợp `PARTITION BY LIST (branch_id)`. Khi lọc đơn hàng riêng của Hà Nội (`branch_id = 2`), bộ tối ưu Partition Pruning loại bỏ hoàn toàn nút TP.HCM trước khi gửi truy vấn qua mạng — giảm thời gian từ 2.92 ms xuống 1.14 ms, nhanh gấp 2.56 lần như kế hoạch thực thi `EXPLAIN` thực tế bên phải."*
 
-### Slide 16 — Điều Chuyển Kho 2 Pha & Kiểm Soát Tranh Chấp (`06:35 – 07:05`, 30s)
-> *"Về an toàn kho phân tán trong 2 tình huống thực tế:*
-> *- Thứ nhất, điều chuyển hàng liên miền áp dụng quy trình 2 pha kèm hoàn trả bù trừ: trừ kho nguồn TP.HCM ➔ giữ trạng thái Đang vận chuyển tại Trụ sở ➔ khi Hà Nội xác nhận nhận đủ mới cộng kho đích; nếu hủy hoặc gặp sự cố sẽ tự động hoàn lại kho nguồn, bảo toàn 100% tổng tồn.*
-> *- Thứ hai, khi 2 khách cùng đặt sản phẩm cuối cùng tại cùng thời điểm, máy chủ chi nhánh kết hợp khóa dòng dữ liệu tuần tự, ràng buộc `CHECK (qty >= 0)` và Trigger kiểm tra số dư — đảm bảo 1 đơn thành công và đơn còn lại từ chối an toàn, không bao giờ xuất vượt số lượng tồn thực tế."*
+### Trang 15 — Toàn Vẹn Kho Phân Tán: Điều Chuyển 2 Pha & Kiểm Soát Tranh Chấp (`06:15 – 06:45`, 30s)
+> *"Về toàn vẹn giao dịch kho phân tán:*
+> *- Thứ nhất, điều chuyển hàng liên chi nhánh thực hiện qua 2 pha kèm hoàn trả bù trừ: trừ kho nguồn TP.HCM ➔ ghi nhận trạng thái Đang vận chuyển tại Trụ sở ➔ khi Hà Nội xác nhận nhận đủ mới cộng kho đích; nếu hủy hoặc gặp sự cố sẽ tự động hoàn lại kho nguồn, bảo toàn 100% tổng tồn.*
+> *- Thứ hai, khi 2 khách cùng đặt sản phẩm cuối cùng đồng thời, nút chi nhánh kết hợp khóa dòng dữ liệu tuần tự, ràng buộc cứng `CHECK (qty >= 0)` và Trigger kiểm tra số dư — đảm bảo 1 giao dịch thành công và giao dịch còn lại từ chối an toàn, không bao giờ xuất vượt tồn thực tế."*
 
-### Slide 17 — Tự Trị Cục Bộ (Local Autonomy) & Định Lý CAP (`07:05 – 07:35`, 30s)
-> *"Ảnh bên trái là kết quả kiểm chứng thực tế khi ngắt hoàn toàn máy chủ Trụ sở `pg-hq`: hệ thống tự động phát hiện và chuyển sang chế độ Tự trị cục bộ — 2 nút TP.HCM và Hà Nội vẫn bán hàng bình thường bằng bản sao danh mục có sẵn tại chỗ.*
-> *Theo định lý CAP khi xảy ra phân vùng mạng (P): nhóm ưu tiên tính Sẵn sàng (AP) cho bán hàng cục bộ và tính Nhất quán (CP) bằng cách tạm khóa sửa giá gốc hay điều chuyển liên kho cho tới khi khôi phục Trụ sở."*
+### Trang 16 — Tự Vận Hành Cục Bộ (Local Autonomy) & Định Lý CAP (`06:45 – 07:15`, 30s)
+> *"Ảnh bên trái là kết quả kiểm chứng thực tế khi ngắt hoàn toàn máy chủ Trụ sở `pg-hq`: hệ thống tự động chuyển sang chế độ Tự trị cục bộ — cả 2 nút TP.HCM và Hà Nội vẫn bán hàng bình thường nhờ bản sao danh mục có sẵn tại chỗ.*
+> *Theo định lý CAP khi xảy ra phân vùng mạng (P): hệ thống ưu tiên tính Sẵn sàng (AP) cho giao dịch bán hàng cục bộ và ưu tiên tính Nhất quán (CP) bằng cách tạm khóa sửa giá gốc hay điều chuyển liên kho cho tới khi Trụ sở phục hồi."*
 
-### Slide 18 — Hạ Tầng Docker & Mạng Riêng Ảo Tailscale (`07:35 – 08:00`, 25s)
-> *"Về hạ tầng triển khai, toàn bộ hệ thống được chuẩn hóa thành 3 nút máy chủ cô lập tài nguyên bằng Docker — tách biệt tiến trình, ổ đĩa lưu trữ và tệp WAL. Các nút kết nối thành mạng nội bộ ảo thông qua Tailscale VPN sử dụng giao thức mã hóa WireGuard trên dải IP `100.x.y.z`, giúp luồng đồng bộ WAL và truy vấn FDW vận hành bảo mật xuyên NAT mà không cần mở cổng mạng công khai."*
+### Trang 17 — Hạ Tầng Cụm Phân Tán: Docker & Tailscale VPN (`07:15 – 07:35`, 20s)
+> *"Hạ tầng cụm được chuẩn hóa thành 3 nút độc lập về tiến trình, ổ đĩa lưu trữ và nhật ký WAL thông qua Docker, liên kết trên mạng nội bộ ảo Tailscale mã hóa WireGuard (`100.x.y.z`), sẵn sàng vận hành an toàn giữa các máy chủ khác mạng mà không mở cổng công khai."*
 
-### Slide 19 — Luồng Nghiệp Vụ Xuyên 3 Tầng (`08:00 – 08:25`, 25s)
-> *"Sơ đồ 6 bước này nối trực tiếp sang phần hợp nhất đa mô hình: khách đặt đơn Build PC ➔ nút Hà Nội lưu đơn, trừ kho cục bộ ➔ Trụ sở cộng tích lũy nâng hạng và đồng bộ WAL ➔ kỹ thuật viên lắp máy gửi ảnh bàn giao lên MinIO (tạo mã SHA-256), ghi nhật ký kiểm thử FurMark vào MongoDB ➔ toàn bộ hồ sơ sẵn sàng tra cứu gộp chỉ trong ~142 ms."*
+### Trang 18 — Luồng Dữ Liệu Xuyên 3 Hệ CSDL (`07:35 – 08:00`, 25s)
+> *"Sơ đồ 6 bước này kết nối liền mạch cả 3 loại dữ liệu trên một đơn hàng Build PC: Giai đoạn 1 ghi nhận dữ liệu có cấu trúc trên nút Hà Nội và đồng bộ hạng thành viên từ Trụ sở; Giai đoạn 2 lưu ảnh bàn giao phi cấu trúc lên MinIO (băm `SHA-256`), ghi nhật ký đo nhiệt bán cấu trúc vào MongoDB và hợp nhất để sẵn sàng tra cứu tức thì."*
 
-### Slide 20 — Lưu Ảnh 3 Tầng, Khử Trùng SHA-256 & Đếm Lượt Dùng (`08:25 – 08:55`, 30s)
-> *"Ở luồng lưu ảnh phi cấu trúc, mọi tệp ảnh đều được tính mã băm nội dung SHA-256 trước khi ghi. Nếu ảnh đã tồn tại trên MinIO, hệ thống không lưu bản sao thứ 2 mà chỉ tăng bộ đếm lượt dùng chung trong sổ ảnh PostgreSQL và thêm liên kết ở MongoDB.*
-> *Nhờ cơ chế đếm lượt dùng chung (Reference Counting), khi gỡ ảnh khỏi 1 đơn hàng mà ảnh đó vẫn đang hiển thị ở sản phẩm mẫu, bộ đếm giảm từ 2 xuống 1 nên ảnh gốc được giữ nguyên; chỉ xóa vật lý trên MinIO khi bộ đếm về 0."*
+### Trang 19 — Đồng Bộ Ảnh 3 Hệ CSDL, Khử Trùng SHA-256 & Đếm Tham Chiếu (`08:00 – 08:30`, 30s)
+> *"Ở luồng lưu trữ hình ảnh, mọi tệp tải lên đều được tính mã băm nội dung `SHA-256`. Nếu ảnh đã tồn tại trên MinIO, hệ thống không ghi bản sao thứ 2 mà chỉ tăng bộ đếm lượt tham chiếu trong sổ ảnh PostgreSQL và cập nhật liên kết ở MongoDB.*
+> *Nhờ cơ chế đếm tham chiếu (Reference Counting), khi gỡ ảnh khỏi 1 đơn hàng mà ảnh đó vẫn đang gắn với sản phẩm mẫu, bộ đếm giảm từ 2 xuống 1 nên tệp gốc vẫn được giữ an toàn; chỉ khi bộ đếm về 0 mới xóa tệp vật lý trên MinIO."*
 
-### Slide 21 — Hồ Sơ Kỹ Thuật & 8 Chỉ Mục MongoDB 7 (`08:55 – 09:20`, 25s)
-> *"Bên trái minh họa trực quan một hồ sơ kỹ thuật trên MongoDB 7: lưu linh hoạt nhiệt độ CPU/GPU, mô tả tự nhiên, danh sách thẻ gắn và mã ảnh SHA-256.*
-> *Bên phải là 3 nhóm trong tổng số 8 chỉ mục nhóm đã xây dựng: chỉ mục tìm toàn văn có trọng số (ưu tiên Tiêu đề 10, Thẻ 8, Triệu chứng 6) và đặt `default_language = "none"` để tìm chuẩn tiếng Việt có dấu; chỉ mục khóa nối 1-1 sang PostgreSQL & lọc thẻ; và chỉ mục băm (Hashed Index) tra ngược mã SHA-256 với độ phức tạp O(1)."*
+### Trang 20 — Tài Liệu Bán Cấu Trúc & 8 Chỉ Mục MongoDB 7 (`08:30 – 08:55`, 25s)
+> *"Bên trái minh họa một tài liệu bán cấu trúc trên MongoDB 7 lưu linh hoạt nhiệt độ CPU/GPU, mô tả tự nhiên, mảng thẻ kỹ thuật và liên kết ảnh `SHA-256`.*
+> *Bên phải là 3 nhóm trong 8 chỉ mục chuyên dụng: tìm toàn văn có trọng số (ưu tiên Tiêu đề 10, Thẻ 8, Triệu chứng 6) đặt `default_language = "none"` để giữ nguyên dấu tiếng Việt; khóa nối 1-1 sang PostgreSQL & lọc thẻ; và chỉ mục băm Hashed `O(1)` tra ngược mã ảnh."*
 
-### Slides 22–24 — Tìm Kiếm Song Song & Kết Quả Thực Tế (`09:20 – 10:15`, 55s)
-> *(Slide 22 — 20s):* *"Khi nhập từ khóa bất kỳ vào 1 ô tìm kiếm duy nhất, hệ thống quét song song MongoDB 7, 3 nút PostgreSQL và ánh xạ MinIO rồi dùng bộ Federated Join gộp theo mã đơn/bảo hành thành 1 thẻ kết quả duy nhất, hỗ trợ tra cứu cả 2 chiều."*
+### Trang 21–23 — Truy Vấn Hợp Nhất 3 Loại Dữ Liệu & Kiểm Chứng Thực Tế (`08:55 – 10:00`, 65s)
+> *(Trang 21 — 25s):* *"Khi nhập từ khóa bất kỳ vào 1 ô tìm kiếm duy nhất, hệ thống truy vấn song song dữ liệu bán cấu trúc (MongoDB), có cấu trúc (3 nút PostgreSQL) và phi cấu trúc (MinIO), sau đó thực hiện Federated Join theo Mã Đơn / Bảo hành để trả về 1 hồ sơ hợp nhất cả 2 chiều trong ~142 ms."*
 >
-> *(Slide 23 — 20s):* *"Kết quả thực tế thứ nhất: gõ `'FurMark'` — từ khóa vốn không hề có trong SQL — hệ thống tự truy ngược ra đúng đơn hàng `DH-2611-083` ở Hà Nội kèm ảnh bàn giao từ MinIO; gõ 8 ký tự đầu mã SHA-256 cũng tìm ra ngay."*
+> *(Trang 22 — 20s):* *"Kiểm chứng thực tế thứ nhất: gõ `'FurMark'` — từ khóa chỉ nằm trong nhật ký MongoDB — hệ thống tự nối ngược ra chính xác đơn `DH-2611-083` ở nút Hà Nội kèm ảnh bàn giao từ MinIO; gõ 8 ký tự đầu mã `SHA-256` cũng tra ngược ra ngay."*
 >
-> *(Slide 24 — 15s):* *"Kết quả thực tế thứ hai: gõ cụm tiếng Việt có dấu `'rè quạt'` mở ngay phiếu bảo hành TP.HCM cùng số Serial và ảnh card lỗi; bên phải là MinIO Console xác nhận tệp ảnh lưu thật theo thư mục phân cấp SHA-256."*
+> *(Trang 23 — 20s):* *"Kiểm chứng thực tế thứ hai: gõ cụm tiếng Việt có dấu `'rè quạt'` mở ngay phiếu bảo hành `RMA-2611-12` tại TP.HCM cùng số Serial và ảnh card lỗi; bên phải là MinIO Console xác nhận tệp ảnh gốc lưu phân cấp theo 2 ký tự đầu mã `SHA-256`."*
 
-### Slides 25–26 — Đánh Giá Thực Nghiệm & Kiểm Thử Tự Động (`10:15 – 10:55`, 40s)
-> *(Slide 25 — 20s):* *"Đo thực nghiệm 15 lượt trên bộ dữ liệu 33 sản phẩm, 702 tồn kho và 17 Serial: đọc trực tiếp tại chi nhánh chỉ 0.30 ms, lọc JSONB 0.36 ms, và lọc đúng 1 chi nhánh qua FDW đạt 1.14 ms — nhanh gấp 2.56 lần so với gom toàn chuỗi (2.92 ms)."*
+### Trang 24–25 — Đánh Giá Thực Nghiệm & Kiểm Chứng CSDL (`10:00 – 10:55`, 55s)
+> *(Trang 24 — 25s):* *"Đo thực nghiệm 15 lượt trên bộ dữ liệu thử nghiệm: đọc trực tiếp tại nút chi nhánh chỉ mất 0.30 ms, lọc cấu hình `JSONB` 0.36 ms, và lọc riêng 1 chi nhánh qua FDW đạt 1.14 ms — nhanh gấp 2.56 lần so với gom toàn chuỗi (2.92 ms)."*
 >
-> *(Slide 26 — 20s):* *"Trên tầng đa mô hình, toàn bộ truy vấn gộp đều dưới 150 ms (dưới ngưỡng mượt 200 ms), khử trùng SHA-256 tiết kiệm ngay 50% dung lượng ảnh. Cả 3 bộ kiểm thử tự động gồm 25 ca phân tán & ngắt Trụ sở, 13 ca hợp nhất 3 tầng và 8 kịch bản trình duyệt đều đạt 100%."*
+> *(Trang 25 — 30s):* *"Đối với hợp nhất 3 loại dữ liệu, mọi truy vấn đều phản hồi dưới 150 ms (dưới ngưỡng mượt 200 ms) và khử trùng `SHA-256` tiết kiệm ngay 50% dung lượng ảnh trùng. Toàn bộ 38 bài kiểm chứng CSDL tự động — gồm 25/25 bài kiểm chứng phân tán & ngắt Trụ sở và 13/13 bài kiểm chứng hợp nhất dữ liệu — đều đạt 100%."*
 
-### Slides 27–28 — Tổng Kết, Hướng Phát Triển & Mở Màn Demo (`10:55 – 11:30`, 35s)
-> *(Slide 27 — 20s):* *"Tổng kết lại, nhóm đã hoàn thành trọn vẹn 4 trụ cột: phân tán thực thụ 3 nút, tự trị và kiểm soát kho trên Docker/Tailscale, hợp nhất 3 tầng tiết kiệm 50% ảnh, cùng ứng dụng web đạt 100% kiểm thử. Nhóm cũng xác định 3 hướng mở rộng: đồng bộ ngược bằng CDC Outbox sau gián đoạn Trụ sở, dự phòng tự động cho N chi nhánh, và tìm kiếm ảnh lỗi tương đồng bằng AI."*
->
-> *(Slide 28 — 15s):* *"Xin chân thành cảm ơn TS. Văn Thế Thành và các bạn đã lắng nghe. Ngay sau đây, trong khoảng 3 phút rưỡi còn lại, em và bạn Nguyên xin phép chuyển sang màn hình hệ thống thực tế để demo 4 tình huống cốt lõi ạ!"*
+### Trang 26 — Tổng Kết, Hướng Phát Triển & Mở Màn Live Demo (`10:55 – 11:30`, 35s)
+> *"Tổng kết lại, nhóm đã hoàn thiện mô hình CSDL phân tán 3 nút tự trị kết hợp hợp nhất dữ liệu cấu trúc, bán cấu trúc và phi cấu trúc, đồng thời đề xuất 3 hướng mở rộng: đồng bộ bù ngược bằng Outbox sau khi khôi phục Trụ sở, dự phòng tự động cho N chi nhánh, và tìm kiếm ảnh lỗi tương đồng bằng vector AI.*
+> *Xin chân thành cảm ơn TS. Văn Thế Thành và các bạn đã lắng nghe. Ngay sau đây, trong 3 phút rưỡi còn lại, em và bạn Nguyên xin phép chuyển sang hệ thống đang chạy để trình diễn trực tiếp 4 tình huống thực tế ạ!"*
 
 ---
 
-## PHẦN 3 — LIVE DEMO TRỰC TIẾP PHỐI HỢP 2 NGƯỜI (`11:30 – 15:00` · 3 Phút 30 Giây)
+## PHẦN 3 — LIVE DEMO TRỰC TIẾP (`11:30 – 15:00` · 3 Phút 30 Giây)
 
-### Demo 1 — Web Bán Hàng & Phân Mảnh Theo Chi Nhánh (`11:30 – 12:20`, 50s)
-- **Người thao tác & nói:** **Dương Trung Nguyên** *(Chuyển sang Tab 1: `http://localhost:8080/`)*
-- **Các bước thao tác:**
-  1. Trên thanh đầu trang, chuyển chi nhánh từ **TP.HCM** sang **Hà Nội** ➔ chỉ rõ số tồn kho thay đổi trực tiếp theo từng nút chi nhánh.
-  2. Mở mục **Build PC** ➔ chọn nhanh 1 bộ mẫu sẵn (hoặc chọn CPU + Mainboard) ➔ chỉ vào hộp **Kiểm tra tương thích JSONB** và tồn kho từng chi nhánh.
-  3. Tạo nhanh 1 đơn nhận tại chi nhánh Hà Nội (nếu đang đăng nhập sẵn) hoặc mở nhanh danh sách đơn ở Tab Quản trị để chỉ đơn được ghi trực tiếp về nút `pg-cn2`.
-- **Câu chốt:** *"Mọi giao dịch tại cửa hàng đều đi thẳng về đúng nút chi nhánh TP.HCM hoặc Hà Nội, đảm bảo phân mảnh ngang nguyên thủy và dẫn xuất."*
+### Demo 1 — Tồn Kho Theo Mảnh Chi Nhánh & Tương Thích JSONB (`11:30 – 12:20`, 50s)
+- **Thực hiện:** **Dương Trung Nguyên** *(Tab 1: `http://localhost:8080/`)*
+- **Thao tác:**
+  1. Đổi showroom trên thanh đầu trang từ **TP.HCM** sang **Hà Nội** ➔ chỉ rõ số lượng tồn kho đọc trực tiếp từ từng nút chi nhánh.
+  2. Mở mục **Build PC** ➔ chọn nhanh cấu hình mẫu ➔ chỉ vào khung đối chiếu tương thích tự động đọc từ cột `JSONB` và định tuyến đơn hàng về chi nhánh nhận.
 
 ### Demo 2 — Lọc Phân Vùng FDW & Ngắt Thật Máy Chủ Trụ Sở (`12:20 – 13:20`, 60s)
-- **Người thao tác:** Nguyên gõ lệnh Terminal · **Người thuyết minh:** **Nguyễn Văn Tuấn** *(Chuyển sang Tab 2: `admin.html` ➔ mục **Cụm Phân tán DB**)*
-- **Các bước thao tác:**
-  1. Chỉ trạng thái **3/3 máy chủ xanh** (`pg-hq`, `pg-cn1`, `pg-cn2`) và thông số nhân bản WAL (`pub_global_catalog` ➔ 2 chi nhánh).
-  2. Chọn `branch_id = 2 (Hà Nội)` và bấm **EXPLAIN Partition Pruning** ➔ chỉ rõ kết quả chỉ xuất hiện `Foreign Scan on orders_cn2`, bỏ qua hoàn toàn TP.HCM.
-  3. Chuyển sang Terminal chạy lệnh ngắt thật máy chủ Trụ sở:
+- **Thực hiện:** Nguyên chạy lệnh Terminal · **Nguyễn Văn Tuấn** thuyết minh *(Tab 2: `admin.html` ➔ **Cụm Phân tán DB**)*
+- **Thao tác:**
+  1. Chỉ trạng thái **3/3 nút xanh** (`pg-hq`, `pg-cn1`, `pg-cn2`), chọn `branch_id = 2 (Hà Nội)` và bấm **EXPLAIN Partition Pruning** ➔ chỉ rõ kết quả chỉ quét `orders_cn2`, bỏ qua hoàn toàn TP.HCM.
+  2. Chuyển sang Terminal nhấn Enter lệnh:
      ```bash
      docker stop techcore-pg-hq
      ```
-  4. Quay lại Tab 2 bấm **Làm mới trạng thái** ➔ màn hình chuyển màu vàng **Chế độ Tự trị cục bộ (`LOCAL_AUTONOMY`)**: `pg-hq` báo **OFFLINE**, nhưng `pg-cn1` và `pg-cn2` vẫn **ONLINE**; chuyển sang Tab 1 bấm tải lại trang sản phẩm hoặc xem đơn hàng để chứng minh cửa hàng vẫn hoạt động bình thường!
-- **Câu chốt:** *"Dù Trụ sở đã dừng hoàn toàn, cả 2 chi nhánh TP.HCM và Hà Nội vẫn đọc danh mục và bán hàng bình thường không gián đoạn."*
+  3. Bấm **Làm mới trạng thái** trên Tab 2 ➔ hệ thống bật cảnh báo vàng **Tự trị cục bộ (`LOCAL_AUTONOMY`)**: `pg-hq` báo **OFFLINE**, nhưng `pg-cn1` và `pg-cn2` vẫn **ONLINE**; chuyển qua Tab 1 tải lại sản phẩm/tồn kho xác nhận chi nhánh vẫn bán bình thường.
 
-### Demo 3 — Tra Cứu Hợp Nhất 3 Tầng & MinIO Console (`13:20 – 14:20`, 60s)
-- **Người thao tác & nói:** **Nguyễn Văn Tuấn** *(Đang ở Tab 2 ➔ mục **Tra cứu Hợp nhất** & Tab 3: MinIO Console)*
-- **Các bước thao tác:**
-  1. Trong lúc chờ/hoặc sau khi bật lại HQ (`docker start techcore-pg-hq`), gõ từ khóa **`FurMark`** ➔ bấm **Tra cứu hợp nhất** ➔ chỉ vào 1 thẻ kết quả duy nhất hiển thị đủ 3 nhãn: **PostgreSQL (`pg-cn2`)**, **MongoDB (nhật ký test)** và **MinIO (ảnh bàn giao PC)**.
-  2. Xóa ô tìm kiếm, gõ cụm tiếng Việt có dấu **`rè quạt`** ➔ mở ngay phiếu bảo hành `RMA-2611-12` (TP.HCM), số Serial `SN-NV4070S-7120` và ảnh cận cảnh card lỗi.
-  3. Chuyển sang **Tab 3 (MinIO Console `:9001`)** ➔ mở thư mục `techcore-media/objects/sha256/5e/` để thầy thấy tệp ảnh vật lý được đặt tên theo mã băm SHA-256.
-- **Câu chốt:** *"Chỉ từ 1 triệu chứng tiếng Việt hay từ khóa nhật ký, hệ thống tự động nối ngược từ MongoDB sang đúng nút PostgreSQL chi nhánh và kéo ảnh gốc từ MinIO trong khoảng 140 ms."*
+### Demo 3 — Tra Cứu Hợp Nhất 3 Loại Dữ Liệu & Kho MinIO (`13:20 – 14:20`, 60s)
+- **Thực hiện:** **Nguyễn Văn Tuấn** *(Tab 2 ➔ **Tra cứu Hợp nhất** & Tab 3: MinIO Console `:9001`)*
+  *(Trong lúc đó Nguyên gõ ngầm `docker start techcore-pg-hq` ở Terminal).*
+- **Thao tác:**
+  1. Gõ **`FurMark`** ➔ mở 1 hồ sơ gộp đủ 3 nguồn: **PostgreSQL (`pg-cn2` · đơn `DH-2611-083`)**, **MongoDB (nhật ký đo nhiệt)** và **MinIO (ảnh bàn giao PC)**.
+  2. Gõ tiếng Việt có dấu **`rè quạt`** ➔ mở ngay phiếu bảo hành `RMA-2611-12` (TP.HCM), số Serial `SN-NV4070S-7120` và ảnh chụp lỗi.
+  3. Chuyển sang **Tab 3 (MinIO Console)** ➔ chỉ tệp ảnh thực tế lưu trong thư mục phân cấp `objects/sha256/5e/`.
 
-### Demo 4 — Kiểm Chứng Khử Trùng SHA-256 & Khôi Phục Cụm (`14:20 – 15:00`, 40s)
-- **Người thao tác & nói:** **Dương Trung Nguyên**
-- **Các bước thao tác:**
-  1. Copy 8 ký tự đầu mã SHA-256 (`5e21b8e4`) dán thẳng vào ô **Tra cứu Hợp nhất** ➔ hệ thống tra ngược tức thì bằng Hashed Index O(1) ra mọi đối tượng đang dùng chung tấm ảnh đó (đồng thời nhắc lại cơ chế tăng bộ đếm `ref_count` mà không lưu tệp trùng).
-  2. Quay lại mục **Cụm Phân tán DB** bấm **Làm mới** (sau khi `docker start techcore-pg-hq` đã chạy xong) ➔ xác nhận toàn cụm trở lại **3/3 nút XANH** và luồng đồng bộ WAL nối lại tự động.
-- **Câu kết thúc (`14:55 – 15:00`):**
-  > *"Trên đây là toàn bộ phần báo cáo và trình diễn trực tiếp của nhóm. Nhóm em xin chân thành cảm ơn TS. Văn Thế Thành đã theo dõi và kính mong nhận được câu hỏi cùng góp ý từ Thầy ạ!"*
+### Demo 4 — Tra Ngược Mã Băm SHA-256 O(1) & Khôi Phục Cụm (`14:20 – 15:00`, 40s)
+- **Thực hiện:** **Dương Trung Nguyên**
+- **Thao tác:**
+  1. Dán 8 ký tự đầu mã `SHA-256` (`5e21b8e4`) vào ô **Tra cứu Hợp nhất** ➔ tra ngược tức thì `O(1)` ra đơn hàng đang tham chiếu tấm ảnh đó.
+  2. Mở lại mục **Cụm Phân tán DB** bấm **Làm mới** ➔ xác nhận `pg-hq` đã hoạt động trở lại, cụm khôi phục **3/3 nút xanh** và luồng nhân bản WAL tự nối lại.
+- **Lời chào kết (`14:55 – 15:00`):**
+  > *"Trên đây là toàn bộ phần báo cáo và trình diễn trực tiếp của nhóm. Nhóm em xin chân thành cảm ơn TS. Văn Thế Thành và rất mong nhận được câu hỏi, góp ý từ Thầy ạ!"*
 
 ---
 
-## PHỤ LỤC — Mẹo Trả Lời Nhanh Khi TS. Văn Thế Thành Đặt Câu Hỏi
+## PHỤ LỤC — Bảng Tua Nhanh Slide Khi Trả Lời Câu Hỏi Của Thầy
 
-| Câu hỏi thường gặp của Thầy | Slide tua lại | Ý trả lời ngắn gọn, trúng trọng tâm |
+| Câu hỏi trọng tâm của Thầy | Trang tua lại | Ý trả lời ngắn gọn, chuẩn xác |
 | :--- | :---: | :--- |
-| **1. Phân mảnh ngang và ngang dẫn xuất khác nhau sao?** | **Trang 12** | Ngang nguyên thủy chia dòng của bảng dựa trên cột của chính nó (`orders` theo `branch_id`); Ngang dẫn xuất chia bảng con (`order_items`) đi theo bảng cha qua khóa ngoại ghép `(branch_id, order_id)` để luôn nằm cùng máy chủ, nối hóa đơn 100% cục bộ không tốn mạng. |
-| **2. Có phân mảnh dọc chưa? Tái tạo kiểu gì?** | **Trang 13** | Có 2 cấp: trong SQL tách `staff` (ở chi nhánh) và `staff_accounts` (mật khẩu tại HQ), tái tạo không mất mát bằng `Natural Join` theo `staff_id`; cấp đa mô hình tách giao dịch (PG) – nhật ký (Mongo) – ảnh (MinIO). |
-| **3. Sao chọn Logical Replication mà không dùng Physical?** | **Trang 14** | Physical khóa chi nhánh ở chế độ Read-Only nên chi nhánh không tự tạo đơn/trừ kho được và bị sao chép cả bảng mật khẩu. Logical cho phép chọn đúng 5 bảng danh mục và chi nhánh vẫn đọc-ghi độc lập. |
-| **4. Khi ngắt HQ, khách đăng ký mới hoặc sửa giá thì sao?** | **Trang 17 & 27** | Theo định lý CAP: tạm khóa các thao tác toàn chuỗi (sửa giá, điều chuyển, đăng ký toàn chuỗi) để giữ nhất quán (CP), trong khi bán hàng cục bộ vẫn hoạt động bình thường (AP). Hướng mở rộng là thêm hàng đợi Outbox đồng bộ ngược khi HQ phục hồi. |
-| **5. Làm sao tránh 2 khách mua cùng lúc sản phẩm cuối?** | **Trang 16** | Kết hợp 3 lớp ngay tại nút chi nhánh: khóa dòng dữ liệu tuần tự (Row Lock), ràng buộc cứng `CHECK (qty >= 0)` và Trigger `trg_shard_guard_inventory` kiểm tra số dư trước khi trừ kho. |
-| **6. Tra cứu tiếng Việt có dấu trên MongoDB xử lý thế nào?** | **Trang 21** | Đặt `default_language = "none"` trên chỉ mục `$text` để tắt cơ chế cắt đuôi từ tiếng Anh, kết hợp trọng số (Tiêu đề 10, Thẻ 8, Triệu chứng 6) và chỉ mục băm Hashed O(1) cho SHA-256. |
-| **7. Xóa 1 đơn hàng có làm mất ảnh đang dùng ở chỗ khác không?** | **Trang 20** | Không. Nhờ bảng `media_registry` đếm `ref_count`: gỡ khỏi đơn chỉ giảm đếm (2 ➔ 1) và giữ nguyên tệp trên MinIO; chỉ xóa tệp vật lý khi `ref_count = 0`. |
+| **1. Thiết kế phân tán tổng thể và 4 tính trong suốt ra sao?** | **Trang 8 – 9** | Cụm 3 nút PostgreSQL (`pg-hq`, `pg-cn1`, `pg-cn2`) định tuyến ghi cục bộ 0.30 ms, nhân bản WAL 5 bảng danh mục và gom báo cáo qua FDW — đảm bảo đủ Trong suốt phân mảnh, vị trí, nhân bản và Tự trị cục bộ. |
+| **2. Phân mảnh ngang và ngang dẫn xuất khác nhau thế nào?** | **Trang 11** | Ngang nguyên thủy chia bảng trực tiếp theo cột `branch_id` của chính nó; Ngang dẫn xuất chia bảng con `order_items` đi theo bảng cha `orders` qua khóa ngoại ghép `(branch_id, order_id)` để nối hóa đơn 100% tại chỗ không truyền qua mạng. |
+| **3. Phân mảnh dọc làm ở đâu và tái tạo thế nào?** | **Trang 12** | Tách thực thể nhân viên thành `staff` (ở chi nhánh) và `staff_accounts` (mật khẩu tại Trụ sở), tái tạo không mất mát bằng `Natural Join` qua `staff_id`; cấp 2 tách dọc theo 3 loại dữ liệu sang PG – Mongo – MinIO. |
+| **4. Vì sao chọn Nhân bản Logic (WAL) thay vì Vật lý?** | **Trang 13** | Nhân bản vật lý khóa chi nhánh ở chế độ chỉ đọc và chép nguyên khối cả bảng mật khẩu. Nhân bản logic cho phép chọn lọc đúng 5 bảng danh mục và chi nhánh vẫn tự đọc-ghi đơn hàng độc lập. |
+| **5. Hợp nhất dữ liệu cấu trúc, bán cấu trúc, phi cấu trúc thế nào?** | **Trang 18 – 21** | Liên kết qua cặp khóa chuẩn `(entity_type, entity_id)` nối SQL ⟷ MongoDB và mã băm `SHA-256` nối sang MinIO; khi tìm kiếm sẽ quét song song 3 nguồn và thực hiện `Federated Join` trong ~142 ms. |
+| **6. Tra cứu tiếng Việt và chống xóa nhầm ảnh xử lý sao?** | **Trang 19 – 20** | MongoDB dùng Weighted `$text` với `default_language="none"` giữ nguyên dấu tiếng Việt + Hashed Index `O(1)` cho `SHA-256`. Bảng `media_registry` đếm `ref_count`, chỉ xóa ảnh trên MinIO khi `ref_count = 0`. |
