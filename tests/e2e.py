@@ -580,6 +580,7 @@ def run_tests():
             page.set_viewport_size({"width": 1366, "height": 900})
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
             page.locator('.nav-btn[data-tab="cluster"]').click()
+            page.locator("#cluster-routines-card").wait_for(state="visible", timeout=5000)
             check(page.locator(".cluster-node-card").count() == 3, "Cluster tab renders all 3 PostgreSQL nodes (pg-hq + 2 shards)")
             check("3/3 Nodes Hoạt động" in page.locator("#view-container").inner_text(), "All 3 PostgreSQL nodes report ONLINE")
             check("streaming" in page.locator("#view-container").inner_text(), "pg_stat_replication shows active Logical Replication streams")

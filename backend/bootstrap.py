@@ -321,9 +321,19 @@ def wait_for_nodes(timeout_sec: int = 45):
                 time.sleep(1.0)
 
 
+def _backfill_product_specs_jsonb(conn):
+    for sku, attrs in seed_data.PRODUCT_SPECS_JSONB.items():
+        execute(
+            conn,
+            "UPDATE products SET specifications = COALESCE(specifications, '{}'::jsonb) || %s::jsonb WHERE sku = %s",
+            (json.dumps(attrs), sku),
+        )
+
+
 def seed_global_hq(conn, force: bool = False):
     meta = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v1'")
     if meta and not force:
+        _backfill_product_specs_jsonb(conn)
         return
 
     if force:
@@ -376,6 +386,7 @@ def seed_global_hq(conn, force: bool = False):
             "pcCat": p.get("pcCat"),
             "chipSpecs": p.get("chipSpecs"),
             "isCustom": bool(p.get("isCustom", False)),
+            **(seed_data.PRODUCT_SPECS_JSONB.get(p["sku"]) or {}),
         }
         execute(
             conn,

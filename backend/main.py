@@ -14,6 +14,7 @@ from backend.config import BRANCH_NODES
 from backend.service import (
     customer_login,
     customer_register,
+    filter_products_by_specs,
     get_bridge_state,
     get_cluster_status,
     get_customer_profile,
@@ -244,6 +245,46 @@ def api_customer_safe_search(q: str = "", scope: str = "public", customer_id: st
     _ensure_ready()
     bridge = get_bridge_state()
     return customer_safe_search(q=q, scope=scope, customer_id=customer_id, bridge_state=bridge)
+
+
+@app.get("/api/products/filter")
+def api_products_filter(
+    category: str = "ALL",
+    brand: str = "ALL",
+    min_price: Optional[int] = None,
+    max_price: Optional[int] = None,
+    q: str = "",
+    sort: str = "featured",
+    ram_gb: Optional[int] = None,
+    ram_type: str = "",
+    socket: str = "",
+    vram_gb: Optional[int] = None,
+    storage_gb: Optional[int] = None,
+    wattage: Optional[int] = None,
+    efficiency: str = "",
+    form_factor: str = "",
+    cooling_type: str = "",
+    refresh_hz: Optional[int] = None,
+):
+    _ensure_ready()
+    return filter_products_by_specs(
+        category=category,
+        brand=brand,
+        min_price=min_price,
+        max_price=max_price,
+        q=q,
+        sort=sort,
+        ram_gb=ram_gb,
+        ram_type=ram_type,
+        socket=socket,
+        vram_gb=vram_gb,
+        storage_gb=storage_gb,
+        wattage=wattage,
+        efficiency=efficiency,
+        form_factor=form_factor,
+        cooling_type=cooling_type,
+        refresh_hz=refresh_hz,
+    )
 
 
 class CustomerRegisterRequest(BaseModel):

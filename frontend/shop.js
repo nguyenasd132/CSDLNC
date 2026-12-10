@@ -25,8 +25,19 @@
     laptopBrand: 'ALL',
     catalogCat: 'ALL',
     search: '',
-    sort: 'featured'
+    sort: 'featured',
+    brand: 'ALL',
+    priceRange: '',
+    ramGb: '',
+    wattage: '',
+    socket: '',
+    vramGb: '',
+    storageGb: '',
+    coolingType: '',
+    remoteSkus: null,
+    remoteMeta: null
   };
+  let _filterReqSeq = 0;
 
   // Read URL params if redirected from another page search
   const urlParams = new URLSearchParams(window.location.search);
@@ -198,6 +209,60 @@
     });
   }
 
+  function hasActiveSpecFilter() {
+    return Boolean(
+      (viewState.brand && viewState.brand !== 'ALL') ||
+      viewState.priceRange ||
+      viewState.ramGb ||
+      viewState.wattage ||
+      viewState.socket ||
+      viewState.vramGb ||
+      viewState.storageGb ||
+      viewState.coolingType
+    );
+  }
+
+  async function applyServerSpecFilter() {
+    if (!hasActiveSpecFilter()) {
+      viewState.remoteSkus = null;
+      viewState.remoteMeta = null;
+      renderCatalogSection();
+      return;
+    }
+    const seq = ++_filterReqSeq;
+    const params = new URLSearchParams();
+    if (viewState.catalogCat && viewState.catalogCat !== 'ALL') params.set('category', viewState.catalogCat);
+    if (viewState.brand && viewState.brand !== 'ALL') params.set('brand', viewState.brand);
+    if (viewState.priceRange) {
+      const [lo, hi] = viewState.priceRange.split('-');
+      if (lo && Number(lo) > 0) params.set('min_price', lo);
+      if (hi && Number(hi) > 0) params.set('max_price', hi);
+    }
+    if (viewState.search.trim()) params.set('q', viewState.search.trim());
+    if (viewState.sort) params.set('sort', viewState.sort);
+    if (viewState.ramGb) params.set('ram_gb', viewState.ramGb);
+    if (viewState.wattage) params.set('wattage', viewState.wattage);
+    if (viewState.socket) params.set('socket', viewState.socket);
+    if (viewState.vramGb) params.set('vram_gb', viewState.vramGb);
+    if (viewState.storageGb) params.set('storage_gb', viewState.storageGb);
+    if (viewState.coolingType) params.set('cooling_type', viewState.coolingType);
+
+    try {
+      const res = await fetch('/api/products/filter?' + params.toString(), { cache: 'no-store' });
+      if (seq !== _filterReqSeq) return;
+      if (res.ok) {
+        const data = await res.json();
+        viewState.remoteSkus = new Set(data.skus || []);
+        viewState.remoteMeta = data;
+      }
+    } catch (_) {
+      if (seq !== _filterReqSeq) return;
+      viewState.remoteSkus = null;
+      viewState.remoteMeta = null;
+    }
+    renderCatalogSection();
+  }
+
   function renderCatalogSection() {
     const all = getAllProducts();
     const categories = ['ALL', ...new Set(all.map(p => p.category))];
@@ -214,12 +279,19 @@
         </button>
       `).join('');
       catWrap.querySelectorAll('.catalog-cat-btn').forEach(btn => {
-        btn.onclick = () => { viewState.catalogCat = btn.dataset.cat; renderCatalogSection(); };
+        btn.onclick = () => {
+          viewState.catalogCat = btn.dataset.cat;
+          if (hasActiveSpecFilter()) applyServerSpecFilter();
+          else renderCatalogSection();
+        };
       });
     }
 
     const q = viewState.search.trim().toLowerCase();
     let list = all.filter(p => {
+      if (hasActiveSpecFilter() && viewState.remoteSkus instanceof Set) {
+        return viewState.remoteSkus.has(p.sku);
+      }
       const matchCat = viewState.catalogCat === 'ALL' || p.category === viewState.catalogCat;
       const matchQ = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
       return matchCat && matchQ;
@@ -228,11 +300,30 @@
     if (viewState.sort === 'price-asc') list = [...list].sort((a, b) => a.price - b.price);
     else if (viewState.sort === 'price-desc') list = [...list].sort((a, b) => b.price - a.price);
 
+    const metaBar = document.getElementById('catalog-filter-meta');
+    if (metaBar) {
+      if (hasActiveSpecFilter() && viewState.remoteMeta) {
+        const m = viewState.remoteMeta;
+        metaBar.classList.remove('hidden');
+        metaBar.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-success">${m.count} sản phẩm khớp</span>
+            <span class="badge badge-info">${m.queryMode}</span>
+            <span class="muted">Nút: <strong>${m.node}</strong> · <strong>${m.elapsedMs} ms</strong></span>
+          </div>
+          <code class="mono" style="font-size:11px;color:#0369A1;overflow-wrap:anywhere;">${m.sqlPreview}</code>
+        `;
+      } else {
+        metaBar.classList.add('hidden');
+        metaBar.innerHTML = '';
+      }
+    }
+
     const grid = document.getElementById('catalog-grid');
     if (!grid) return;
 
     if (list.length === 0) {
-      grid.innerHTML = `<div class="muted text-center" style="grid-column:1/-1;padding:36px;">Không tìm thấy sản phẩm phù hợp với từ khóa "${viewState.search}".</div>`;
+      grid.innerHTML = `<div class="muted text-center" style="grid-column:1/-1;padding:36px;">Không tìm thấy sản phẩm phù hợp với tiêu chí lọc hiện tại${viewState.search ? ` ("${viewState.search}")` : ''}.</div>`;
       return;
     }
 
@@ -302,9 +393,51 @@
   document.querySelectorAll('.quick-cat-trigger').forEach(el => {
     el.onclick = () => {
       viewState.catalogCat = el.dataset.quickCat || 'ALL';
-      renderCatalogSection();
+      if (hasActiveSpecFilter()) applyServerSpecFilter();
+      else renderCatalogSection();
     };
   });
+
+  const specBindings = [
+    ['filter-brand', 'brand'],
+    ['filter-price', 'priceRange'],
+    ['filter-ram', 'ramGb'],
+    ['filter-wattage', 'wattage'],
+    ['filter-socket', 'socket'],
+    ['filter-vram', 'vramGb'],
+    ['filter-storage', 'storageGb'],
+    ['filter-cooling', 'coolingType']
+  ];
+  specBindings.forEach(([elId, stateKey]) => {
+    const el = document.getElementById(elId);
+    if (el) {
+      el.onchange = (e) => {
+        viewState[stateKey] = e.target.value;
+        applyServerSpecFilter();
+      };
+    }
+  });
+
+  const resetSpecBtn = document.getElementById('reset-spec-filters');
+  if (resetSpecBtn) {
+    resetSpecBtn.onclick = () => {
+      viewState.brand = 'ALL';
+      viewState.priceRange = '';
+      viewState.ramGb = '';
+      viewState.wattage = '';
+      viewState.socket = '';
+      viewState.vramGb = '';
+      viewState.storageGb = '';
+      viewState.coolingType = '';
+      viewState.remoteSkus = null;
+      viewState.remoteMeta = null;
+      specBindings.forEach(([elId, stateKey]) => {
+        const el = document.getElementById(elId);
+        if (el) el.value = viewState[stateKey];
+      });
+      renderCatalogSection();
+    };
+  }
 
   const searchForm = document.getElementById('header-search-form');
   const searchInput = document.getElementById('header-search-input');
@@ -315,7 +448,8 @@
       viewState.search = searchInput ? searchInput.value : '';
       viewState.catalogCat = searchCat ? searchCat.value : 'ALL';
       document.getElementById('search-dropdown')?.classList.add('hidden');
-      renderCatalogSection();
+      if (hasActiveSpecFilter()) applyServerSpecFilter();
+      else renderCatalogSection();
       document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
     };
   }
@@ -324,7 +458,8 @@
   if (sortSel) {
     sortSel.onchange = (e) => {
       viewState.sort = e.target.value;
-      renderCatalogSection();
+      if (hasActiveSpecFilter()) applyServerSpecFilter();
+      else renderCatalogSection();
     };
   }
 

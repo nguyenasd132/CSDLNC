@@ -1507,3 +1507,131 @@ def staff_login(identifier: str, password: str) -> Dict[str, Any]:
             pass
     return {"ok": False, "message": "Không tìm thấy hồ sơ nhân sự trên chi nhánh."}
 
+
+def filter_products_by_specs(
+    category: str = "ALL",
+    brand: str = "ALL",
+    min_price: Optional[int] = None,
+    max_price: Optional[int] = None,
+    q: str = "",
+    sort: str = "featured",
+    ram_gb: Optional[int] = None,
+    ram_type: str = "",
+    socket: str = "",
+    vram_gb: Optional[int] = None,
+    storage_gb: Optional[int] = None,
+    wattage: Optional[int] = None,
+    efficiency: str = "",
+    form_factor: str = "",
+    cooling_type: str = "",
+    refresh_hz: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Filters catalog directly in PostgreSQL combining:
+    - Structured 3NF columns (category, brand, price range) via B-Tree index
+    - Semi-structured hardware attributes (`specifications @> ...::jsonb`) via GIN jsonb_path_ops index
+    Supports Local Autonomy fallback to online branch replicas if pg-hq is offline.
+    """
+    where_clauses: List[str] = ["NOT is_deleted"]
+    params: List[Any] = []
+    preview_parts: List[str] = []
+
+    cat = (category or "").strip()
+    if cat and cat.upper() != "ALL":
+        where_clauses.append("category = %s")
+        params.append(cat)
+        preview_parts.append(f"category = '{cat}'")
+
+    br = (brand or "").strip()
+    if br and br.upper() != "ALL":
+        where_clauses.append("LOWER(brand) = LOWER(%s)")
+        params.append(br)
+        preview_parts.append(f"brand = '{br}'")
+
+    if min_price is not None and min_price > 0:
+        where_clauses.append("price >= %s")
+        params.append(int(min_price))
+        preview_parts.append(f"price >= {int(min_price)}")
+
+    if max_price is not None and max_price > 0:
+        where_clauses.append("price <= %s")
+        params.append(int(max_price))
+        preview_parts.append(f"price <= {int(max_price)}")
+
+    kw = (q or "").strip()
+    if kw:
+        like = f"%{kw}%"
+        where_clauses.append("(name ILIKE %s OR sku ILIKE %s OR brand ILIKE %s OR category ILIKE %s)")
+        params.extend([like, like, like, like])
+        preview_parts.append(f"name ILIKE '%{kw}%'")
+
+    # Semi-structured JSONB containment object (hits GIN idx_products_specs_gin!)
+    jsonb_cond: Dict[str, Any] = {}
+    if ram_gb is not None and ram_gb > 0:
+        jsonb_cond["ram_gb"] = int(ram_gb)
+    if (ram_type or "").strip():
+        jsonb_cond["ram_type"] = ram_type.strip()
+    if (socket or "").strip():
+        jsonb_cond["socket"] = socket.strip()
+    if vram_gb is not None and vram_gb > 0:
+        jsonb_cond["vram_gb"] = int(vram_gb)
+    if storage_gb is not None and storage_gb > 0:
+        jsonb_cond["storage_gb"] = int(storage_gb)
+    if wattage is not None and wattage > 0:
+        jsonb_cond["wattage"] = int(wattage)
+    if (efficiency or "").strip():
+        jsonb_cond["efficiency"] = efficiency.strip()
+    if (form_factor or "").strip():
+        jsonb_cond["form_factor"] = form_factor.strip()
+    if (cooling_type or "").strip():
+        jsonb_cond["cooling_type"] = cooling_type.strip()
+    if refresh_hz is not None and refresh_hz > 0:
+        jsonb_cond["refresh_hz"] = int(refresh_hz)
+
+    if jsonb_cond:
+        jsonb_str = json.dumps(jsonb_cond, ensure_ascii=False)
+        where_clauses.append("specifications @> %s::jsonb")
+        params.append(jsonb_str)
+        preview_parts.append(f"specifications @> '{jsonb_str}'::jsonb")
+
+    order_sql = "ORDER BY price ASC" if sort == "price-asc" else ("ORDER BY price DESC" if sort == "price-desc" else "ORDER BY updated_at DESC, sku ASC")
+    sql = f"SELECT sku, name, category, brand, price, specifications FROM products WHERE {' AND '.join(where_clauses)} {order_sql}"
+
+    t0 = time.perf_counter()
+    rows: List[Dict[str, Any]] = []
+    used_node = "pg-hq"
+    try:
+        with connect_hq() as hq:
+            rows = fetch_all(hq, sql, tuple(params))
+    except Exception:
+        # Local Autonomy fallback: query replicated products table on any online shard
+        for bn in BRANCH_NODES:
+            try:
+                with connect_branch(bn.branch_id) as cn:
+                    rows = fetch_all(cn, sql, tuple(params))
+                    used_node = f"{bn.name} (Replica)"
+                    break
+            except Exception:
+                continue
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    has_struct = bool((cat and cat.upper() != "ALL") or (br and br.upper() != "ALL") or min_price or max_price or kw)
+    if jsonb_cond and has_struct:
+        mode = "Bán cấu trúc JSONB (GIN) + Có cấu trúc 3NF (B-Tree)"
+    elif jsonb_cond:
+        mode = "Bán cấu trúc JSONB (GIN Index)"
+    else:
+        mode = "Có cấu trúc 3NF (B-Tree Index)"
+
+    return {
+        "ok": True,
+        "count": len(rows),
+        "skus": [r["sku"] for r in rows],
+        "node": used_node,
+        "elapsedMs": elapsed_ms,
+        "queryMode": mode,
+        "appliedSpecs": jsonb_cond,
+        "sqlPreview": "WHERE " + " AND ".join(preview_parts) if preview_parts else "WHERE NOT is_deleted",
+    }
+
+

@@ -63,6 +63,54 @@ PRODUCTS = [
     {"sku": "COOL-DC-LS720",  "name": "Tản nhiệt nước AIO DeepCool LS720 360mm ARGB", "category": "Tản nhiệt", "brand": "DeepCool", "section": "component", "price": 2990000, "oldPrice": 3390000, "warranty": 60, "minStock": 4, "image": "assets/products/PC-WHITE.jpg"},
 ]
 
+# Semi-structured hardware attributes stored in PostgreSQL `products.specifications` JSONB (GIN jsonb_path_ops)
+PRODUCT_SPECS_JSONB = {
+    # PC Gaming
+    "TTY-PC-7800X3D": {"socket": "AM5",     "ram_gb": 32, "ram_type": "DDR5", "vram_gb": 12, "storage_gb": 1000, "cooling_type": "AIO 360mm"},
+    "TTY-PC-14400F":  {"socket": "LGA1700", "ram_gb": 16, "ram_type": "DDR4", "vram_gb": 6,  "storage_gb": 500,  "cooling_type": "Air"},
+    "TTY-PC-W14400F": {"socket": "LGA1700", "ram_gb": 16, "ram_type": "DDR5", "vram_gb": 8,  "storage_gb": 1000, "cooling_type": "Air"},
+    "TTY-PC-14700K":  {"socket": "LGA1700", "ram_gb": 32, "ram_type": "DDR5", "vram_gb": 16, "storage_gb": 1000, "cooling_type": "AIO 360mm"},
+    "TTY-PC-9800X3D": {"socket": "AM5",     "ram_gb": 64, "ram_type": "DDR5", "vram_gb": 16, "storage_gb": 2000, "cooling_type": "AIO 360mm"},
+    # Laptop
+    "LAP-ROG16G":      {"ram_gb": 32, "ram_type": "DDR5", "vram_gb": 8, "storage_gb": 1000, "panel": "OLED", "refresh_hz": 240},
+    "LAP-AC-ANV15":    {"ram_gb": 16, "ram_type": "DDR5", "vram_gb": 6, "storage_gb": 500,  "panel": "IPS",  "refresh_hz": 144},
+    "LAP-LN-LOQ15":    {"ram_gb": 16, "ram_type": "DDR5", "vram_gb": 8, "storage_gb": 500,  "panel": "IPS",  "refresh_hz": 144},
+    "LAP-AS-TUFA15":   {"ram_gb": 16, "ram_type": "DDR5", "vram_gb": 8, "storage_gb": 500,  "panel": "IPS",  "refresh_hz": 144},
+    "LAP-MS-KATANA15": {"ram_gb": 16, "ram_type": "DDR5", "vram_gb": 8, "storage_gb": 1000, "panel": "IPS",  "refresh_hz": 144},
+    # VGA
+    "GPU-NV4070S":  {"vram_gb": 12, "memory_type": "GDDR6X", "tdp_w": 220},
+    "VGA-AS-4060":  {"vram_gb": 8,  "memory_type": "GDDR6",  "tdp_w": 115},
+    "VGA-MSI-5080": {"vram_gb": 16, "memory_type": "GDDR7",  "tdp_w": 320},
+    # CPU
+    "CPU-AMD7800X3D": {"socket": "AM5",     "tdp_w": 120},
+    "CPU-INT14700K":  {"socket": "LGA1700", "tdp_w": 125},
+    "CPU-IN-14400F":  {"socket": "LGA1700", "tdp_w": 65},
+    # Mainboard
+    "MB-B650TOMA":   {"socket": "AM5",     "ram_type": "DDR5", "form_factor": "ATX"},
+    "MB-MSI-B760MA": {"socket": "LGA1700", "ram_type": "DDR5", "form_factor": "M-ATX"},
+    "MB-GB-Z790AE":  {"socket": "LGA1700", "ram_type": "DDR5", "form_factor": "ATX"},
+    # RAM
+    "RAM-KF-16D5": {"ram_gb": 16, "ram_type": "DDR5", "bus_mhz": 5600},
+    "RAM-COR32D5": {"ram_gb": 32, "ram_type": "DDR5", "bus_mhz": 6000},
+    "RAM-KF-64D5": {"ram_gb": 64, "ram_type": "DDR5", "bus_mhz": 6000},
+    # SSD
+    "SSD-SS-500G":   {"storage_gb": 500,  "pcie_gen": "Gen3"},
+    "SSD-SAM990P1T": {"storage_gb": 1000, "pcie_gen": "Gen4"},
+    "SSD-SS-2TB":    {"storage_gb": 2000, "pcie_gen": "Gen4"},
+    # Monitor
+    "MON-LG27GP850": {"panel": "Nano IPS", "refresh_hz": 180, "resolution": "2K QHD"},
+    # PSU
+    "PSU-CM-650W":  {"wattage": 650,  "efficiency": "80+ Bronze"},
+    "PSU-RM850E":   {"wattage": 850,  "efficiency": "80+ Gold"},
+    "PSU-AS-1000W": {"wattage": 1000, "efficiency": "80+ Gold"},
+    # Case
+    "CASE-XM-AQM": {"form_factor": "M-ATX"},
+    "CASE-NZ-H6W": {"form_factor": "ATX"},
+    # Cooler
+    "COOL-TR-PA120": {"cooling_type": "Air"},
+    "COOL-DC-LS720": {"cooling_type": "AIO 360mm"},
+}
+
 INVENTORY = {
     "TTY-PC-7800X3D": {"HCM01": 9,  "HN01": 6},
     "TTY-PC-14400F":  {"HCM01": 12, "HN01": 10},

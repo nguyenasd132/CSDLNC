@@ -365,7 +365,6 @@
           <div id="acc-panel"></div>`;
 
         root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; profileSaved = false; history.replaceState(null, '', '#' + tab); render(true); });
-        document.getElementById('acc-logout-btn').onclick = () => { storeLogout(); showStoreToast('Đã đăng xuất.'); render(true); };
         const panel = document.getElementById('acc-panel');
         if (tab === 'overview') panelOverview(panel, cust, orders);
         else if (tab === 'orders') panelOrders(panel, orders);
@@ -794,6 +793,13 @@
         };
       }
 
+      root.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('#acc-logout-btn')) {
+          storeLogout();
+          showStoreToast('Đã đăng xuất.');
+          render(true);
+        }
+      });
       window.addEventListener('tty-auth-change', () => {
         remoteFetchedFor = null;
         personalRecordResults = null;

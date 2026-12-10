@@ -320,6 +320,105 @@
         </div>
 
         <div id="catalog-category-tabs" class="filter-pills"></div>
+
+        <!-- Bộ lọc Thông số Kỹ thuật (Bán cấu trúc JSONB · GIN) & Tiêu chí (Có cấu trúc 3NF) -->
+        <div id="catalog-spec-filters" style="margin:12px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-low);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="material-symbols-outlined" style="font-size:18px;color:var(--primary);" aria-hidden="true">tune</span>
+              <strong style="font-size:13.5px;">Lọc theo Tiêu chí &amp; Thông số kỹ thuật</strong>
+              <span class="badge badge-sq badge-info" style="font-size:11px;">PostgreSQL 3NF + JSONB (GIN)</span>
+            </div>
+            <button type="button" id="reset-spec-filters" class="btn btn-outline btn-sm" style="padding:4px 10px;font-size:12px;">Xóa bộ lọc</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Hãng sản xuất (3NF)</span>
+              <select id="filter-brand" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="ALL">Tất cả hãng</option>
+                <option value="ASUS">ASUS</option>
+                <option value="MSI">MSI</option>
+                <option value="Intel">Intel</option>
+                <option value="AMD">AMD</option>
+                <option value="Corsair">Corsair</option>
+                <option value="Kingston">Kingston</option>
+                <option value="Samsung">Samsung</option>
+                <option value="GIGABYTE">GIGABYTE</option>
+                <option value="Cooler Master">Cooler Master</option>
+                <option value="LG">LG</option>
+                <option value="ACER">ACER</option>
+                <option value="LENOVO">LENOVO</option>
+                <option value="TechToYou">TechToYou</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Khoảng giá (3NF)</span>
+              <select id="filter-price" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả mức giá</option>
+                <option value="0-3000000">Dưới 3 triệu</option>
+                <option value="3000000-10000000">3 – 10 triệu</option>
+                <option value="10000000-25000000">10 – 25 triệu</option>
+                <option value="25000000-50000000">25 – 50 triệu</option>
+                <option value="50000000-999000000">Trên 50 triệu</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Dung lượng RAM (JSONB)</span>
+              <select id="filter-ram" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả RAM</option>
+                <option value="16">16 GB</option>
+                <option value="32">32 GB</option>
+                <option value="64">64 GB</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Công suất nguồn (JSONB)</span>
+              <select id="filter-wattage" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả công suất</option>
+                <option value="650">650W</option>
+                <option value="850">850W</option>
+                <option value="1000">1000W</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Socket CPU/Main (JSONB)</span>
+              <select id="filter-socket" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả Socket</option>
+                <option value="AM5">AMD AM5</option>
+                <option value="LGA1700">Intel LGA1700</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">VRAM Card VGA (JSONB)</span>
+              <select id="filter-vram" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả VRAM</option>
+                <option value="6">6 GB</option>
+                <option value="8">8 GB</option>
+                <option value="12">12 GB</option>
+                <option value="16">16 GB</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Dung lượng SSD (JSONB)</span>
+              <select id="filter-storage" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả SSD</option>
+                <option value="500">500 GB</option>
+                <option value="1000">1 TB</option>
+                <option value="2000">2 TB</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;min-width:0;">
+              <span class="muted" style="font-size:11px;font-weight:600;">Loại tản nhiệt (JSONB)</span>
+              <select id="filter-cooling" class="select-input" style="padding:6px 8px;font-size:12.5px;width:100%;min-width:0;">
+                <option value="">Tất cả tản nhiệt</option>
+                <option value="Air">Tản nhiệt khí (Air)</option>
+                <option value="AIO 360mm">Tản nước AIO 360mm</option>
+              </select>
+            </label>
+          </div>
+          <div id="catalog-filter-meta" class="hidden" style="padding:8px 10px;border-radius:8px;background:var(--surface-card);border:1px solid var(--border);font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+        </div>
+
         <div id="catalog-grid" class="product-grid-5"></div>
       </section>
 
