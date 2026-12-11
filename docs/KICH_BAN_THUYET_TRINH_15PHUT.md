@@ -190,7 +190,7 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 
 ---
 
-## PHỤ LỤC: 10 CÂU HỎI VẤN ĐÁP XÁC SUẤT CAO & CÁCH TRẢ LỜI LIỀN MẠCH
+## PHỤ LỤC: 11 CÂU HỎI VẤN ĐÁP XÁC SUẤT CAO & CÁCH TRẢ LỜI LIỀN MẠCH
 
 ### 1. Tra cứu dữ liệu bán cấu trúc và phi cấu trúc khác nhau thế nào trong hệ thống em?
 Thưa thầy, dữ liệu bán cấu trúc trong hệ thống em là các thông số kỹ thuật linh hoạt của từng loại linh kiện như socket CPU, dung lượng RAM hay công suất nguồn, được lưu trong cột `JSONB` của PostgreSQL và tra cứu trực tiếp bằng toán tử `@>` kết hợp chỉ mục GIN (`jsonb_path_ops`). Còn dữ liệu phi cấu trúc là các văn bản nhật ký lắp ráp, biên bản chẩn đoán lỗi bảo hành lưu trên MongoDB và các tệp ảnh nhị phân lưu trên MinIO; khi tra cứu thì hệ thống dùng chỉ mục toàn văn `$text` của MongoDB kết hợp đối chiếu mã băm `SHA-256` để lấy ảnh từ MinIO.
@@ -207,19 +207,22 @@ Thưa thầy, cách phân mảnh của nhóm em đảm bảo đủ cả 3 quy t�
 ### 5. Em nhân bản những bảng nào? Vì sao không nhân bản hết?
 Thưa thầy, nhóm chỉ nhân bản đúng 5 bảng danh mục có đặc điểm đọc nhiều nhưng ít thay đổi là `products`, `branches`, `customers`, `suppliers` và `rbac_perms` từ trụ sở HQ xuống hai chi nhánh. Việc nhân bản 5 bảng này giúp chi nhánh đọc danh mục nhanh ngay tại chỗ và vẫn tiếp tục bán hàng được nếu máy HQ mất kết nối. Nhóm không nhân bản các bảng giao dịch như đơn hàng, tồn kho hay serial vì các bảng này phát sinh ghi liên tục, nếu nhân bản toàn bộ sẽ dễ gây xung đột dữ liệu giữa các chi nhánh và tốn băng thông mạng không cần thiết.
 
-### 6. Vì sao em dùng Logical Replication mà không dùng Physical Replication?
+### 6. Cơ chế nhân bản trong hệ thống em hoạt động như thế nào?
+Thưa thầy, hệ thống dùng cơ chế nhân bản logic (Logical Replication) theo mô hình Publisher – Subscriber trên PostgreSQL 16 với cấu hình `wal_level = logical`. Trụ sở HQ tạo `PUBLICATION pub_global_catalog` cho 5 bảng danh mục, còn mỗi chi nhánh tạo `SUBSCRIPTION sub_global_catalog` kết nối qua IP Tailscale của HQ kèm một replication slot riêng. Khi HQ thêm, sửa hoặc xóa dữ liệu, PostgreSQL ghi vào nhật ký WAL rồi tiến trình `walsender` giải mã thành từng dòng thay đổi và đẩy theo luồng streaming bất đồng bộ sang tiến trình `apply worker` ở từng chi nhánh để cập nhật ngay; nếu chi nhánh tạm rớt mạng, slot trên HQ sẽ giữ lại thay đổi trong WAL và tự động đồng bộ bù khi chi nhánh kết nối lại.
+
+### 7. Vì sao em dùng Logical Replication mà không dùng Physical Replication?
 Thưa thầy, nếu dùng Physical Replication thì PostgreSQL sẽ sao chép nguyên toàn bộ ổ đĩa ở mức vật lý nên các máy chi nhánh sẽ bị ở chế độ chỉ-đọc, không thể tự tạo đơn hàng hay ghi nhận phiếu bảo hành mới. Trong khi đó, Logical Replication hoạt động qua cơ chế `PUBLICATION` và `SUBSCRIPTION` dựa trên nhật ký WAL, cho phép đồng bộ chọn lọc đúng 5 bảng danh mục từ HQ xuống, còn các bảng nghiệp vụ riêng của chi nhánh thì từng chi nhánh vẫn toàn quyền đọc ghi độc lập.
 
-### 7. Nếu máy HQ bị tắt hoặc rớt mạng, chi nhánh có bán hàng được không?
+### 8. Nếu máy HQ bị tắt hoặc rớt mạng, chi nhánh có bán hàng được không?
 Thưa thầy là vẫn bán hàng được bình thường nhờ cơ chế tự trị cục bộ. Do mỗi chi nhánh đã có sẵn bản sao 5 bảng danh mục được nhân bản từ trước cùng toàn bộ tồn kho và đơn hàng của riêng mình, nên khi máy HQ bị tắt, Backend sẽ tự động chuyển sang đọc danh mục từ shard chi nhánh đang hoạt động và ghi trực tiếp đơn hàng mới xuống shard đó; đến khi máy HQ bật lại thì hệ thống tự kết nối và đồng bộ lại bình thường.
 
-### 8. Nếu 1 chi nhánh bị tắt (ví dụ Máy 2 HN01 tắt), toàn hệ thống có bị sập không?
+### 9. Nếu 1 chi nhánh bị tắt (ví dụ Máy 2 HN01 tắt), toàn hệ thống có bị sập không?
 Thưa thầy là không, vì Backend kiểm tra trạng thái từng nút CSDL một cách độc lập. Khi Máy 2 bị tắt, màn hình giám sát sẽ lập tức báo cụm đang ở chế độ 2/3 nút hoạt động, còn trụ sở HQ và Chi nhánh 1 vẫn bán hàng, lọc thông số sản phẩm và tra cứu hợp nhất bình thường; ngay khi Máy 2 được bật lại, hệ thống tự phát hiện và phục hồi trạng thái 3/3 nút hoạt động mà không cần khởi động lại máy HQ.
 
-### 9. Em lưu ảnh thế nào để không bị trùng lặp và không bị xóa nhầm ảnh đang dùng chung?
+### 10. Em lưu ảnh thế nào để không bị trùng lặp và không bị xóa nhầm ảnh đang dùng chung?
 Thưa thầy, mỗi khi có ảnh tải lên, hệ thống sẽ tính mã băm `SHA-256` từ nội dung tệp và kiểm tra trong bảng `media_registry` trên PostgreSQL. Nếu mã băm này đã tồn tại thì hệ thống không lưu thêm bản sao thứ hai trên MinIO mà chỉ tăng bộ đếm tham chiếu `ref_count` lên 1. Ngược lại, khi xóa một đơn hàng hay phiếu bảo hành có gắn ảnh, hệ thống chỉ giảm `ref_count` và chỉ xóa tệp thật trên MinIO khi `ref_count` về 0, nhờ vậy vừa tiết kiệm dung lượng vừa tránh xóa nhầm ảnh mà hồ sơ khác đang dùng chung.
 
-### 10. Khi khách hàng tìm kiếm dữ liệu phi cấu trúc trên trang bán hàng, có bị lộ ghi chú nội bộ không?
+### 11. Khi khách hàng tìm kiếm dữ liệu phi cấu trúc trên trang bán hàng, có bị lộ ghi chú nội bộ không?
 Thưa thầy là không, vì API tìm kiếm dành cho khách hàng được tách phạm vi bảo mật rõ ràng. Ở trang bán hàng công khai, chế độ tìm kiếm chỉ trả về hồ sơ kỹ thuật của sản phẩm và chặn hoàn toàn các đơn hàng hay phiếu bảo hành của người khác. Còn muốn xem nhật ký lắp ráp hay ảnh bảo hành cá nhân thì khách phải đăng nhập vào trang tài khoản, khi đó hệ thống lọc chặt theo đúng mã `customer_id` của chính khách hàng đó.
 
 
