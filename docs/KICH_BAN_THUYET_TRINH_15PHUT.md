@@ -190,49 +190,36 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 
 ---
 
-## PHỤ LỤC: 10 CÂU HỎI VẤN ĐÁP XÁC SUẤT CAO & CÁCH TRẢ LỜI GỌN GÀNG
+## PHỤ LỤC: 10 CÂU HỎI VẤN ĐÁP XÁC SUẤT CAO & CÁCH TRẢ LỜI LIỀN MẠCH
 
 ### 1. Tra cứu dữ liệu bán cấu trúc và phi cấu trúc khác nhau thế nào trong hệ thống em?
-- **Bán cấu trúc (`JSONB` trong PostgreSQL):** Lưu thông số linh kiện dạng cặp `key-value` linh hoạt (VD: CPU có `socket`, nguồn có `wattage`, RAM có `ram_gb`). Tra cứu bằng toán tử `@>` dùng chỉ mục **GIN (`jsonb_path_ops`)** ngay trên PostgreSQL.
-- **Phi cấu trúc (MongoDB + MinIO):** Lưu nhật ký kỹ thuật tự do, chẩn đoán RMA và tệp ảnh nhị phân. Tra cứu bằng **MongoDB `$text` index** (tìm toàn văn có trọng số) + **mã băm `SHA-256`** trỏ sang tệp ảnh trên **MinIO S3**.
+Thưa thầy, dữ liệu bán cấu trúc trong hệ thống em là các thông số kỹ thuật linh hoạt của từng loại linh kiện như socket CPU, dung lượng RAM hay công suất nguồn, được lưu trong cột `JSONB` của PostgreSQL và tra cứu trực tiếp bằng toán tử `@>` kết hợp chỉ mục GIN (`jsonb_path_ops`). Còn dữ liệu phi cấu trúc là các văn bản nhật ký lắp ráp, biên bản chẩn đoán lỗi bảo hành lưu trên MongoDB và các tệp ảnh nhị phân lưu trên MinIO; khi tra cứu thì hệ thống dùng chỉ mục toàn văn `$text` của MongoDB kết hợp đối chiếu mã băm `SHA-256` để lấy ảnh từ MinIO.
 
 ### 2. Em hợp nhất dữ liệu cấu trúc, bán cấu trúc và phi cấu trúc lại bằng cách nào?
-- Dùng **khóa liên kết logic `(entity_type, entity_id)`** (VD: `('order', 'DH-2611-083')`, `('warranty', 'RMA-2611-12')`) và mã băm **`sha256`** cho ảnh.
-- Khi tra cứu hợp nhất, Backend truy vấn song song **PostgreSQL** (bảng 3NF + JSONB), **MongoDB** (nhật ký + tag) và **MinIO** (ảnh theo SHA-256), rồi gộp thành **1 hồ sơ duy nhất** trả về giao diện.
+Thưa thầy, nhóm em hợp nhất 3 loại dữ liệu thông qua khóa liên kết logic gồm cặp `(entity_type, entity_id)` — ví dụ như mã đơn hàng `DH-2611-083` hay mã bảo hành `RMA-2611-12` — kết hợp với mã băm `sha256` của tệp ảnh. Khi người dùng nhập từ khóa tìm kiếm, Backend sẽ truy vấn song song vào PostgreSQL để lấy thông tin 3NF và JSONB, vào MongoDB để lấy nhật ký kỹ thuật, và vào MinIO để lấy ảnh đính kèm, sau đó gộp tất cả lại theo đúng khóa định danh thành một hồ sơ hoàn chỉnh duy nhất trả về giao diện.
 
 ### 3. Hệ thống em phân mảnh ngang, ngang dẫn xuất và phân mảnh dọc ở đâu?
-- **Phân mảnh ngang:** 6 bảng (`orders`, `branch_inventory`, `staff`, `purchase_orders`, `serials`, `warranties`) tách theo `branch_id` (`1` = HCM01, `2` = HN01).
-- **Phân mảnh ngang dẫn xuất:** Bảng `order_items` tách theo `branch_id` của bảng cha `orders` → khi JOIN đơn hàng với chi tiết đơn hàng thì xử lý **100% cục bộ tại chi nhánh**, không tốn băng thông mạng.
-- **Phân mảnh dọc:** Tách bảng nhân sự thành `staff` (lưu tại chi nhánh) và `staff_accounts` (mật khẩu băm `scrypt`, quyền hạn lưu tập trung tại HQ) nối qua `staff_id`; đồng thời tách dữ liệu 3NF / JSONB / tài liệu / ảnh ra đúng công cụ lưu trữ.
+Thưa thầy, nhóm em áp dụng phân mảnh ngang cho 6 bảng nghiệp vụ phát sinh hàng ngày là đơn hàng, tồn kho, nhân sự, phiếu nhập, serial và bảo hành, tách theo khóa `branch_id` với giá trị 1 cho chi nhánh TP.HCM và 2 cho chi nhánh Hà Nội. Riêng bảng chi tiết đơn hàng `order_items` được phân mảnh ngang dẫn xuất đi theo `branch_id` của đơn hàng cha `orders`, giúp khi JOIN đơn hàng với chi tiết đơn hàng thì xử lý hoàn toàn cục bộ tại chi nhánh mà không tốn băng thông mạng. Còn về phân mảnh dọc, nhóm tách bảng nhân sự thành `staff` lưu tại chi nhánh và `staff_accounts` chứa mật khẩu băm `scrypt` với quyền hạn lưu tập trung tại trụ sở HQ nối qua `staff_id`, đồng thời tách riêng dữ liệu 3NF, JSONB, tài liệu và ảnh ra đúng hệ quản trị chuyên biệt.
 
 ### 4. Cách phân mảnh của em có thỏa 3 quy tắc đúng đắn không?
-- **Đầy đủ (Completeness):** Mọi bản ghi đều có `branch_id` thuộc `{1, 2}` nên chắc chắn rơi vào đúng 1 shard.
-- **Tái tạo (Reconstruction):** Trên HQ dùng bảng cha `PARTITION BY LIST (branch_id)` gắn các bảng ngoài qua `postgres_fdw` → `SELECT` trên bảng cha tự động gộp lại đủ bảng gốc.
-- **Tách rời (Disjointness):** Mỗi shard có ràng buộc `CHECK (branch_id = 1)` hoặc `CHECK (branch_id = 2)` nên không thể trùng dữ liệu giữa 2 chi nhánh.
+Thưa thầy, cách phân mảnh của nhóm em đảm bảo đủ cả 3 quy tắc đúng đắn. Thứ nhất là tính đầy đủ vì mọi bản ghi nghiệp vụ đều có `branch_id` thuộc tập `{1, 2}` nên chắc chắn rơi vào đúng một phân mảnh. Thứ hai là tính tái tạo vì trên máy HQ nhóm dùng bảng cha `PARTITION BY LIST (branch_id)` gắn các phân mảnh từ xa qua `postgres_fdw`, nên khi truy vấn trên bảng cha sẽ tự động gộp lại đủ dữ liệu gốc. Thứ ba là tính tách rời vì trên từng shard chi nhánh đều đặt ràng buộc `CHECK (branch_id = 1)` hoặc `CHECK (branch_id = 2)` nên không thể xảy ra trùng lặp dữ liệu giữa hai chi nhánh.
 
 ### 5. Em nhân bản những bảng nào? Vì sao không nhân bản hết?
-- Chỉ nhân bản **5 bảng danh mục đọc nhiều – ghi ít** (`products`, `branches`, `customers`, `suppliers`, `rbac_perms`) từ HQ xuống CN1 và CN2.
-- **Lý do nhân bản:** Giúp chi nhánh tự đọc danh mục nhanh tại chỗ và vẫn bán hàng được khi mất kết nối HQ.
-- **Không nhân bản** các bảng giao dịch (`orders`, `branch_inventory`, `serials`) vì ghi liên tục, dễ xung đột dữ liệu giữa các chi nhánh và gây dư thừa băng thông.
+Thưa thầy, nhóm chỉ nhân bản đúng 5 bảng danh mục có đặc điểm đọc nhiều nhưng ít thay đổi là `products`, `branches`, `customers`, `suppliers` và `rbac_perms` từ trụ sở HQ xuống hai chi nhánh. Việc nhân bản 5 bảng này giúp chi nhánh đọc danh mục nhanh ngay tại chỗ và vẫn tiếp tục bán hàng được nếu máy HQ mất kết nối. Nhóm không nhân bản các bảng giao dịch như đơn hàng, tồn kho hay serial vì các bảng này phát sinh ghi liên tục, nếu nhân bản toàn bộ sẽ dễ gây xung đột dữ liệu giữa các chi nhánh và tốn băng thông mạng không cần thiết.
 
 ### 6. Vì sao em dùng Logical Replication mà không dùng Physical Replication?
-- **Physical Replication** sao chép nguyên đĩa (block-level) → node con bị ở chế độ **chỉ-đọc (read-only)**, chi nhánh không thể tự tạo đơn hàng hay bảo hành.
-- **Logical Replication** (dùng `PUBLICATION` / `SUBSCRIPTION` qua WAL) cho phép đồng bộ chọn lọc đúng **5 bảng danh mục**, trong khi mỗi chi nhánh vẫn tự do đọc/ghi các bảng nghiệp vụ riêng.
+Thưa thầy, nếu dùng Physical Replication thì PostgreSQL sẽ sao chép nguyên toàn bộ ổ đĩa ở mức vật lý nên các máy chi nhánh sẽ bị ở chế độ chỉ-đọc, không thể tự tạo đơn hàng hay ghi nhận phiếu bảo hành mới. Trong khi đó, Logical Replication hoạt động qua cơ chế `PUBLICATION` và `SUBSCRIPTION` dựa trên nhật ký WAL, cho phép đồng bộ chọn lọc đúng 5 bảng danh mục từ HQ xuống, còn các bảng nghiệp vụ riêng của chi nhánh thì từng chi nhánh vẫn toàn quyền đọc ghi độc lập.
 
 ### 7. Nếu máy HQ bị tắt hoặc rớt mạng, chi nhánh có bán hàng được không?
-- **Có.** Nhờ cơ chế **tự trị cục bộ (Local Autonomy)**: mỗi chi nhánh đã có sẵn bản sao 5 bảng danh mục (nhân bản từ trước) và toàn bộ kho/đơn hàng của mình.
-- Khi HQ tắt, Backend tự động chuyển sang đọc danh mục từ shard đang sống và ghi đơn hàng trực tiếp xuống shard chi nhánh. Khi HQ bật lại, hệ thống tự đồng bộ bình thường.
+Thưa thầy là vẫn bán hàng được bình thường nhờ cơ chế tự trị cục bộ. Do mỗi chi nhánh đã có sẵn bản sao 5 bảng danh mục được nhân bản từ trước cùng toàn bộ tồn kho và đơn hàng của riêng mình, nên khi máy HQ bị tắt, Backend sẽ tự động chuyển sang đọc danh mục từ shard chi nhánh đang hoạt động và ghi trực tiếp đơn hàng mới xuống shard đó; đến khi máy HQ bật lại thì hệ thống tự kết nối và đồng bộ lại bình thường.
 
-### 8. Nếu 1 chi nhánh bị tắt (VD Máy 2 HN01 tắt), toàn hệ thống có bị sập không?
-- **Không.** Backend kiểm tra từng nút độc lập; nếu Máy 2 tắt thì giao diện báo **2/3 Nodes hoạt động**, HQ và Chi nhánh 1 vẫn bán hàng, lọc sản phẩm và tra cứu hợp nhất bình thường. Khi Máy 2 bật lại, Backend tự nhận diện và phục hồi **3/3 Nodes**.
+### 8. Nếu 1 chi nhánh bị tắt (ví dụ Máy 2 HN01 tắt), toàn hệ thống có bị sập không?
+Thưa thầy là không, vì Backend kiểm tra trạng thái từng nút CSDL một cách độc lập. Khi Máy 2 bị tắt, màn hình giám sát sẽ lập tức báo cụm đang ở chế độ 2/3 nút hoạt động, còn trụ sở HQ và Chi nhánh 1 vẫn bán hàng, lọc thông số sản phẩm và tra cứu hợp nhất bình thường; ngay khi Máy 2 được bật lại, hệ thống tự phát hiện và phục hồi trạng thái 3/3 nút hoạt động mà không cần khởi động lại máy HQ.
 
 ### 9. Em lưu ảnh thế nào để không bị trùng lặp và không bị xóa nhầm ảnh đang dùng chung?
-- Khi tải ảnh lên, hệ thống tính mã băm **`SHA-256`** của nội dung tệp.
-- Nếu `sha256` đã có trong bảng `media_registry` trên PostgreSQL → **không lưu lại bản thứ 2** trên MinIO, chỉ tăng bộ đếm tham chiếu `ref_count`.
-- Khi xóa 1 đơn hàng/RMA, hệ thống giảm `ref_count`; chỉ xóa tệp thật trên MinIO khi `ref_count = 0` nên không bao giờ xóa nhầm ảnh đang được bản ghi khác dùng chung.
+Thưa thầy, mỗi khi có ảnh tải lên, hệ thống sẽ tính mã băm `SHA-256` từ nội dung tệp và kiểm tra trong bảng `media_registry` trên PostgreSQL. Nếu mã băm này đã tồn tại thì hệ thống không lưu thêm bản sao thứ hai trên MinIO mà chỉ tăng bộ đếm tham chiếu `ref_count` lên 1. Ngược lại, khi xóa một đơn hàng hay phiếu bảo hành có gắn ảnh, hệ thống chỉ giảm `ref_count` và chỉ xóa tệp thật trên MinIO khi `ref_count` về 0, nhờ vậy vừa tiết kiệm dung lượng vừa tránh xóa nhầm ảnh mà hồ sơ khác đang dùng chung.
 
 ### 10. Khi khách hàng tìm kiếm dữ liệu phi cấu trúc trên trang bán hàng, có bị lộ ghi chú nội bộ không?
-- **Không.** API tìm kiếm cho khách (`/api/customer/search`) tách phạm vi rõ ràng:
-  - Chế độ **công khai (`scope=public`)** trên `shop.html` chỉ trả về hồ sơ kỹ thuật sản phẩm, **chặn hoàn toàn** đơn hàng và phiếu RMA của người khác.
-  - Chế độ **cá nhân (`scope=personal`)** trong trang tài khoản yêu cầu đăng nhập và lọc chặt theo đúng `customer_id` của khách đó.
+Thưa thầy là không, vì API tìm kiếm dành cho khách hàng được tách phạm vi bảo mật rõ ràng. Ở trang bán hàng công khai, chế độ tìm kiếm chỉ trả về hồ sơ kỹ thuật của sản phẩm và chặn hoàn toàn các đơn hàng hay phiếu bảo hành của người khác. Còn muốn xem nhật ký lắp ráp hay ảnh bảo hành cá nhân thì khách phải đăng nhập vào trang tài khoản, khi đó hệ thống lọc chặt theo đúng mã `customer_id` của chính khách hàng đó.
+
 
