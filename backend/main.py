@@ -123,11 +123,14 @@ def api_cluster_status():
     status = get_cluster_status()
     if not _all_nodes_bootstrapped.is_set():
         bootstrapped = get_bootstrapped_nodes()
-        newly_online = [
+        needs_bootstrap = [
             n["node"] for n in status.get("nodes", [])
-            if n.get("online") and n.get("node") not in bootstrapped
+            if n.get("node") not in bootstrapped and (
+                n.get("online")
+                or "does not exist" in (n.get("error") or "").lower()
+            )
         ]
-        if newly_online:
+        if needs_bootstrap:
             with _sync_lock:
                 try:
                     all_ok = bootstrap_cluster(force_reseed=False, timeout_sec=3)
