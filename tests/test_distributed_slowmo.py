@@ -2,7 +2,7 @@
 """
 Slow-Mo Distributed Database Verification Test (CSDLNC)
 
-Kiểm tra trực tiếp cả tầng PostgreSQL 16 phân tán (6 nodes: pg-hq + pg-cn1..5)
+Kiểm tra trực tiếp cả tầng PostgreSQL 19 phân tán (6 nodes: pg-hq + pg-cn1..5)
 lẫn giao diện Giám sát Cụm Phân tán DB trên trình duyệt ở chế độ slow-motion.
 
 Cách chạy:
@@ -86,9 +86,9 @@ def ensure_backend():
 
 
 def verify_postgres_distribution(check):
-    """Phần 1: Kiểm tra trực tiếp 3 node PostgreSQL 16 (sharding, CHECK, FDW, Logical Replication)."""
+    """Phần 1: Kiểm tra trực tiếp 3 node PostgreSQL 19 (sharding, CHECK, FDW, Logical Replication)."""
     total_shards = len(BRANCH_NODES)
-    print(f"\n=== [Phần 1] Kiểm tra trực tiếp {1 + total_shards} Node PostgreSQL 16 (pg-hq + {total_shards} Shards) ===")
+    print(f"\n=== [Phần 1] Kiểm tra trực tiếp {1 + total_shards} Node PostgreSQL 19 (pg-hq + {total_shards} Shards) ===")
 
     # 1. Kiểm tra phân mảnh ngang trên từng shard pg-cn1..2
     for node in BRANCH_NODES:
@@ -230,7 +230,7 @@ def verify_ui_slowmo(base_url: str, check):
             1,
             total_steps,
             "Kiểm tra trạng thái cụm 3 Node PostgreSQL + MongoDB + MinIO",
-            "Mở tab Cụm Phân tán DB để xác minh 3/3 node PostgreSQL (pg-hq, pg-cn1, pg-cn2) đang ONLINE, 2 luồng Logical Replication đang streaming, cùng MongoDB 7 & MinIO S3.",
+            "Mở tab Cụm Phân tán DB để xác minh 3/3 node PostgreSQL (pg-hq, pg-cn1, pg-cn2) đang ONLINE, 2 luồng Logical Replication đang streaming, cùng MongoDB 9.0 & MinIO S3.",
         )
         pause()
 
@@ -246,8 +246,8 @@ def verify_ui_slowmo(base_url: str, check):
         check("3/3 Nodes Hoạt động" in view_text, "Trạng thái cụm hiển thị '3/3 Nodes Hoạt động'")
         check("streaming" in view_text, "Hiển thị luồng Logical Replication ở trạng thái 'streaming'")
         check(
-            "MongoDB 7" in view_text and "MinIO S3" in view_text,
-            "Hiển thị đầy đủ tầng Polyglot Persistence (MongoDB 7 & MinIO S3)",
+            "MongoDB 9.0" in view_text and "MinIO S3" in view_text,
+            "Hiển thị đầy đủ tầng Polyglot Persistence (MongoDB 9.0 & MinIO S3)",
         )
 
         # Bước 2: Demo EXPLAIN Partition Pruning trên chi nhánh HN01 (branch_id=2)

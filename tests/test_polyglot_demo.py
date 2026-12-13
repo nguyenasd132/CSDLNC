@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 Demo Test Cases: Hợp nhất Dữ liệu (Polyglot Persistence) & Tìm kiếm Dữ liệu Phi cấu trúc
-Hệ thống TechToYou (CSDLNC): PostgreSQL 16 (6 nodes) + MongoDB 7 + MinIO S3
+Hệ thống TechToYou (CSDLNC): PostgreSQL 19 (6 nodes) + MongoDB 9.0 + MinIO S3
 
 Các Test Case kiểm chứng:
   - TC-01: Upload ảnh lên MinIO S3 & chống trùng nội dung bằng SHA-256 + Reference Counting
            (đồng bộ MinIO S3 + PostgreSQL media_registry + MongoDB media_assets).
-  - TC-02: Ghi dữ liệu bán cấu trúc (nhật ký stress test + tags + diagnostics) vào MongoDB 7
+  - TC-02: Ghi dữ liệu bán cấu trúc (nhật ký stress test + tags + diagnostics) vào MongoDB 9.0
            liên kết với đơn hàng 3NF trên shard PostgreSQL (pg-cn3).
   - TC-03: Tra cứu hợp nhất 3 tầng (/api/unified/search) theo:
            (a) Từ khóa văn bản tự nhiên trong MongoDB ($text)
@@ -127,7 +127,7 @@ def run_demo_tests():
             )
 
         # ==================================================================
-        # TC-02: Ghi dữ liệu bán cấu trúc (MongoDB 7) gắn với đơn hàng 3NF
+        # TC-02: Ghi dữ liệu bán cấu trúc (MongoDB 9.0) gắn với đơn hàng 3NF
         # ==================================================================
         print("\n=== [TC-02] Ghi nhật ký bán cấu trúc (MongoDB) liên kết đơn hàng 3NF (pg-cn2) ===")
         st_rec, rec_res = http_json(

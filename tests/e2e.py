@@ -312,7 +312,7 @@ def run_tests():
 
             # Live Distributed PostgreSQL DB pill & Overview KPI checks
             pill_txt = page.locator(".db-status-pill").inner_text()
-            check("PostgreSQL 16 Phân tán" in pill_txt and "3/3 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
+            check("PostgreSQL 19 Phân tán" in pill_txt and "3/3 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
 
             # Two-step transfer receive & cancel on Overview
@@ -570,9 +570,9 @@ def run_tests():
                     check(overflow <= 1, f"{vp_name} zero horizontal overflow on Admin tab '{tab}' (diff={overflow}px)")
 
             # ------------------------------------------------------------------
-            # SCENARIO 7: Distributed PostgreSQL 16 Verification
+            # SCENARIO 7: Distributed PostgreSQL 19 Verification
             # ------------------------------------------------------------------
-            print("\n[Scenario 7] Distributed PostgreSQL 16 Cluster Verification")
+            print("\n[Scenario 7] Distributed PostgreSQL 19 Cluster Verification")
             page.close()
             page = context.new_page()
             page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {page.url}: {err}"))
@@ -708,8 +708,8 @@ def run_tests():
             print("\n[Scenario 8] Polyglot Unified Search, MongoDB & MinIO SHA-256 Verification")
             fresh_page.locator('.nav-btn[data-tab="cluster"]').click()
             cluster_txt = fresh_page.locator("#view-container").inner_text()
-            check("MongoDB 7" in cluster_txt and "MinIO S3" in cluster_txt, "Cluster tab displays MongoDB 7 & MinIO S3 cards")
-            check("Polyglot Hợp nhất Sẵn sàng" in cluster_txt, "Both MongoDB 7 and MinIO S3 report ONLINE")
+            check("MongoDB 9.0" in cluster_txt and "MinIO S3" in cluster_txt, "Cluster tab displays MongoDB 9.0 & MinIO S3 cards")
+            check("Polyglot Hợp nhất Sẵn sàng" in cluster_txt, "Both MongoDB 9.0 and MinIO S3 report ONLINE")
 
             # Verify Build PC photo uploaded in Scenario 5 is served via MinIO /api/media/hash/<sha256> and save MongoDB log
             fresh_page.locator('.nav-btn[data-tab="orders"]').click()

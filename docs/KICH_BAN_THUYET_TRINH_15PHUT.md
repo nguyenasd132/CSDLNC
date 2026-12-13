@@ -78,10 +78,10 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 
 ### Trang 2 — Bài toán thực tế & Định hướng giải pháp (0:25 – 1:00)
 > "Xuất phát từ thực tế các chuỗi bán lẻ máy tính lớn như GearVN hay CellphoneS có nhiều chi nhánh ở các tỉnh thành khác nhau, nếu dồn toàn bộ dữ liệu vào một máy chủ duy nhất thì khi mạng liên tỉnh gặp sự cố, các cửa hàng sẽ bị gián đoạn bán hàng. Ngoài ra, dữ liệu ngành máy tính rất đa dạng: có dữ liệu bảng chuẩn như đơn hàng, tồn kho; dữ liệu thông số linh kiện thay đổi liên tục theo từng loại sản phẩm; và dữ liệu phi cấu trúc như nhật ký lắp ráp PC, ảnh bảo hành.
-> Vì vậy nhóm em xây dựng hệ thống theo mô hình **CSDL phân tán kết hợp hợp nhất đa mô hình** gồm 3 nút PostgreSQL 16 (1 trụ sở HQ + 2 chi nhánh TP.HCM và Hà Nội), kết hợp MongoDB 7 và MinIO S3."
+> Vì vậy nhóm em xây dựng hệ thống theo mô hình **CSDL phân tán kết hợp hợp nhất đa mô hình** gồm 3 nút PostgreSQL 19 (1 trụ sở HQ + 2 chi nhánh TP.HCM và Hà Nội), kết hợp MongoDB 9.0 và MinIO S3."
 
 ### Trang 3 — Tổng hợp công nghệ & công cụ sử dụng (1:00 – 1:35)
-> "Về công nghệ cốt lõi, nhóm sử dụng **PostgreSQL 16** cho dữ liệu có cấu trúc và bán cấu trúc (`JSONB`) nhờ hỗ trợ mạnh cả nhân bản logic (`Logical Replication`) lẫn truy vấn liên kết phân mảnh (`postgres_fdw`). **MongoDB 7** dùng lưu nhật ký kỹ thuật và chẩn đoán bảo hành với tìm kiếm toàn văn `$text`. **MinIO S3** dùng lưu ảnh nhị phân có khử trùng bằng mã băm `SHA-256`. Toàn bộ được đóng gói bằng **Docker** và kết nối thật giữa 3 laptop qua mạng riêng ảo **Tailscale**."
+> "Về công nghệ cốt lõi, nhóm sử dụng **PostgreSQL 19** cho dữ liệu có cấu trúc và bán cấu trúc (`JSONB`) nhờ hỗ trợ mạnh cả nhân bản logic (`Logical Replication`) lẫn truy vấn liên kết phân mảnh (`postgres_fdw`). **MongoDB 9.0** dùng lưu nhật ký kỹ thuật và chẩn đoán bảo hành với tìm kiếm toàn văn `$text`. **MinIO S3** dùng lưu ảnh nhị phân có khử trùng bằng mã băm `SHA-256`. Toàn bộ được đóng gói bằng **Docker** và kết nối thật giữa 3 laptop qua mạng riêng ảo **Tailscale**."
 
 ### Trang 4 – 5 — Sản phẩm Web: Bán hàng, lọc thông số & Xây dựng cấu hình PC (1:35 – 2:30)
 > *(Lướt nhanh, tự nhiên, tập trung vào trải nghiệm người dùng)*
@@ -94,7 +94,7 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 
 ### Trang 8 — Kiến trúc tổng thể 6 container dịch vụ (3:15 – 3:55)
 > *(Chỉ vào sơ đồ 3 nút)*
-> "Đi vào trọng tâm thiết kế CSDL phân tán: hệ thống gồm **3 nút PostgreSQL 16 độc lập** triển khai trên 3 máy qua Tailscale:
+> "Đi vào trọng tâm thiết kế CSDL phân tán: hệ thống gồm **3 nút PostgreSQL 19 độc lập** triển khai trên 3 máy qua Tailscale:
 > - **Máy HQ** giữ danh mục sản phẩm gốc, khách hàng, nhà cung cấp, điều chuyển kho, đồng thời chạy MongoDB và MinIO.
 > - **Máy 1 (`pg-cn1` · HCM01)** và **Máy 2 (`pg-cn2` · HN01)** là 2 shard chi nhánh, mỗi nơi tự giữ tồn kho, đơn hàng, serial và bảo hành của riêng mình. Hai chi nhánh này có tính **tự trị cục bộ** — kể cả khi máy HQ mất kết nối, chi nhánh vẫn đọc được danh mục nhân bản và tiếp tục bán hàng."
 
@@ -129,8 +129,8 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 > - Nếu ảnh đã tồn tại trong bảng `media_registry` trên PostgreSQL thì **không lưu trùng** trên MinIO mà chỉ tăng bộ đếm tham chiếu `ref_count`.
 > - Đồng thời gắn metadata và khóa logic `(entity_type, entity_id)` vào MongoDB để liên kết ngược về đúng đơn hàng hoặc phiếu bảo hành trên PostgreSQL."
 
-### Trang 15 — Hồ sơ kỹ thuật & Chỉ mục trên MongoDB 7 (8:05 – 8:40)
-> "Trên MongoDB 7, mỗi đơn Build PC, phiếu RMA hay sản phẩm có thể lưu ghi chú tự do, danh sách `tags` và kết quả chẩn đoán kỹ thuật. Nhóm tạo chỉ mục toàn văn `$text` có trọng số (ưu tiên `tags` và `title`), kết hợp tìm kiếm biểu thức chính quy cho tiếng Việt có dấu và chỉ mục `hashed` trên mã `sha256`."
+### Trang 15 — Hồ sơ kỹ thuật & Chỉ mục trên MongoDB 9.0 (8:05 – 8:40)
+> "Trên MongoDB 9.0, mỗi đơn Build PC, phiếu RMA hay sản phẩm có thể lưu ghi chú tự do, danh sách `tags` và kết quả chẩn đoán kỹ thuật. Nhóm tạo chỉ mục toàn văn `$text` có trọng số (ưu tiên `tags` và `title`), kết hợp tìm kiếm biểu thức chính quy cho tiếng Việt có dấu và chỉ mục `hashed` trên mã `sha256`."
 
 ### Trang 16 — Cơ chế tìm kiếm song song & Hợp nhất từ 3 nguồn (8:40 – 9:15)
 > *(Chỉ vào luồng hợp nhất)*
@@ -177,7 +177,7 @@ docker compose -p techcore-cn2 -f deploy/docker-compose.cn2.yml up -d
 2. Bấm lần lượt 2 chip gợi ý: **`FurMark`** và **`rè quạt`** (hoặc **`coil-whine`**, **`liquid-metal`**).
 3. Chỉ rõ tốc độ phản hồi (~25–30 ms) và 3 khung dữ liệu gộp chung trên 1 thẻ kết quả:
    - Khung trái: Dữ liệu có cấu trúc từ **PostgreSQL 3NF** (Khách hàng, tổng tiền, trạng thái, shard lưu trữ).
-   - Khung phải: Nhật ký & tag kỹ thuật từ **MongoDB 7**.
+   - Khung phải: Nhật ký & tag kỹ thuật từ **MongoDB 9.0**.
    - Khung dưới: Ảnh hiện trường từ **MinIO S3** kèm mã băm **SHA-256**.
 
 ### Bước 5 — Tuấn demo Chịu lỗi / Ngắt kết nối 1 máy thật (14:15 – 15:00) *(Điểm ăn tiền nhất!)*
@@ -208,7 +208,7 @@ Thưa thầy, cách phân mảnh của nhóm em đảm bảo đủ cả 3 quy t�
 Thưa thầy, nhóm chỉ nhân bản đúng 5 bảng danh mục có đặc điểm đọc nhiều nhưng ít thay đổi là `products`, `branches`, `customers`, `suppliers` và `rbac_perms` từ trụ sở HQ xuống hai chi nhánh. Việc nhân bản 5 bảng này giúp chi nhánh đọc danh mục nhanh ngay tại chỗ và vẫn tiếp tục bán hàng được nếu máy HQ mất kết nối. Nhóm không nhân bản các bảng giao dịch như đơn hàng, tồn kho hay serial vì các bảng này phát sinh ghi liên tục, nếu nhân bản toàn bộ sẽ dễ gây xung đột dữ liệu giữa các chi nhánh và tốn băng thông mạng không cần thiết.
 
 ### 6. Cơ chế nhân bản trong hệ thống em hoạt động như thế nào?
-Thưa thầy, hệ thống dùng cơ chế nhân bản logic (Logical Replication) theo mô hình Publisher – Subscriber trên PostgreSQL 16 với cấu hình `wal_level = logical`. Trụ sở HQ tạo `PUBLICATION pub_global_catalog` cho 5 bảng danh mục, còn mỗi chi nhánh tạo `SUBSCRIPTION sub_global_catalog` kết nối qua IP Tailscale của HQ kèm một replication slot riêng. Khi HQ thêm, sửa hoặc xóa dữ liệu, PostgreSQL ghi vào nhật ký WAL rồi tiến trình `walsender` giải mã thành từng dòng thay đổi và đẩy theo luồng streaming bất đồng bộ sang tiến trình `apply worker` ở từng chi nhánh để cập nhật ngay; nếu chi nhánh tạm rớt mạng, slot trên HQ sẽ giữ lại thay đổi trong WAL và tự động đồng bộ bù khi chi nhánh kết nối lại.
+Thưa thầy, hệ thống dùng cơ chế nhân bản logic (Logical Replication) theo mô hình Publisher – Subscriber trên PostgreSQL 19 với cấu hình `wal_level = logical`. Trụ sở HQ tạo `PUBLICATION pub_global_catalog` cho 5 bảng danh mục, còn mỗi chi nhánh tạo `SUBSCRIPTION sub_global_catalog` kết nối qua IP Tailscale của HQ kèm một replication slot riêng. Khi HQ thêm, sửa hoặc xóa dữ liệu, PostgreSQL ghi vào nhật ký WAL rồi tiến trình `walsender` giải mã thành từng dòng thay đổi và đẩy theo luồng streaming bất đồng bộ sang tiến trình `apply worker` ở từng chi nhánh để cập nhật ngay; nếu chi nhánh tạm rớt mạng, slot trên HQ sẽ giữ lại thay đổi trong WAL và tự động đồng bộ bù khi chi nhánh kết nối lại.
 
 ### 7. Vì sao em dùng Logical Replication mà không dùng Physical Replication?
 Thưa thầy, nếu dùng Physical Replication thì PostgreSQL sẽ sao chép nguyên toàn bộ ổ đĩa ở mức vật lý nên các máy chi nhánh sẽ bị ở chế độ chỉ-đọc, không thể tự tạo đơn hàng hay ghi nhận phiếu bảo hành mới. Trong khi đó, Logical Replication hoạt động qua cơ chế `PUBLICATION` và `SUBSCRIPTION` dựa trên nhật ký WAL, cho phép đồng bộ chọn lọc đúng 5 bảng danh mục từ HQ xuống, còn các bảng nghiệp vụ riêng của chi nhánh thì từng chi nhánh vẫn toàn quyền đọc ghi độc lập.

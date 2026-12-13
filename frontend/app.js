@@ -191,7 +191,7 @@ const RBAC_PERMS = [
   { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
   { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, sales: true, tech: true },
   { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
-  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 16 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
+  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 19 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
 ];
 
 const state = {
@@ -569,9 +569,9 @@ function updateDbStatusPill() {
   if (state.backendOnline && state.clusterStatus) {
     const on = state.clusterStatus.onlineNodes || 0;
     const tot = state.clusterStatus.totalNodes || 3;
-    txt.textContent = `PostgreSQL 16 Phân tán · ${on}/${tot} Nodes`;
+    txt.textContent = `PostgreSQL 19 Phân tán · ${on}/${tot} Nodes`;
     dot.style.background = on === tot ? '#22C55E' : '#F59E0B';
-    if (pill) pill.title = `Kết nối trực tiếp tới cụm PostgreSQL 16 (${on}/${tot} node đang hoạt động). Bấm để xem chi tiết phân mảnh & replication.`;
+    if (pill) pill.title = `Kết nối trực tiếp tới cụm PostgreSQL 19 (${on}/${tot} node đang hoạt động). Bấm để xem chi tiết phân mảnh & replication.`;
   } else {
     txt.textContent = 'CSDL Trình duyệt (3NF)';
     dot.style.background = '#94A3B8';
@@ -843,7 +843,7 @@ function render() {
     warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
     unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 3 node PostgreSQL'],
     rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
-    cluster: ['Giám sát Cụm CSDL Phân tán (3 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 16 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
+    cluster: ['Giám sát Cụm CSDL Phân tán (3 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 19 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
   document.getElementById('page-subtitle').textContent = titles[state.tab][1];
@@ -1634,7 +1634,7 @@ function renderCluster() {
       <div class="card" style="padding:24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
           <h2 style="margin:0 0 6px;font-size:17px;">Chế độ ngoại tuyến (Chưa kết nối API cụm PostgreSQL)</h2>
-          <p class="muted" style="margin:0;">Hãy khởi động cụm bằng <code>docker compose up -d</code> hoặc chạy Backend FastAPI tại cổng 8080 để xem trạng thái 3 node PostgreSQL 16.</p>
+          <p class="muted" style="margin:0;">Hãy khởi động cụm bằng <code>docker compose up -d</code> hoặc chạy Backend FastAPI tại cổng 8080 để xem trạng thái 3 node PostgreSQL 19.</p>
         </div>
         <button id="cluster-refresh-btn" type="button" class="btn btn-primary btn-sm">Thử kết nối lại</button>
       </div>
@@ -1671,7 +1671,7 @@ function renderCluster() {
   return `
     <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
       <div>
-        <h2 style="margin:0 0 4px;font-size:17px;">Kiến trúc CSDL Phân tán Lai (PostgreSQL 16 + JSONB)</h2>
+        <h2 style="margin:0 0 4px;font-size:17px;">Kiến trúc CSDL Phân tán Lai (PostgreSQL 19 + JSONB)</h2>
         <div class="muted" style="font-size:12.5px;">
           3 Containers PostgreSQL độc lập · <strong>Logical Replication</strong> (HQ → 2 Chi nhánh) · <strong>Declarative List Partitioning + postgres_fdw</strong> (Sharding theo branch_id)
         </div>
@@ -1698,7 +1698,7 @@ function renderCluster() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;font-size:15.5px;">Kiểm chứng Truy vấn Phân tán Trực tiếp (Live SQL Demo)</h3>
-          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 3 node PostgreSQL 16 để chứng minh Partition Pruning, FDW, Logical Replication &amp; Local Autonomy</div>
+          <div class="muted" style="font-size:12px;">Chạy câu lệnh SQL thực tế lên cụm 3 node PostgreSQL 19 để chứng minh Partition Pruning, FDW, Logical Replication &amp; Local Autonomy</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <select id="cluster-demo-branch" class="select-input" style="width:auto;">
@@ -1725,7 +1725,7 @@ function renderCluster() {
             <div class="mono" style="font-size:11.5px;max-height:200px;overflow:auto;background:var(--surface-card);padding:8px;border-radius:6px;border:1px solid var(--border);">${escHtml(JSON.stringify(demo.rows, null, 2))}</div>
           ` : ''}
         </div>
-      ` : `<div class="muted" style="font-size:12.5px;">Chọn một nút kiểm chứng ở trên để xem kế hoạch thực thi thực tế từ PostgreSQL 16.</div>`}
+      ` : `<div class="muted" style="font-size:12.5px;">Chọn một nút kiểm chứng ở trên để xem kế hoạch thực thi thực tế từ PostgreSQL 19.</div>`}
     </div>
 
     <div class="card" style="display:flex;flex-direction:column;gap:10px;">
@@ -1766,13 +1766,13 @@ function renderCluster() {
       return `
         <div class="card" style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 style="margin:0;font-size:15.5px;">Tầng Dữ liệu Phi cấu trúc &amp; Hợp nhất (MongoDB 7 + MinIO S3 + SHA-256)</h3>
+            <h3 style="margin:0;font-size:15.5px;">Tầng Dữ liệu Phi cấu trúc &amp; Hợp nhất (MongoDB 9.0 + MinIO S3 + SHA-256)</h3>
             <span class="badge ${mg.online && mn.online ? 'badge-success' : 'badge-warning'}">${mg.online && mn.online ? 'Polyglot Hợp nhất Sẵn sàng' : 'Chưa đầy đủ'}</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
             <div class="polyglot-card" data-engine="mongodb" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-low);border-left:4px solid ${mg.online ? 'var(--success)' : 'var(--error)'};">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span class="mono fw-700">MongoDB 7 · :27017</span>
+                <span class="mono fw-700">MongoDB 9.0 · :27017</span>
                 <span class="badge ${mg.online ? 'badge-success' : 'badge-crimson'}">${mg.online ? 'ONLINE' : 'OFFLINE'}</span>
               </div>
               <div class="muted" style="font-size:12px;">DB: <strong>${escHtml(mg.database || 'techcore_docs')}</strong> · Hồ sơ nhật ký: <strong>${mg.recordCount ?? 0}</strong> · Media Meta: <strong>${mg.mediaAssetCount ?? 0}</strong></div>
@@ -1809,7 +1809,7 @@ function renderCluster() {
         <div class="card" id="cluster-routines-card" style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div>
-              <h3 style="margin:0;font-size:15.5px;">Triggers &amp; Stored Procedures trực tiếp trên Cụm PostgreSQL 16</h3>
+              <h3 style="margin:0;font-size:15.5px;">Triggers &amp; Stored Procedures trực tiếp trên Cụm PostgreSQL 19</h3>
               <div class="muted" style="font-size:12px;">Truy vấn trực tiếp từ <code>pg_trigger</code> &amp; <code>pg_proc</code> trên <code>pg-hq</code> và 5 shard <code>pg-cn1..5</code></div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -4043,7 +4043,7 @@ function bindViewEvents() {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         state.clusterDemoResult = await r.json();
         render();
-        showToast('Đã thực thi truy vấn phân tán trực tiếp trên PostgreSQL 16!');
+        showToast('Đã thực thi truy vấn phân tán trực tiếp trên PostgreSQL 19!');
       } catch (err) {
         showToast('Lỗi truy vấn cụm PostgreSQL: ' + (err.message || err), 'error');
       }

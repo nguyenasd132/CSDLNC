@@ -4,7 +4,7 @@ Với **Tailscale**, 3 máy tính vật lý khác nhau (dù ở khác mạng Wi-
 
 | Máy | Vai trò | File Compose | Cổng mở qua Tailscale |
 |---|---|---|---|
-| **Máy 1 (HQ)** | Trụ sở chính `pg-hq` + MongoDB 7 + MinIO S3 + Web Backend | `deploy/docker-compose.hq.yml` | `55400`, `8080`, `27017`, `9000`, `9001` |
+| **Máy 1 (HQ)** | Trụ sở chính `pg-hq` + MongoDB 9.0 + MinIO S3 + Web Backend | `deploy/docker-compose.hq.yml` | `55400`, `8080`, `27017`, `9000`, `9001` |
 | **Máy 2 (CN1)** | Shard Chi nhánh `HCM01` (`pg-cn1`, `branch_id = 1`) | `deploy/docker-compose.cn1.yml` | `55401` (+ tùy chọn `8080`) |
 | **Máy 3 (CN2)** | Shard Chi nhánh `HN01` (`pg-cn2`, `branch_id = 2`) | `deploy/docker-compose.cn2.yml` | `55402` (+ tùy chọn `8080`) |
 

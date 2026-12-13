@@ -1,6 +1,6 @@
 # =============================================================================
 # MÁY 2 (CHI NHÁNH 1 — HCM01 · Quận 1, TP.HCM)
-# Chỉ chạy Shard PostgreSQL 16 `pg-cn1` (cổng 55401).
+# Chỉ chạy Shard PostgreSQL 19 `pg-cn1` (cổng 55401).
 #
 # Cách chạy (từ thư mục gốc dự án):
 #   docker compose -f deploy/docker-compose.cn1.yml up -d
@@ -11,7 +11,7 @@
 
 services:
   pg-cn1:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     container_name: techcore-pg-cn1
     environment:
       POSTGRES_USER: postgres
@@ -28,7 +28,7 @@ services:
     ports:
       - "0.0.0.0:55401:5432"
     volumes:
-      - pg_cn1_data:/var/lib/postgresql/data
+      - pg_cn1_v19_data:/var/lib/postgresql
     networks:
       - techcore-cn1-net
     healthcheck:
@@ -77,4 +77,4 @@ networks:
     driver: bridge
 
 volumes:
-  pg_cn1_data:
+  pg_cn1_v19_data:

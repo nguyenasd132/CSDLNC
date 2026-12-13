@@ -2,7 +2,7 @@
 
 - **GVHD:** TS. Văn Thế Thành — Trưởng bộ môn Công nghệ Giáo dục, Khoa CNTT (Trường ĐH Sư phạm TP.HCM)
 - **Nhóm thực hiện:** Dương Trung Nguyên (`50.01.104.102`) · Nguyễn Văn Tuấn (`50.01.104.175`)
-- **Trọng tâm:** Thiết kế **CSDL Phân tán** (3 nút PostgreSQL 16 + Tự trị cục bộ) & **Hợp nhất 3 loại dữ liệu** (Cấu trúc · Bán cấu trúc · Phi cấu trúc).
+- **Trọng tâm:** Thiết kế **CSDL Phân tán** (3 nút PostgreSQL 19 + Tự trị cục bộ) & **Hợp nhất 3 loại dữ liệu** (Cấu trúc · Bán cấu trúc · Phi cấu trúc).
 
 ---
 
@@ -17,7 +17,7 @@ CSDLNC/
 │   ├── main.py                  # REST API & phục vụ giao diện từ frontend/
 │   ├── seed_data.py             # Dữ liệu mẫu chuỗi 2 chi nhánh (HCM01, HN01)
 │   ├── service.py               # Nghiệp vụ phân tán, định tuyến, Local Autonomy, điều chuyển 2 pha
-│   └── unstructured.py          # MongoDB 7 (8 chỉ mục) + MinIO S3 (SHA-256 & RefCount) + Unified Search
+│   └── unstructured.py          # MongoDB 9.0 (8 chỉ mục) + MinIO S3 (SHA-256 & RefCount) + Unified Search
 ├── frontend/                    # Giao diện Web Storefront, Build PC & Quản trị ERP
 │   ├── assets/                  # Hình ảnh sản phẩm & giao diện
 │   ├── shop.html                # Kênh bán hàng trực tuyến (Trang chủ)
@@ -57,10 +57,10 @@ CSDLNC/
 
 ## Kiến trúc 6 Container dịch vụ (`docker-compose.yml`)
 
-1. **3 nút PostgreSQL 16 Phân tán (Dữ liệu có cấu trúc 3NF & `JSONB`):**
+1. **3 nút PostgreSQL 19 Phân tán (Dữ liệu có cấu trúc 3NF & `JSONB`):**
    - `techcore-pg-hq` (`:55400`): Danh mục gốc + `PUBLICATION pub_global_catalog` (WAL) + `postgres_fdw` Declarative List Partitioning + bảng `media_registry` (`USING HASH (sha256)`).
    - `techcore-pg-cn1` (`HCM01`, `:55401`) & `techcore-pg-cn2` (`HN01`, `:55402`): 2 nút chi nhánh phân mảnh ngang theo `branch_id`, nhận nhân bản Logic `SUBSCRIPTION` và tự vận hành **Tự trị cục bộ (Local Autonomy)** khi ngắt Trụ sở.
-2. **MongoDB 7 (`techcore-mongodb`, `:27017` — Dữ liệu bán cấu trúc):**
+2. **MongoDB 9.0 (`techcore-mongodb`, `:27017` — Dữ liệu bán cấu trúc):**
    - Lưu nhật ký lắp ráp/stress test, chẩn đoán RMA, thẻ kỹ thuật (`unstructured_records`) và siêu dữ liệu ảnh (`media_assets`) với 8 chỉ mục (`$text` có trọng số giữ dấu tiếng Việt, Compound, Multikey, Hashed `O(1)`).
 3. **MinIO S3 (`techcore-minio`, API `:9000`, Console `:9001` — Dữ liệu phi cấu trúc):**
    - Lưu ảnh Build PC, ảnh linh kiện, ảnh lỗi RMA trong bucket `techcore-media`, định địa chỉ theo vân tay `SHA-256` kèm **Đếm tham chiếu (Reference Counting)** chống lưu trùng.

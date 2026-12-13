@@ -1,5 +1,5 @@
 # =============================================================================
-# MÁY 1 (TRỤ SỞ HQ) — Chạy pg-hq + MongoDB 7 + MinIO S3 + FastAPI Backend
+# MÁY 1 (TRỤ SỞ HQ) — Chạy pg-hq (PostgreSQL 19) + MongoDB 9.0 + MinIO S3 + FastAPI Backend
 # Kết nối tới Máy 2 (pg-cn1 HCM01) và Máy 3 (pg-cn2 HN01) qua IP Tailscale.
 #
 # Cách chạy (từ thư mục gốc dự án):
@@ -8,7 +8,7 @@
 
 services:
   pg-hq:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     container_name: techcore-pg-hq
     environment:
       POSTGRES_USER: postgres
@@ -27,7 +27,7 @@ services:
     ports:
       - "0.0.0.0:55400:5432"
     volumes:
-      - pg_hq_data:/var/lib/postgresql/data
+      - pg_hq_v19_data:/var/lib/postgresql
     networks:
       - techcore-net
     healthcheck:
@@ -37,12 +37,12 @@ services:
       retries: 15
 
   mongodb:
-    image: mongo:7
+    image: mongo:9.0
     container_name: techcore-mongodb
     ports:
       - "0.0.0.0:27017:27017"
     volumes:
-      - mongo_data:/data/db
+      - mongo_v9_data:/data/db
     networks:
       - techcore-net
     healthcheck:
@@ -113,6 +113,6 @@ networks:
     driver: bridge
 
 volumes:
-  pg_hq_data:
-  mongo_data:
+  pg_hq_v19_data:
+  mongo_v9_data:
   minio_data:

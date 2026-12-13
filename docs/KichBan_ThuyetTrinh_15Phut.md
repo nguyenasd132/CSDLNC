@@ -48,9 +48,9 @@ STEP_MODE=1 python3 tests/demo_slowmo_live.py
 > *"Xuất phát từ mô hình chuỗi cửa hàng vi tính vận hành tại TP.HCM và Hà Nội, hệ thống giải quyết 3 bài toán cốt lõi: (1) tránh ngưng bán khi đứt kết nối Trụ sở bằng cụm CSDL phân tán 3 nút kèm tự trị cục bộ; (2) tách và hợp nhất 3 loại dữ liệu cấu trúc – bán cấu trúc – phi cấu trúc tránh làm nặng SQL; và (3) tra cứu hợp nhất hậu mãi chỉ từ 1 ô tìm kiếm dưới 150 ms."*
 
 ### Trang 3–4 — 5 Công Nghệ Cốt Lõi & Lý Do Lựa Chọn (`00:50 – 01:45`, 55s)
-> *(Trang 3 — 25s):* *"Hệ thống đóng gói thành **6 container dịch vụ độc lập** xoay quanh 5 công nghệ trọng tâm: tầng lưu trữ gồm **3 nút PostgreSQL 16** cho dữ liệu có cấu trúc, **MongoDB 7** cho dữ liệu bán cấu trúc và **MinIO S3** cho kho ảnh phi cấu trúc; tầng hạ tầng dùng **Docker Compose** và mạng riêng ảo **Tailscale VPN** kết nối 3 máy chủ khác mạng."*
+> *(Trang 3 — 25s):* *"Hệ thống đóng gói thành **6 container dịch vụ độc lập** xoay quanh 5 công nghệ trọng tâm: tầng lưu trữ gồm **3 nút PostgreSQL 19** cho dữ liệu có cấu trúc, **MongoDB 9.0** cho dữ liệu bán cấu trúc và **MinIO S3** cho kho ảnh phi cấu trúc; tầng hạ tầng dùng **Docker Compose** và mạng riêng ảo **Tailscale VPN** kết nối 3 máy chủ khác mạng."*
 >
-> *(Trang 4 — 30s):* *"PostgreSQL 16 bảo đảm giao dịch ACID, phân mảnh, FDW, WAL và JSONB (0.36 ms), nhưng nhóm không lưu ảnh lớn vào SQL để tránh phình bảng và nghẽn đồng bộ WAL. Nhật ký kỹ thuật biến động tách sang MongoDB 7 (tìm toàn văn tiếng Việt có trọng số), còn ảnh tách sang MinIO S3 (khử trùng SHA-256 tiết kiệm 50%). Docker cô lập từng container và Tailscale mã hóa WireGuard xuyên NAT không cần mở cổng router."*
+> *(Trang 4 — 30s):* *"PostgreSQL 19 bảo đảm giao dịch ACID, phân mảnh, FDW, WAL và JSONB (0.36 ms), nhưng nhóm không lưu ảnh lớn vào SQL để tránh phình bảng và nghẽn đồng bộ WAL. Nhật ký kỹ thuật biến động tách sang MongoDB 9.0 (tìm toàn văn tiếng Việt có trọng số), còn ảnh tách sang MinIO S3 (khử trùng SHA-256 tiết kiệm 50%). Docker cô lập từng container và Tailscale mã hóa WireGuard xuyên NAT không cần mở cổng router."*
 
 ### Trang 5–7 — Ứng Dụng Thực Tế Gắn Kết Trực Tiếp Với CSDL (`01:45 – 02:45`, 60s)
 > *(Trang 5 — 20s):* *"Trên kênh bán hàng: đổi showroom TP.HCM hay Hà Nội sẽ truy vấn tồn kho trực tiếp từ đúng nút CSDL chi nhánh đó; còn thông số kỹ thuật riêng của từng linh kiện đọc từ cột `JSONB`."*
@@ -60,7 +60,7 @@ STEP_MODE=1 python3 tests/demo_slowmo_live.py
 > *(Trang 7 — 20s):* *"Trên trang Quản trị chuỗi: báo cáo doanh thu gom tự động từ 2 chi nhánh qua `postgres_fdw`, hỗ trợ điều chuyển hàng 2 pha liên kho và quản lý 17 mã Serial nối trực tiếp sang MongoDB và MinIO."*
 
 ### Trang 8 — Kiến Trúc Tổng Thể 6 Container Dịch Vụ (`02:45 – 03:15`, 30s)
-> *"Trên sơ đồ kiến trúc, 6 container dịch vụ được đánh số rõ ràng: Containers #1 đến #3 là cụm 3 nút PostgreSQL 16 phân tán (`pg-hq` :55400 phát đồng bộ WAL và gom báo cáo FDW; `pg-cn1` TP.HCM :55401 và `pg-cn2` Hà Nội :55402 tự ghi đơn và tự trị khi ngắt HQ). Containers #4 và #5 là MongoDB 7 và MinIO S3 hợp nhất với SQL qua Mã Đơn/Bảo hành và mã `SHA-256`; Container #6 là dịch vụ điều phối truy vấn và Web."*
+> *"Trên sơ đồ kiến trúc, 6 container dịch vụ được đánh số rõ ràng: Containers #1 đến #3 là cụm 3 nút PostgreSQL 19 phân tán (`pg-hq` :55400 phát đồng bộ WAL và gom báo cáo FDW; `pg-cn1` TP.HCM :55401 và `pg-cn2` Hà Nội :55402 tự ghi đơn và tự trị khi ngắt HQ). Containers #4 và #5 là MongoDB 9.0 và MinIO S3 hợp nhất với SQL qua Mã Đơn/Bảo hành và mã `SHA-256`; Container #6 là dịch vụ điều phối truy vấn và Web."*
 
 ### Trang 9 — Cơ Chế Định Tuyến Đọc/Ghi & 4 Tính Trong Suốt (`03:15 – 03:45`, 30s)
 > *"Bộ định tuyến phân loại 3 luồng: giao dịch bán hàng ghi thẳng tại nút chi nhánh (`0.30 ms`); danh mục chung ghi 1 lần tại Trụ sở rồi nhân bản WAL; báo cáo toàn chuỗi gom qua FDW hoặc tự gom song song khi ngắt Trụ sở — đảm bảo đủ 4 tính chất chuẩn lý thuyết: Trong suốt phân mảnh, Trong suốt vị trí, Trong suốt nhân bản và Tự trị cục bộ."*
@@ -106,11 +106,11 @@ STEP_MODE=1 python3 tests/demo_slowmo_live.py
 ### Trang 21 — Đồng Bộ Ảnh 3 Hệ CSDL, Khử Trùng SHA-256 & Đếm Tham Chiếu (`08:25 – 08:50`, 25s)
 > *"Mỗi tệp ảnh tải lên đều được tạo vân tay số `SHA-256`. Nếu ảnh đã có trên MinIO, hệ thống không ghi bản sao thứ 2 mà chỉ tăng bộ đếm lượt tham chiếu trong sổ ảnh PostgreSQL và cập nhật liên kết ở MongoDB. Cơ chế đếm tham chiếu (Reference Counting) đảm bảo gỡ ảnh khỏi 1 đơn hàng sẽ chỉ giảm đếm `2 ➔ 1` mà giữ nguyên ảnh gốc cho sản phẩm mẫu; chỉ xóa trên MinIO khi đếm về 0."*
 
-### Trang 22 — Tài Liệu Bán Cấu Trúc & 8 Chỉ Mục MongoDB 7 (`08:50 – 09:15`, 25s)
-> *"Trên MongoDB 7, mỗi tài liệu lưu linh hoạt chỉ số nhiệt độ, ghi chú và mảng thẻ, được tối ưu bằng 8 chỉ mục: tìm toàn văn có trọng số đặt `default_language = "none"` để giữ nguyên dấu tiếng Việt; khóa nối 1-1 sang SQL & lọc thẻ; và chỉ mục băm Hashed `O(1)` tra ngược tức thì mã `SHA-256`."*
+### Trang 22 — Tài Liệu Bán Cấu Trúc & 8 Chỉ Mục MongoDB 9.0 (`08:50 – 09:15`, 25s)
+> *"Trên MongoDB 9.0, mỗi tài liệu lưu linh hoạt chỉ số nhiệt độ, ghi chú và mảng thẻ, được tối ưu bằng 8 chỉ mục: tìm toàn văn có trọng số đặt `default_language = "none"` để giữ nguyên dấu tiếng Việt; khóa nối 1-1 sang SQL & lọc thẻ; và chỉ mục băm Hashed `O(1)` tra ngược tức thì mã `SHA-256`."*
 
 ### Trang 23–25 — Truy Vấn Hợp Nhất 3 Loại Dữ Liệu & Kiểm Chứng Thực Tế (`09:15 – 10:15`, 60s)
-> *(Trang 23 — 20s):* *"Từ 1 ô tìm kiếm duy nhất, hệ thống quét song song MongoDB 7, 3 nút PostgreSQL và kho MinIO rồi thực hiện Federated Join theo Mã Đơn/Bảo hành trả về 1 hồ sơ gộp cả 2 chiều trong ~142 ms."*
+> *(Trang 23 — 20s):* *"Từ 1 ô tìm kiếm duy nhất, hệ thống quét song song MongoDB 9.0, 3 nút PostgreSQL và kho MinIO rồi thực hiện Federated Join theo Mã Đơn/Bảo hành trả về 1 hồ sơ gộp cả 2 chiều trong ~142 ms."*
 >
 > *(Trang 24 — 20s):* *"Kiểm chứng 1: gõ `'FurMark'` (chỉ có ở MongoDB) tự truy ngược chính xác đơn `DH-2611-083` ở nút Hà Nội kèm ảnh bàn giao từ MinIO; nhập 8 ký tự đầu mã `SHA-256` cũng tìm ra ngay."*
 >

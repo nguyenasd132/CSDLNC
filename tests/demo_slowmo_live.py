@@ -639,7 +639,7 @@ def run_live_demo():
                 step=4,
                 presenter="Nguyễn Văn Tuấn",
                 title="Trang Quản trị ERP — Doanh thu toàn chuỗi (FDW) & Bảng giám sát 6 Container",
-                desc="Báo cáo tổng hợp gom từ 2 nút chi nhánh qua postgres_fdw; kiểm tra đủ 3 nút PostgreSQL + MongoDB 7 + MinIO S3.",
+                desc="Báo cáo tổng hợp gom từ 2 nút chi nhánh qua postgres_fdw; kiểm tra đủ 3 nút PostgreSQL + MongoDB 9.0 + MinIO S3.",
             )
             demo.goto("/index.html")
             page.locator(".kpi-grid").wait_for(state="visible", timeout=10000)
@@ -652,11 +652,11 @@ def run_live_demo():
             )
             page.locator("#cluster-refresh-btn").wait_for(state="visible", timeout=10000)
             cluster_txt = page.locator("#view-container").inner_text()
-            demo.spotlight(page.locator('[data-engine="mongodb"]'), "🍃 MongoDB 7 ONLINE · 8 chỉ mục bán cấu trúc", kind="pass", hold_mult=0.55)
+            demo.spotlight(page.locator('[data-engine="mongodb"]'), "🍃 MongoDB 9.0 ONLINE · 8 chỉ mục bán cấu trúc", kind="pass", hold_mult=0.55)
             demo.spotlight(page.locator('[data-engine="minio"]'), "🪣 MinIO S3 ONLINE · Kho ảnh SHA-256", kind="pass", hold_mult=0.55)
             demo.check(
-                "3/3 Nodes Hoạt động" in cluster_txt and "MongoDB 7" in cluster_txt and "MinIO S3" in cluster_txt,
-                "Cụm 6 container khỏe mạnh: 3/3 nút PostgreSQL + MongoDB 7 + MinIO S3 đều ONLINE",
+                "3/3 Nodes Hoạt động" in cluster_txt and "MongoDB 9.0" in cluster_txt and "MinIO S3" in cluster_txt,
+                "Cụm 6 container khỏe mạnh: 3/3 nút PostgreSQL + MongoDB 9.0 + MinIO S3 đều ONLINE",
             )
             demo.finish_step("✅ Toàn bộ 6 container dịch vụ (3 PostgreSQL + MongoDB + MinIO + Web/API) đang ONLINE!")
 
@@ -673,7 +673,7 @@ def run_live_demo():
                 demo.demo_click(
                     page.locator('.cluster-demo-btn[data-mode="partition_pruning"]'),
                     "Chạy EXPLAIN Partition Pruning",
-                    "🖱️ Thực thi EXPLAIN trực tiếp trên PostgreSQL 16 với WHERE branch_id = 2...",
+                    "🖱️ Thực thi EXPLAIN trực tiếp trên PostgreSQL 19 với WHERE branch_id = 2...",
                 )
             plan_box = page.locator("#view-container div.mono[style*='#0F172A']").first
             plan_box.wait_for(state="visible", timeout=8000)
@@ -835,13 +835,13 @@ def run_live_demo():
                 step=9,
                 presenter="Nguyễn Văn Tuấn",
                 title="Tra cứu Hợp nhất 3 kho — Gõ từ khóa kỹ thuật 'FurMark'",
-                desc="Từ khóa 'FurMark' chỉ nằm trong nhật ký MongoDB 7 -> tự động ghép nối (Federated Join) đơn hàng pg-cn2 & ảnh MinIO.",
+                desc="Từ khóa 'FurMark' chỉ nằm trong nhật ký MongoDB 9.0 -> tự động ghép nối (Federated Join) đơn hàng pg-cn2 & ảnh MinIO.",
             )
             demo.goto("/index.html")
             demo.demo_click(
                 page.locator('.nav-btn[data-tab="unified"]'),
                 "Mở tab Tra cứu Hợp nhất",
-                "🖱️ Chuyển sang tab Tra cứu Hợp nhất (PostgreSQL + MongoDB 7 + MinIO S3)...",
+                "🖱️ Chuyển sang tab Tra cứu Hợp nhất (PostgreSQL + MongoDB 9.0 + MinIO S3)...",
             )
             page.locator("#unified-search-input").wait_for(state="visible", timeout=10000)
             demo.demo_type(page.locator("#unified-search-input"), "FurMark", "Nhập từ khóa chỉ có trong MongoDB")
@@ -873,7 +873,7 @@ def run_live_demo():
                 step=10,
                 presenter="Nguyễn Văn Tuấn",
                 title="Tra cứu toàn văn tiếng Việt có dấu — 'rè quạt' (default_language = 'none')",
-                desc="Chỉ mục Weighted $text trên MongoDB 7 giữ nguyên dấu tiếng Việt, khớp ngay phiếu bảo hành RMA-2611-12 tại TP.HCM.",
+                desc="Chỉ mục Weighted $text trên MongoDB 9.0 giữ nguyên dấu tiếng Việt, khớp ngay phiếu bảo hành RMA-2611-12 tại TP.HCM.",
             )
             demo.demo_type(page.locator("#unified-search-input"), "rè quạt", "Nhập triệu chứng lỗi tiếng Việt có dấu")
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
@@ -969,7 +969,7 @@ def run_live_demo():
                 step=12,
                 presenter="Dương Trung Nguyên",
                 title="Xác nhận phục hồi toàn vẹn cụm 6 Container & Tổng kết Live Demo",
-                desc="Kiểm tra toàn bộ 3 nút PostgreSQL 16 (HQ + HCM01 + HN01), MongoDB 7 và MinIO S3 đều hoạt động ổn định 100%.",
+                desc="Kiểm tra toàn bộ 3 nút PostgreSQL 19 (HQ + HCM01 + HN01), MongoDB 9.0 và MinIO S3 đều hoạt động ổn định 100%.",
             )
             demo.demo_click(
                 page.locator('.nav-btn[data-tab="cluster"]'),
@@ -986,7 +986,7 @@ def run_live_demo():
             final_badge = page.locator(".badge", has_text="3/3 Nodes Hoạt động").first
             demo.spotlight(
                 final_badge,
-                "🎉 PHỤC HỒI TOÀN VẸN: 3/3 Nút PostgreSQL + MongoDB 7 + MinIO S3 ONLINE!",
+                "🎉 PHỤC HỒI TOÀN VẸN: 3/3 Nút PostgreSQL + MongoDB 9.0 + MinIO S3 ONLINE!",
                 kind="pass",
                 hold_mult=1.2,
             )
