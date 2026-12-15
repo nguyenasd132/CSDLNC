@@ -1,7 +1,9 @@
 import base64
 import hashlib
 import io
+import json
 import mimetypes
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from minio import Minio
 from minio.commonconfig import Tags
 from pymongo import ASCENDING, DESCENDING, HASHED, TEXT, MongoClient
+from pymongo.errors import OperationFailure
 
 from backend.config import (
     CODE_TO_BRANCH_ID,
@@ -18,6 +21,8 @@ from backend.config import (
     MINIO_ENDPOINT,
     MINIO_SECRET_KEY,
     MONGO_DB,
+    MONGO_REPLICA_SET,
+    MONGO_RS_MEMBERS,
     MONGO_URI,
 )
 from backend.db import connect_hq, execute, fetch_all, fetch_one
@@ -26,13 +31,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 _mongo_client: Optional[MongoClient] = None
 _minio_client: Optional[Minio] = None
+_outbox_lock = threading.Lock()
+_outbox_worker_started = False
+
+
+def get_mongo_client() -> MongoClient:
+    global _mongo_client
+    if _mongo_client is None:
+        _mongo_client = MongoClient(
+            MONGO_URI,
+            serverSelectionTimeoutMS=5000,
+            connectTimeoutMS=3000,
+            retryWrites=True,
+            retryReads=True,
+        )
+    return _mongo_client
 
 
 def get_mongo_db():
-    global _mongo_client
-    if _mongo_client is None:
-        _mongo_client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=3000)
-    return _mongo_client[MONGO_DB]
+    return get_mongo_client()[MONGO_DB]
 
 
 def get_minio_client() -> Minio:
@@ -49,6 +66,83 @@ def get_minio_client() -> Minio:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def ensure_mongo_replica_set(timeout_sec: int = 30) -> Dict[str, Any]:
+    """
+    Ensure the 3-node MongoDB Replica Set (mongo-hq, mongo-cn1, mongo-cn2) is initialized
+    and has an elected PRIMARY. Safe to call repeatedly (idempotent).
+    """
+    if not MONGO_RS_MEMBERS:
+        return {"ok": True, "mode": "standalone"}
+
+    # Try connecting directly to the first reachable member (preferring mongo-hq)
+    direct_client: Optional[MongoClient] = None
+    target_host = None
+    last_err = None
+    for host in MONGO_RS_MEMBERS:
+        try:
+            c = MongoClient(f"mongodb://{host}/", directConnection=True, serverSelectionTimeoutMS=3000)
+            c.admin.command("ping")
+            direct_client = c
+            target_host = host
+            break
+        except Exception as exc:
+            last_err = exc
+
+    if direct_client is None:
+        raise RuntimeError(f"Cannot reach any MongoDB member in {MONGO_RS_MEMBERS}: {last_err}")
+
+    try:
+        try:
+            status = direct_client.admin.command("replSetGetStatus")
+            members = status.get("members") or []
+            primary = next((m.get("name") for m in members if m.get("stateStr") == "PRIMARY"), None)
+            if primary:
+                return {"ok": True, "initialized": True, "replicaSet": status.get("set"), "primary": primary}
+        except OperationFailure as exc:
+            # Code 76: NoReplicationEnabled (standalone MongoDB)
+            if exc.code == 76:
+                return {"ok": True, "mode": "standalone"}
+            # Code 94: NotYetInitialized -> initiate Replica Set
+            if exc.code == 94:
+                rs_members = []
+                for idx, m_host in enumerate(MONGO_RS_MEMBERS):
+                    # Give HQ (idx 0) higher priority so it prefers being PRIMARY when online,
+                    # while CN1 & CN2 can elect a new PRIMARY when HQ is offline.
+                    rs_members.append({"_id": idx, "host": m_host, "priority": 2 if idx == 0 else 1})
+                rs_config = {"_id": MONGO_REPLICA_SET, "members": rs_members}
+                try:
+                    direct_client.admin.command("replSetInitiate", rs_config)
+                    print(f"[TechCore MongoDB RS] Initiated Replica Set '{MONGO_REPLICA_SET}' on {target_host}: {MONGO_RS_MEMBERS}")
+                except OperationFailure as init_exc:
+                    # Code 23: AlreadyInitialized (race condition)
+                    if init_exc.code != 23:
+                        raise
+            else:
+                raise
+
+        # Wait until a PRIMARY is elected
+        deadline = time.time() + timeout_sec
+        primary = None
+        while time.time() < deadline:
+            try:
+                st = direct_client.admin.command("replSetGetStatus")
+                primary = next((m.get("name") for m in (st.get("members") or []) if m.get("stateStr") == "PRIMARY"), None)
+                if primary:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+
+        return {
+            "ok": bool(primary),
+            "initialized": True,
+            "replicaSet": MONGO_REPLICA_SET,
+            "primary": primary,
+        }
+    finally:
+        direct_client.close()
 
 
 def _parse_data_url_or_bytes(raw_bytes: Optional[bytes], data_url: Optional[str], filename: str) -> Tuple[bytes, str, str]:
@@ -73,6 +167,11 @@ def _parse_data_url_or_bytes(raw_bytes: Optional[bytes], data_url: Optional[str]
 
 
 def ensure_unstructured_ready(force_reseed: bool = False):
+    try:
+        ensure_mongo_replica_set(timeout_sec=30)
+    except Exception as exc:
+        print(f"[TechCore MongoDB RS Warning] {exc}")
+
     db = get_mongo_db()
     mc = get_minio_client()
 
@@ -117,10 +216,258 @@ def ensure_unstructured_ready(force_reseed: bool = False):
         rec_col.delete_many({})
         med_col.delete_many({})
         with connect_hq() as hq:
-            execute(hq, "TRUNCATE TABLE media_registry")
+            execute(hq, "TRUNCATE TABLE media_sync_outbox, media_links, media_registry RESTART IDENTITY CASCADE")
 
     if rec_col.count_documents({}) < 12:
         seed_unstructured_defaults()
+
+    # Flush any pending outbox items from previous runs
+    try:
+        process_media_outbox(limit=50)
+    except Exception:
+        pass
+
+
+def _apply_outbox_event(event: Dict[str, Any]) -> None:
+    """
+    Idempotently apply a single PostgreSQL media_sync_outbox event to MongoDB & MinIO.
+    PostgreSQL (media_registry + media_links) is always the Single Source of Truth.
+    """
+    ev_type = event["event_type"]
+    sha256 = event["sha256"]
+    payload = event.get("payload") or {}
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+
+    db = get_mongo_db()
+    med_col = db["media_assets"]
+    rec_col = db["unstructured_records"]
+    now = _now_iso()
+
+    if ev_type == "MEDIA_LINK_UPSERT":
+        object_key = payload["object_key"]
+        filename = payload.get("filename") or "upload.jpg"
+        mime = payload.get("mime_type") or "image/jpeg"
+        size_bytes = int(payload.get("size_bytes") or 0)
+        entity_type = payload.get("entity_type") or "general"
+        entity_id = payload.get("entity_id") or "UNASSIGNED"
+        branch_code = payload.get("branch_code") or "HCM01"
+        branch_id = int(payload.get("branch_id") or 1)
+        clean_tags = payload.get("tags") or []
+        caption = payload.get("caption") or filename
+
+        med_col.update_one(
+            {"sha256": sha256},
+            {
+                "$setOnInsert": {
+                    "sha256": sha256,
+                    "object_key": object_key,
+                    "bucket": MINIO_BUCKET,
+                    "filename": filename,
+                    "mime_type": mime,
+                    "size_bytes": size_bytes,
+                    "created_at": now,
+                },
+                "$set": {
+                    "caption": caption,
+                    "updated_at": now,
+                },
+                "$addToSet": {
+                    "tags": {"$each": clean_tags},
+                    "linked_entities": {
+                        "entity_type": entity_type,
+                        "entity_id": entity_id,
+                        "branch_code": branch_code,
+                        "branch_id": branch_id,
+                    },
+                },
+            },
+            upsert=True,
+        )
+
+        if entity_type and entity_id and entity_id != "UNASSIGNED":
+            rec_col.update_one(
+                {"entity_type": entity_type, "entity_id": entity_id},
+                {
+                    "$setOnInsert": {
+                        "entity_type": entity_type,
+                        "entity_id": entity_id,
+                        "branch_code": branch_code,
+                        "branch_id": branch_id,
+                        "title": f"{entity_type.upper()} {entity_id}",
+                        "summary": caption or "Đính kèm hình ảnh kỹ thuật",
+                        "notes": caption or "",
+                        "created_at": now,
+                    },
+                    "$set": {"updated_at": now},
+                    "$addToSet": {
+                        "tags": {"$each": clean_tags},
+                        "media_refs": {
+                            "sha256": sha256,
+                            "url": f"/api/media/hash/{sha256}",
+                            "object_key": object_key,
+                            "caption": caption,
+                        },
+                    },
+                },
+                upsert=True,
+            )
+
+    elif ev_type == "MEDIA_LINK_REMOVE":
+        entity_type = payload.get("entity_type")
+        entity_id = payload.get("entity_id")
+        if entity_type and entity_id:
+            med_col.update_one(
+                {"sha256": sha256},
+                {
+                    "$pull": {"linked_entities": {"entity_type": entity_type, "entity_id": entity_id}},
+                    "$set": {"updated_at": now},
+                },
+            )
+            rec_col.update_one(
+                {"entity_type": entity_type, "entity_id": entity_id},
+                {"$pull": {"media_refs": {"sha256": sha256}}, "$set": {"updated_at": now}},
+            )
+
+    elif ev_type == "MEDIA_GC_DELETE":
+        object_key = payload.get("object_key")
+        # Double-check in PostgreSQL before deleting binary object to avoid race with concurrent re-upload
+        with connect_hq() as hq:
+            row = fetch_one(
+                hq,
+                "SELECT ref_count, pending_delete, object_key FROM media_registry WHERE sha256 = %s",
+                (sha256,),
+            )
+            if row and (int(row["ref_count"]) > 0 or not row["pending_delete"]):
+                return
+            object_key = object_key or (row["object_key"] if row else None)
+
+        med_col.delete_one({"sha256": sha256})
+        if object_key:
+            try:
+                get_minio_client().remove_object(MINIO_BUCKET, object_key)
+            except Exception:
+                pass
+        with connect_hq() as hq:
+            execute(
+                hq,
+                "DELETE FROM media_registry WHERE sha256 = %s AND ref_count = 0 AND pending_delete = TRUE",
+                (sha256,),
+            )
+
+    elif ev_type == "UNSTRUCTURED_RECORD_DELETE":
+        entity_type = payload.get("entity_type")
+        entity_id = payload.get("entity_id")
+        if entity_type and entity_id:
+            rec_col.delete_one({"entity_type": entity_type, "entity_id": entity_id})
+
+
+def process_media_outbox(limit: int = 50, max_attempts: int = 10) -> Dict[str, Any]:
+    """
+    Drain pending Transactional Outbox events from PostgreSQL (media_sync_outbox)
+    to MongoDB & MinIO in FIFO order. Thread-safe and idempotent.
+    """
+    processed = 0
+    failed = 0
+    if not _outbox_lock.acquire(blocking=False):
+        return {"ok": True, "skipped": True, "processed": 0, "failed": 0}
+
+    try:
+        with connect_hq() as hq:
+            events = fetch_all(
+                hq,
+                """
+                SELECT event_id, event_type, sha256, payload, attempts
+                FROM media_sync_outbox
+                WHERE status = 'PENDING' AND attempts < %s
+                ORDER BY event_id ASC
+                LIMIT %s
+                """,
+                (max_attempts, limit),
+            )
+
+        for ev in events:
+            try:
+                _apply_outbox_event(ev)
+                with connect_hq() as hq:
+                    execute(
+                        hq,
+                        """
+                        UPDATE media_sync_outbox
+                        SET status = 'DONE', attempts = attempts + 1, last_error = NULL, processed_at = NOW()
+                        WHERE event_id = %s
+                        """,
+                        (ev["event_id"],),
+                    )
+                processed += 1
+            except Exception as exc:
+                next_attempts = int(ev.get("attempts") or 0) + 1
+                next_status = "FAILED" if next_attempts >= max_attempts else "PENDING"
+                with connect_hq() as hq:
+                    execute(
+                        hq,
+                        """
+                        UPDATE media_sync_outbox
+                        SET status = %s, attempts = %s, last_error = %s
+                        WHERE event_id = %s
+                        """,
+                        (next_status, next_attempts, str(exc)[:500], ev["event_id"]),
+                    )
+                failed += 1
+        return {"ok": failed == 0, "processed": processed, "failed": failed}
+    finally:
+        _outbox_lock.release()
+
+
+def start_media_outbox_worker(interval_sec: float = 5.0):
+    """Start a lightweight background daemon thread to retry pending outbox events."""
+    global _outbox_worker_started
+    if _outbox_worker_started:
+        return
+    _outbox_worker_started = True
+
+    def _loop():
+        while True:
+            time.sleep(interval_sec)
+            try:
+                process_media_outbox(limit=50)
+            except Exception:
+                pass
+
+    t = threading.Thread(target=_loop, name="media-outbox-worker", daemon=True)
+    t.start()
+
+
+def get_media_outbox_status(limit: int = 20) -> Dict[str, Any]:
+    with connect_hq() as hq:
+        summary_rows = fetch_all(
+            hq,
+            "SELECT status, COUNT(*) AS cnt FROM media_sync_outbox GROUP BY status",
+        )
+        recent = fetch_all(
+            hq,
+            """
+            SELECT event_id, event_type, sha256, status, attempts, last_error, created_at, processed_at
+            FROM media_sync_outbox
+            ORDER BY event_id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+    counts = {r["status"]: int(r["cnt"]) for r in summary_rows}
+    for r in recent:
+        if r.get("created_at"):
+            r["created_at"] = r["created_at"].isoformat()
+        if r.get("processed_at"):
+            r["processed_at"] = r["processed_at"].isoformat()
+    return {
+        "counts": {
+            "pending": counts.get("PENDING", 0),
+            "done": counts.get("DONE", 0),
+            "failed": counts.get("FAILED", 0),
+        },
+        "recent": recent,
+    }
 
 
 def upload_media_object(
@@ -133,20 +480,23 @@ def upload_media_object(
     tags: Optional[List[str]] = None,
     caption: str = "",
 ) -> Dict[str, Any]:
+    """
+    Content-addressed upload with PostgreSQL (media_registry + media_links) as Single Source of Truth
+    and Transactional Outbox (media_sync_outbox) for guaranteed PostgreSQL -> MongoDB consistency.
+    Order: MinIO put_object (idempotent by SHA-256) -> Single PG ACID tx -> Outbox flush to MongoDB.
+    """
     blob, mime, ext = _parse_data_url_or_bytes(raw_bytes, data_url, filename)
     sha256 = hashlib.sha256(blob).hexdigest()
     object_key = f"objects/sha256/{sha256[:2]}/{sha256}{ext}"
     clean_tags = sorted({t.strip().lower() for t in (tags or []) if t and t.strip()})
     branch_id = CODE_TO_BRANCH_ID.get(branch_code, 1)
+    effective_caption = caption or filename
 
     mc = get_minio_client()
-    db = get_mongo_db()
-    med_col = db["media_assets"]
-
     if not mc.bucket_exists(MINIO_BUCKET):
         mc.make_bucket(MINIO_BUCKET)
 
-    # Check SHA-256 deduplication across PostgreSQL media_registry & MinIO
+    # 1. MinIO write first (content-addressed by SHA-256 -> completely idempotent)
     object_exists_in_minio = False
     try:
         mc.stat_object(MINIO_BUCKET, object_key)
@@ -154,100 +504,103 @@ def upload_media_object(
     except Exception:
         object_exists_in_minio = False
 
+    if not object_exists_in_minio:
+        s3_tags = Tags.new_object_tags()
+        s3_tags["branch"] = branch_code
+        s3_tags["entity_type"] = entity_type
+        mc.put_object(
+            MINIO_BUCKET,
+            object_key,
+            io.BytesIO(blob),
+            length=len(blob),
+            content_type=mime,
+            metadata={
+                "x-amz-meta-sha256": sha256,
+                "x-amz-meta-entity": f"{entity_type}:{entity_id}",
+                "x-amz-meta-branch": branch_code,
+            },
+            tags=s3_tags,
+        )
+
+    # 2. Single PostgreSQL ACID transaction: media_registry + media_links + media_sync_outbox
+    outbox_payload = {
+        "object_key": object_key,
+        "filename": filename,
+        "mime_type": mime,
+        "size_bytes": len(blob),
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "branch_code": branch_code,
+        "branch_id": branch_id,
+        "tags": clean_tags,
+        "caption": effective_caption,
+    }
+
     with connect_hq() as hq:
-        existing_pg = fetch_one(hq, "SELECT sha256, object_key, ref_count FROM media_registry WHERE sha256 = %s", (sha256,))
+        existing_pg = fetch_one(
+            hq,
+            "SELECT sha256, object_key, ref_count FROM media_registry WHERE sha256 = %s FOR UPDATE",
+            (sha256,),
+        )
         deduplicated = bool(existing_pg and object_exists_in_minio)
 
-        if not object_exists_in_minio:
-            s3_tags = Tags.new_object_tags()
-            s3_tags["branch"] = branch_code
-            s3_tags["entity_type"] = entity_type
-            mc.put_object(
-                MINIO_BUCKET,
-                object_key,
-                io.BytesIO(blob),
-                length=len(blob),
-                content_type=mime,
-                metadata={
-                    "x-amz-meta-sha256": sha256,
-                    "x-amz-meta-entity": f"{entity_type}:{entity_id}",
-                    "x-amz-meta-branch": branch_code,
-                },
-                tags=s3_tags,
-            )
-
-        if existing_pg:
-            execute(hq, "UPDATE media_registry SET ref_count = ref_count + 1 WHERE sha256 = %s", (sha256,))
-            new_ref = int(existing_pg["ref_count"]) + 1
-        else:
-            execute(
-                hq,
-                """
-                INSERT INTO media_registry (sha256, object_key, mime_type, size_bytes, ref_count, entity_hint)
-                VALUES (%s, %s, %s, %s, 1, %s)
-                ON CONFLICT (sha256) DO UPDATE SET ref_count = media_registry.ref_count + 1
-                """,
-                (sha256, object_key, mime, len(blob), f"{entity_type}:{entity_id}"),
-            )
-            new_ref = 1
-
-    now = _now_iso()
-    med_col.update_one(
-        {"sha256": sha256},
-        {
-            "$setOnInsert": {
-                "sha256": sha256,
-                "object_key": object_key,
-                "bucket": MINIO_BUCKET,
-                "filename": filename,
-                "mime_type": mime,
-                "size_bytes": len(blob),
-                "created_at": now,
-            },
-            "$set": {
-                "caption": caption or filename,
-                "updated_at": now,
-            },
-            "$addToSet": {
-                "tags": {"$each": clean_tags},
-                "linked_entities": {
-                    "entity_type": entity_type,
-                    "entity_id": entity_id,
-                    "branch_code": branch_code,
-                    "branch_id": branch_id,
-                },
-            },
-        },
-        upsert=True,
-    )
-
-    if entity_type and entity_id and entity_id != "UNASSIGNED":
-        db["unstructured_records"].update_one(
-            {"entity_type": entity_type, "entity_id": entity_id},
-            {
-                "$setOnInsert": {
-                    "entity_type": entity_type,
-                    "entity_id": entity_id,
-                    "branch_code": branch_code,
-                    "branch_id": branch_id,
-                    "title": f"{entity_type.upper()} {entity_id}",
-                    "summary": caption or "Đính kèm hình ảnh kỹ thuật",
-                    "notes": caption or "",
-                    "created_at": now,
-                },
-                "$set": {"updated_at": now},
-                "$addToSet": {
-                    "tags": {"$each": clean_tags},
-                    "media_refs": {
-                        "sha256": sha256,
-                        "url": f"/api/media/hash/{sha256}",
-                        "object_key": object_key,
-                        "caption": caption or filename,
-                    },
-                },
-            },
-            upsert=True,
+        execute(
+            hq,
+            """
+            INSERT INTO media_registry (sha256, object_key, mime_type, size_bytes, ref_count, entity_hint, pending_delete, updated_at)
+            VALUES (%s, %s, %s, %s, 0, %s, FALSE, NOW())
+            ON CONFLICT (sha256) DO UPDATE
+            SET pending_delete = FALSE, updated_at = NOW()
+            """,
+            (sha256, object_key, mime, len(blob), f"{entity_type}:{entity_id}"),
         )
+
+        execute(
+            hq,
+            """
+            INSERT INTO media_links (sha256, entity_type, entity_id, branch_id, branch_code, filename, caption, tags, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, NOW())
+            ON CONFLICT (sha256, entity_type, entity_id) DO UPDATE
+            SET branch_id = EXCLUDED.branch_id,
+                branch_code = EXCLUDED.branch_code,
+                filename = EXCLUDED.filename,
+                caption = EXCLUDED.caption,
+                tags = EXCLUDED.tags,
+                updated_at = NOW()
+            """,
+            (sha256, entity_type, entity_id, branch_id, branch_code, filename, effective_caption, json.dumps(clean_tags)),
+        )
+
+        cnt_row = fetch_one(
+            hq,
+            """
+            UPDATE media_registry
+            SET ref_count = (SELECT COUNT(*) FROM media_links WHERE sha256 = %s),
+                pending_delete = FALSE,
+                updated_at = NOW()
+            WHERE sha256 = %s
+            RETURNING ref_count
+            """,
+            (sha256, sha256),
+        )
+        new_ref = int(cnt_row["ref_count"]) if cnt_row else 1
+
+        execute(
+            hq,
+            """
+            INSERT INTO media_sync_outbox (event_type, sha256, payload, status)
+            VALUES ('MEDIA_LINK_UPSERT', %s, %s::jsonb, 'PENDING')
+            """,
+            (sha256, json.dumps(outbox_payload)),
+        )
+
+    # 3. Best-effort immediate outbox flush (if MongoDB is momentarily down, background worker retries)
+    mongo_synced = True
+    try:
+        res = process_media_outbox(limit=20)
+        mongo_synced = bool(res.get("ok", True))
+    except Exception:
+        mongo_synced = False
 
     return {
         "ok": True,
@@ -258,6 +611,7 @@ def upload_media_object(
         "sizeBytes": len(blob),
         "deduplicated": deduplicated,
         "refCount": new_ref,
+        "mongoSynced": mongo_synced,
     }
 
 
@@ -265,8 +619,13 @@ def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
     clean = (sha256 or "").strip().lower()
     if len(clean) != 64:
         return None
-    with connect_hq() as hq:
-        row = fetch_one(hq, "SELECT object_key, mime_type FROM media_registry WHERE sha256 = %s", (clean,))
+    row = None
+    try:
+        with connect_hq() as hq:
+            row = fetch_one(hq, "SELECT object_key, mime_type FROM media_registry WHERE sha256 = %s", (clean,))
+    except Exception:
+        row = None
+
     if not row:
         doc = get_mongo_db()["media_assets"].find_one({"sha256": clean})
         if not doc:
@@ -287,32 +646,218 @@ def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
         resp.release_conn()
 
 
-def release_media_refs_for_entity(entity_type: str, entity_id: str):
-    db = get_mongo_db()
-    mc = get_minio_client()
-    med_col = db["media_assets"]
-    affected = list(med_col.find({"linked_entities": {"$elemMatch": {"entity_type": entity_type, "entity_id": entity_id}}}))
-    for doc in affected:
-        sha256 = doc["sha256"]
-        med_col.update_one(
-            {"sha256": sha256},
-            {"$pull": {"linked_entities": {"entity_type": entity_type, "entity_id": entity_id}}},
+def release_media_refs_for_entity(entity_type: str, entity_id: str) -> Dict[str, Any]:
+    """
+    Atomically detach all media links for (entity_type, entity_id) in PostgreSQL,
+    recompute exact ref_count from media_links, and enqueue outbox events for MongoDB & MinIO GC.
+    Never deletes MinIO object before PostgreSQL commits.
+    """
+    affected_shas: List[str] = []
+    with connect_hq() as hq:
+        rows = fetch_all(
+            hq,
+            """
+            SELECT ml.sha256, mr.object_key
+            FROM media_links ml
+            JOIN media_registry mr ON mr.sha256 = ml.sha256
+            WHERE ml.entity_type = %s AND ml.entity_id = %s
+            """,
+            (entity_type, entity_id),
         )
-        with connect_hq() as hq:
-            row = fetch_one(hq, "SELECT ref_count, object_key FROM media_registry WHERE sha256 = %s", (sha256,))
-            if row:
-                new_cnt = max(0, int(row["ref_count"]) - 1)
-                if new_cnt == 0:
-                    execute(hq, "DELETE FROM media_registry WHERE sha256 = %s", (sha256,))
-                    med_col.delete_one({"sha256": sha256})
-                    try:
-                        mc.remove_object(MINIO_BUCKET, row["object_key"])
-                    except Exception:
-                        pass
-                else:
-                    execute(hq, "UPDATE media_registry SET ref_count = %s WHERE sha256 = %s", (new_cnt, sha256))
+        execute(
+            hq,
+            "DELETE FROM media_links WHERE entity_type = %s AND entity_id = %s",
+            (entity_type, entity_id),
+        )
 
-    db["unstructured_records"].delete_one({"entity_type": entity_type, "entity_id": entity_id})
+        for r in rows:
+            sha = r["sha256"]
+            affected_shas.append(sha)
+            cnt_row = fetch_one(hq, "SELECT COUNT(*) AS c FROM media_links WHERE sha256 = %s", (sha,))
+            new_cnt = int(cnt_row["c"]) if cnt_row else 0
+
+            if new_cnt == 0:
+                execute(
+                    hq,
+                    """
+                    UPDATE media_registry
+                    SET ref_count = 0, pending_delete = TRUE, updated_at = NOW()
+                    WHERE sha256 = %s
+                    """,
+                    (sha,),
+                )
+                execute(
+                    hq,
+                    """
+                    INSERT INTO media_sync_outbox (event_type, sha256, payload, status)
+                    VALUES ('MEDIA_GC_DELETE', %s, %s::jsonb, 'PENDING')
+                    """,
+                    (sha, json.dumps({"object_key": r["object_key"], "entity_type": entity_type, "entity_id": entity_id})),
+                )
+            else:
+                execute(
+                    hq,
+                    "UPDATE media_registry SET ref_count = %s, updated_at = NOW() WHERE sha256 = %s",
+                    (new_cnt, sha),
+                )
+                execute(
+                    hq,
+                    """
+                    INSERT INTO media_sync_outbox (event_type, sha256, payload, status)
+                    VALUES ('MEDIA_LINK_REMOVE', %s, %s::jsonb, 'PENDING')
+                    """,
+                    (sha, json.dumps({"entity_type": entity_type, "entity_id": entity_id})),
+                )
+
+        execute(
+            hq,
+            """
+            INSERT INTO media_sync_outbox (event_type, sha256, payload, status)
+            VALUES ('UNSTRUCTURED_RECORD_DELETE', %s, %s::jsonb, 'PENDING')
+            """,
+            ("0" * 64, json.dumps({"entity_type": entity_type, "entity_id": entity_id})),
+        )
+
+    outbox_res = {"ok": False, "processed": 0}
+    try:
+        outbox_res = process_media_outbox(limit=50)
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "entityType": entity_type,
+        "entityId": entity_id,
+        "affectedSha256": affected_shas,
+        "outbox": outbox_res,
+    }
+
+
+def reconcile_media_refs(prune_orphan_minio: bool = False) -> Dict[str, Any]:
+    """
+    Full reconciliation across PostgreSQL (Single Source of Truth), MongoDB (Read Model), and MinIO S3:
+    1. Flush pending outbox events.
+    2. Recompute exact ref_count on media_registry from media_links.
+    3. Sync MongoDB media_assets strictly from PostgreSQL media_registry + media_links.
+    4. Remove stale MongoDB media_assets not present in PostgreSQL.
+    5. Garbage-collect pending_delete rows (ref_count = 0) from MinIO & PostgreSQL.
+    6. Detect (and optionally delete) orphan MinIO objects not tracked in media_registry.
+    """
+    outbox_res = process_media_outbox(limit=200)
+    reconciled_registry = 0
+    synced_mongo = 0
+    removed_stale_mongo = 0
+    gc_deleted = 0
+    orphan_minio: List[str] = []
+
+    with connect_hq() as hq:
+        # Recompute exact ref_count for all rows in media_registry
+        execute(
+            hq,
+            """
+            UPDATE media_registry mr
+            SET ref_count = COALESCE((SELECT COUNT(*) FROM media_links ml WHERE ml.sha256 = mr.sha256), 0),
+                pending_delete = (COALESCE((SELECT COUNT(*) FROM media_links ml WHERE ml.sha256 = mr.sha256), 0) = 0),
+                updated_at = NOW()
+            """,
+        )
+        reg_rows = fetch_all(hq, "SELECT sha256, object_key, mime_type, size_bytes, ref_count, pending_delete, created_at FROM media_registry")
+        link_rows = fetch_all(hq, "SELECT sha256, entity_type, entity_id, branch_id, branch_code, filename, caption, tags FROM media_links")
+        reconciled_registry = len(reg_rows)
+
+    links_by_sha: Dict[str, List[Dict[str, Any]]] = {}
+    for l in link_rows:
+        links_by_sha.setdefault(l["sha256"], []).append(l)
+
+    db = get_mongo_db()
+    med_col = db["media_assets"]
+    mc = get_minio_client()
+    now = _now_iso()
+
+    active_shas = set()
+    active_keys = set()
+
+    for r in reg_rows:
+        sha = r["sha256"]
+        if int(r["ref_count"]) == 0 and r["pending_delete"]:
+            med_col.delete_one({"sha256": sha})
+            try:
+                mc.remove_object(MINIO_BUCKET, r["object_key"])
+            except Exception:
+                pass
+            with connect_hq() as hq:
+                execute(hq, "DELETE FROM media_registry WHERE sha256 = %s AND ref_count = 0 AND pending_delete = TRUE", (sha,))
+            gc_deleted += 1
+            continue
+
+        active_shas.add(sha)
+        active_keys.add(r["object_key"])
+        l_list = links_by_sha.get(sha) or []
+        linked_entities = [
+            {
+                "entity_type": l["entity_type"],
+                "entity_id": l["entity_id"],
+                "branch_code": l["branch_code"],
+                "branch_id": int(l["branch_id"]),
+            }
+            for l in l_list
+        ]
+        all_tags = sorted({t for l in l_list for t in (l.get("tags") or [])})
+        latest_caption = next((l["caption"] for l in reversed(l_list) if l.get("caption")), "")
+        latest_filename = next((l["filename"] for l in reversed(l_list) if l.get("filename")), "upload.jpg")
+
+        med_col.update_one(
+            {"sha256": sha},
+            {
+                "$set": {
+                    "sha256": sha,
+                    "object_key": r["object_key"],
+                    "bucket": MINIO_BUCKET,
+                    "filename": latest_filename,
+                    "mime_type": r["mime_type"],
+                    "size_bytes": int(r["size_bytes"]),
+                    "caption": latest_caption or latest_filename,
+                    "tags": all_tags,
+                    "linked_entities": linked_entities,
+                    "updated_at": now,
+                },
+                "$setOnInsert": {"created_at": r["created_at"].isoformat() if r.get("created_at") else now},
+            },
+            upsert=True,
+        )
+        synced_mongo += 1
+
+    # Remove stale MongoDB media_assets not in PostgreSQL active_shas
+    mongo_shas = {d["sha256"] for d in med_col.find({}, {"sha256": 1, "_id": 0}) if d.get("sha256")}
+    stale_shas = mongo_shas - active_shas
+    if stale_shas:
+        res_del = med_col.delete_many({"sha256": {"$in": list(stale_shas)}})
+        removed_stale_mongo = int(res_del.deleted_count)
+
+    # Check orphan MinIO objects
+    try:
+        if mc.bucket_exists(MINIO_BUCKET):
+            for obj in mc.list_objects(MINIO_BUCKET, recursive=True):
+                if obj.object_name not in active_keys:
+                    orphan_minio.append(obj.object_name)
+                    if prune_orphan_minio:
+                        try:
+                            mc.remove_object(MINIO_BUCKET, obj.object_name)
+                        except Exception:
+                            pass
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "outbox": outbox_res,
+        "reconciledRegistry": reconciled_registry,
+        "syncedMongoAssets": synced_mongo,
+        "removedStaleMongo": removed_stale_mongo,
+        "gcDeletedObjects": gc_deleted,
+        "orphanMinioObjects": orphan_minio,
+        "prunedOrphans": prune_orphan_minio,
+    }
 
 
 def upsert_unstructured_record(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -963,15 +1508,49 @@ def customer_safe_search(
 def get_unstructured_cluster_stats() -> Dict[str, Any]:
     mongo_info: Dict[str, Any] = {"online": False}
     minio_info: Dict[str, Any] = {"online": False}
-    pg_media_info: Dict[str, Any] = {"uniqueFiles": 0, "totalRefs": 0}
+    pg_media_info: Dict[str, Any] = {"uniqueFiles": 0, "totalRefs": 0, "mediaLinks": 0}
+    outbox_counts: Dict[str, int] = {"pending": 0, "done": 0, "failed": 0}
 
     try:
-        db = get_mongo_db()
+        client = get_mongo_client()
+        db = client[MONGO_DB]
         db.command("ping")
         rec_cnt = db["unstructured_records"].count_documents({})
         med_cnt = db["media_assets"].count_documents({})
         rec_indexes = list(db["unstructured_records"].index_information().keys())
         med_indexes = list(db["media_assets"].index_information().keys())
+
+        rs_info: Dict[str, Any] = {"enabled": False, "set": None, "primary": None, "members": [], "onlineMembers": 1, "totalMembers": 1}
+        try:
+            rs_status = client.admin.command("replSetGetStatus")
+            members_out = []
+            primary_host = None
+            online_cnt = 0
+            for m in (rs_status.get("members") or []):
+                is_up = int(m.get("health", 0)) == 1
+                if is_up:
+                    online_cnt += 1
+                if m.get("stateStr") == "PRIMARY":
+                    primary_host = m.get("name")
+                members_out.append({
+                    "id": m.get("_id"),
+                    "host": m.get("name"),
+                    "state": m.get("stateStr"),
+                    "health": is_up,
+                    "self": bool(m.get("self", False)),
+                })
+            rs_info = {
+                "enabled": True,
+                "set": rs_status.get("set"),
+                "primary": primary_host,
+                "onlineMembers": online_cnt,
+                "totalMembers": len(members_out),
+                "members": members_out,
+                "readPreference": "secondaryPreferred",
+            }
+        except Exception:
+            pass
+
         mongo_info = {
             "online": True,
             "database": MONGO_DB,
@@ -979,6 +1558,7 @@ def get_unstructured_cluster_stats() -> Dict[str, Any]:
             "recordCount": rec_cnt,
             "mediaAssetCount": med_cnt,
             "indexes": rec_indexes + med_indexes,
+            "replicaSet": rs_info,
         }
     except Exception as exc:
         mongo_info = {"online": False, "error": str(exc)}
@@ -1001,18 +1581,30 @@ def get_unstructured_cluster_stats() -> Dict[str, Any]:
 
     try:
         with connect_hq() as hq:
-            row = fetch_one(hq, "SELECT COUNT(*) AS u, COALESCE(SUM(ref_count), 0) AS r FROM media_registry")
+            row = fetch_one(hq, "SELECT COUNT(*) AS u, COALESCE(SUM(ref_count), 0) AS r FROM media_registry WHERE NOT pending_delete")
+            lrow = fetch_one(hq, "SELECT COUNT(*) AS c FROM media_links")
             if row:
-                pg_media_info = {"uniqueFiles": int(row["u"]), "totalRefs": int(row["r"])}
+                pg_media_info = {
+                    "uniqueFiles": int(row["u"]),
+                    "totalRefs": int(row["r"]),
+                    "mediaLinks": int(lrow["c"]) if lrow else int(row["r"]),
+                }
+            ob_rows = fetch_all(hq, "SELECT status, COUNT(*) AS c FROM media_sync_outbox GROUP BY status")
+            for obr in ob_rows:
+                st = (obr.get("status") or "").lower()
+                if st in outbox_counts:
+                    outbox_counts[st] = int(obr["c"])
     except Exception:
         pass
 
     return {
         "mongodb": mongo_info,
         "minio": minio_info,
+        "outbox": outbox_counts,
         "dedup": {
             "uniqueObjects": pg_media_info["uniqueFiles"],
             "totalReferences": pg_media_info["totalRefs"],
+            "mediaLinks": pg_media_info["mediaLinks"],
             "savedDuplicates": max(0, pg_media_info["totalRefs"] - pg_media_info["uniqueFiles"]),
         },
     }

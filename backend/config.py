@@ -6,7 +6,21 @@ PG_USER = os.environ.get("PG_USER", "postgres")
 PG_PASS = os.environ.get("PG_PASS", "techcore_pass")
 PG_DB = os.environ.get("PG_DB", "techcore")
 
-MONGO_URI = os.environ.get("MONGO_URI", "mongodb://mongodb:27017" if IN_DOCKER else "mongodb://127.0.0.1:27017")
+MONGO_REPLICA_SET = os.environ.get("MONGO_REPLICA_SET", "rs0")
+_DEFAULT_MONGO_MEMBERS = (
+    "mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017"
+    if IN_DOCKER
+    else "127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019"
+)
+MONGO_RS_MEMBERS = [
+    m.strip()
+    for m in os.environ.get("MONGO_RS_MEMBERS", _DEFAULT_MONGO_MEMBERS).split(",")
+    if m.strip()
+]
+_DEFAULT_MONGO_URI = (
+    f"mongodb://{','.join(MONGO_RS_MEMBERS)}/?replicaSet={MONGO_REPLICA_SET}&readPreference=secondaryPreferred"
+)
+MONGO_URI = os.environ.get("MONGO_URI", _DEFAULT_MONGO_URI)
 MONGO_DB = os.environ.get("MONGO_DB", "techcore_docs")
 
 MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "minio:9000" if IN_DOCKER else "127.0.0.1:9000")

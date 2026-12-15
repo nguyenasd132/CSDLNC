@@ -1,0 +1,294 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980">
+  <defs>
+    <style>
+      .font { font-family: 'DejaVu Sans', 'Liberation Sans', 'Noto Sans', Arial, sans-serif; }
+      .title-tag { font-size: 15px; font-weight: 700; fill: #1d4ed8; }
+      .title-main { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .actor-title { font-size: 15px; font-weight: 700; }
+      .actor-sub { font-size: 12px; fill: #475569; }
+      .stereo { font-size: 13px; font-style: italic; }
+      .node-title { font-size: 16px; font-weight: 700; text-decoration: underline; fill: #0f172a; }
+      .comp-stereo { font-size: 11px; font-style: italic; fill: #dbeafe; }
+      .comp-title { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .comp-sub { font-size: 12px; fill: #eff6ff; }
+      .db-title { font-size: 14.5px; font-weight: 700; fill: #0f172a; }
+      .db-sub { font-size: 12px; fill: #475569; }
+      .pill-text { font-size: 12.5px; font-weight: 700; }
+      .legend-text { font-size: 13px; font-weight: 700; fill: #1e293b; }
+      .box-label { font-size: 12px; font-weight: 700; fill: #b45309; }
+    </style>
+
+    <!-- Arrow markers -->
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+    <marker id="arrow-navy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e40af"/>
+    </marker>
+
+    <!-- Reusable cylinder icons -->
+    <g id="cyl-blue">
+      <path d="M 0,10 L 0,48 A 32,10 0 0,0 64,48 L 64,10 Z" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>
+      <ellipse cx="32" cy="10" rx="32" ry="10" fill="#60a5fa" stroke="#1e3a8a" stroke-width="2"/>
+      <path d="M 0,23 A 32,10 0 0,0 64,23" fill="none" stroke="#1e3a8a" stroke-width="1.4" opacity="0.65"/>
+      <path d="M 0,36 A 32,10 0 0,0 64,36" fill="none" stroke="#1e3a8a" stroke-width="1.4" opacity="0.65"/>
+    </g>
+    <g id="cyl-green">
+      <path d="M 0,10 L 0,48 A 32,10 0 0,0 64,48 L 64,10 Z" fill="#10b981" stroke="#065f46" stroke-width="2"/>
+      <ellipse cx="32" cy="10" rx="32" ry="10" fill="#34d399" stroke="#065f46" stroke-width="2"/>
+      <path d="M 0,23 A 32,10 0 0,0 64,23" fill="none" stroke="#065f46" stroke-width="1.4" opacity="0.65"/>
+      <path d="M 0,36 A 32,10 0 0,0 64,36" fill="none" stroke="#065f46" stroke-width="1.4" opacity="0.65"/>
+    </g>
+    <g id="cyl-orange">
+      <path d="M 0,10 L 0,48 A 32,10 0 0,0 64,48 L 64,10 Z" fill="#f97316" stroke="#9a3412" stroke-width="2"/>
+      <ellipse cx="32" cy="10" rx="32" ry="10" fill="#fb923c" stroke="#9a3412" stroke-width="2"/>
+      <path d="M 0,23 A 32,10 0 0,0 64,23" fill="none" stroke="#9a3412" stroke-width="1.4" opacity="0.65"/>
+      <path d="M 0,36 A 32,10 0 0,0 64,36" fill="none" stroke="#9a3412" stroke-width="1.4" opacity="0.65"/>
+    </g>
+    <g id="cyl-amber">
+      <path d="M 0,10 L 0,48 A 32,10 0 0,0 64,48 L 64,10 Z" fill="#eab308" stroke="#854d0e" stroke-width="2"/>
+      <ellipse cx="32" cy="10" rx="32" ry="10" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+      <path d="M 0,23 A 32,10 0 0,0 64,23" fill="none" stroke="#854d0e" stroke-width="1.4" opacity="0.65"/>
+      <path d="M 0,36 A 32,10 0 0,0 64,36" fill="none" stroke="#854d0e" stroke-width="1.4" opacity="0.65"/>
+    </g>
+
+    <!-- Monitor icon -->
+    <g id="monitor-blue">
+      <rect x="0" y="0" width="52" height="36" rx="4" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2.2"/>
+      <rect x="6" y="6" width="40" height="22" rx="2" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.2"/>
+      <line x1="26" y1="36" x2="26" y2="44" stroke="#1d4ed8" stroke-width="2.5"/>
+      <line x1="12" y1="44" x2="40" y2="44" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <g id="monitor-green">
+      <rect x="0" y="0" width="52" height="36" rx="4" fill="#ecfdf5" stroke="#15803d" stroke-width="2.2"/>
+      <rect x="6" y="6" width="40" height="22" rx="2" fill="#d1fae5" stroke="#10b981" stroke-width="1.2"/>
+      <line x1="26" y1="36" x2="26" y2="44" stroke="#15803d" stroke-width="2.5"/>
+      <line x1="12" y1="44" x2="40" y2="44" stroke="#15803d" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- UML Component mini-icon -->
+    <g id="uml-comp-icon">
+      <rect x="4" y="0" width="16" height="18" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+      <rect x="0" y="3" width="8" height="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+      <rect x="0" y="11" width="8" height="4" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+    </g>
+
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1600" height="980" fill="#ffffff"/>
+
+  <!-- UML Frame -->
+  <rect x="20" y="18" width="1560" height="944" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+  <!-- UML Header Pentagon -->
+  <polygon points="20,18 595,18 595,42 575,56 20,56" fill="#f1f5f9" stroke="#334155" stroke-width="1.8"/>
+  <text x="38" y="42" class="font title-tag">deployment</text>
+  <text x="142" y="42" class="font title-main">Kiến trúc CSDL Phân tán &amp; Polyglot — TechToYou</text>
+
+  <!-- ==================== TOP ACTORS ==================== -->
+  <!-- Left: HCM -->
+  <text x="180" y="88" text-anchor="middle" class="font actor-title" fill="#15803d">Chi nhánh TP.HCM</text>
+  <use href="#monitor-green" x="154" y="98"/>
+  <text x="180" y="159" text-anchor="middle" class="font actor-sub">Ứng dụng cục bộ (Tự trị)</text>
+
+  <!-- Center: Global Users -->
+  <text x="800" y="88" text-anchor="middle" class="font actor-title" fill="#1e3a8a">Người dùng Toàn cục</text>
+  <use href="#monitor-blue" x="774" y="98"/>
+  <text x="800" y="159" text-anchor="middle" class="font actor-sub">Web Bán hàng &amp; Quản trị</text>
+
+  <!-- Right: HN -->
+  <text x="1420" y="88" text-anchor="middle" class="font actor-title" fill="#15803d">Chi nhánh Hà Nội</text>
+  <use href="#monitor-green" x="1394" y="98"/>
+  <text x="1420" y="159" text-anchor="middle" class="font actor-sub">Ứng dụng cục bộ (Tự trị)</text>
+
+  <!-- ==================== NODE 1: HQ (UML 3D CUBE) ==================== -->
+  <!-- 3D Top Face -->
+  <polygon points="310,235 328,219 1308,219 1290,235" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.8"/>
+  <!-- 3D Right Face -->
+  <polygon points="1290,235 1308,219 1308,494 1290,510" fill="#bfdbfe" stroke="#1e3a8a" stroke-width="1.8"/>
+  <!-- Front Face -->
+  <rect x="310" y="235" width="980" height="275" fill="#f8fafc" stroke="#1e3a8a" stroke-width="2"/>
+  <text x="800" y="262" text-anchor="middle" class="font">
+    <tspan class="stereo" fill="#2563eb">«device»  </tspan>
+    <tspan class="node-title">Máy 1: Trụ sở Chính (HQ)</tspan>
+  </text>
+
+  <!-- HQ Component: Query Coordinator -->
+  <rect x="342" y="290" width="236" height="118" rx="10" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.8" filter="url(#shadow)"/>
+  <use href="#uml-comp-icon" x="548" y="300"/>
+  <text x="460" y="316" text-anchor="middle" class="font comp-stereo">«component»</text>
+  <text x="460" y="340" text-anchor="middle" class="font comp-title">Bộ Điều phối Truy vấn</text>
+  <text x="460" y="360" text-anchor="middle" class="font comp-sub">Router · Federated Search</text>
+  <rect x="364" y="373" width="192" height="24" rx="12" fill="#1d4ed8"/>
+  <text x="460" y="389" text-anchor="middle" class="font" style="font-size:11.5px;font-weight:700;fill:#ffffff;">Định tuyến · Hợp nhất · Outbox</text>
+
+  <!-- HQ PostgreSQL: pg-hq -->
+  <use href="#cyl-blue" x="692" y="294"/>
+  <text x="724" y="374" text-anchor="middle" class="font db-title">pg-hq (:55400)</text>
+  <text x="724" y="391" text-anchor="middle" class="font db-sub">PostgreSQL 19 · WAL Pub · FDW</text>
+  <text x="724" y="407" text-anchor="middle" class="font" style="font-size:11px;font-weight:700;fill:#6d28d9;">media_links (SSOT) + Outbox</text>
+
+  <!-- HQ Polyglot dashed box -->
+  <rect x="862" y="280" width="400" height="145" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <text x="1062" y="299" text-anchor="middle" class="font box-label">Dữ liệu Bán cấu trúc &amp; Phi cấu trúc</text>
+
+  <!-- mongo-hq -->
+  <use href="#cyl-orange" x="928" y="312"/>
+  <text x="960" y="390" text-anchor="middle" class="font db-title">mongo-hq (:27017)</text>
+  <text x="960" y="407" text-anchor="middle" class="font" style="font-size:11px;font-weight:700;fill:#c2410c;">MongoDB 9.0 · RS0 PRIMARY</text>
+
+  <!-- MinIO S3 -->
+  <use href="#cyl-amber" x="1126" y="312"/>
+  <text x="1158" y="390" text-anchor="middle" class="font db-title">MinIO S3 (:9000)</text>
+  <text x="1158" y="407" text-anchor="middle" class="font db-sub">Ảnh · SHA-256 Dedup &amp; GC</text>
+
+  <!-- Internal HQ arrows -->
+  <!-- Coordinator <-> pg-hq -->
+  <line x1="580" y1="340" x2="686" y2="340" stroke="#1e40af" stroke-width="2.2" marker-start="url(#arrow-navy)" marker-end="url(#arrow-navy)"/>
+  <text x="633" y="332" text-anchor="middle" class="font" style="font-size:12px;font-weight:700;fill:#1e3a8a;">SQL</text>
+
+  <!-- pg-hq -> Polyglot (Outbox Sync) -->
+  <path d="M 762,340 L 858,340" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="5,4" marker-end="url(#arrow-purple)"/>
+  <rect x="772" y="315" width="74" height="20" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.2"/>
+  <text x="809" y="329" text-anchor="middle" class="font" style="font-size:10.5px;font-weight:700;fill:#6d28d9;">Outbox</text>
+
+  <!-- Coordinator -> Polyglot (Federated Search & Upload) -->
+  <path d="M 460,410 L 460,468 L 1062,468 L 1062,431" fill="none" stroke="#ea580c" stroke-width="2.2" marker-end="url(#arrow-orange)"/>
+  <rect x="646" y="454" width="240" height="28" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="766" y="472" text-anchor="middle" class="font pill-text" fill="#c2410c">Truy vấn Hợp nhất &amp; SHA-256</text>
+
+  <!-- ==================== GLOBAL USER -> HQ ARROW ==================== -->
+  <path d="M 800,168 L 800,196 L 460,196 L 460,286" fill="none" stroke="#1e40af" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
+  <rect x="572" y="182" width="126" height="26" rx="13" fill="#ffffff" stroke="#1e40af" stroke-width="1.5"/>
+  <text x="635" y="199" text-anchor="middle" class="font pill-text" fill="#1e3a8a">HTTP / REST</text>
+
+  <!-- ==================== TAILSCALE VPN CLOUD ==================== -->
+  <g transform="translate(675, 556)">
+    <path d="M 45,78
+             C 12,78 0,56 16,38
+             C 14,16 40,2 64,12
+             C 78,-4 114,-4 130,12
+             C 156,0 192,14 192,38
+             C 214,44 214,78 182,78 Z"
+          fill="#e0f2fe" stroke="#0284c7" stroke-width="2.4" filter="url(#shadow)"/>
+    <text x="108" y="34" text-anchor="middle" class="font stereo" fill="#0369a1">«network»</text>
+    <text x="108" y="54" text-anchor="middle" class="font" style="font-size:15px;font-weight:700;fill:#0c4a6e;">Tailscale VPN</text>
+    <text x="108" y="70" text-anchor="middle" class="font" style="font-size:11.5px;fill:#0369a1;">WireGuard · 100.x.y.z</text>
+  </g>
+
+  <!-- ==================== NODE 2: HCM01 (UML 3D CUBE — DB FOCUSED) ==================== -->
+  <polygon points="105,716 123,700 638,700 620,716" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+  <polygon points="620,716 638,700 638,874 620,890" fill="#bbf7d0" stroke="#15803d" stroke-width="1.8"/>
+  <rect x="105" y="716" width="515" height="174" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="362" y="744" text-anchor="middle" class="font">
+    <tspan class="stereo" fill="#15803d">«device»  </tspan>
+    <tspan class="node-title">Máy 2: Chi nhánh TP.HCM (CN1)</tspan>
+  </text>
+
+  <!-- pg-cn1 -->
+  <use href="#cyl-green" x="210" y="766"/>
+  <text x="242" y="844" text-anchor="middle" class="font db-title">pg-cn1 (:55401)</text>
+  <text x="242" y="863" text-anchor="middle" class="font db-sub">PostgreSQL 19 · Shard HCM01</text>
+
+  <!-- mongo-cn1 -->
+  <use href="#cyl-orange" x="454" y="766"/>
+  <text x="486" y="844" text-anchor="middle" class="font db-title">mongo-cn1 (:27018)</text>
+  <text x="486" y="863" text-anchor="middle" class="font" style="font-size:11.5px;font-weight:700;fill:#c2410c;">MongoDB 9.0 · RS0 SECONDARY</text>
+
+  <!-- ==================== NODE 3: HN01 (UML 3D CUBE — DB FOCUSED) ==================== -->
+  <polygon points="980,716 998,700 1513,700 1495,716" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+  <polygon points="1495,716 1513,700 1513,874 1495,890" fill="#bbf7d0" stroke="#15803d" stroke-width="1.8"/>
+  <rect x="980" y="716" width="515" height="174" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="1238" y="744" text-anchor="middle" class="font">
+    <tspan class="stereo" fill="#15803d">«device»  </tspan>
+    <tspan class="node-title">Máy 3: Chi nhánh Hà Nội (CN2)</tspan>
+  </text>
+
+  <!-- mongo-cn2 -->
+  <use href="#cyl-orange" x="1082" y="766"/>
+  <text x="1114" y="844" text-anchor="middle" class="font db-title">mongo-cn2 (:27019)</text>
+  <text x="1114" y="863" text-anchor="middle" class="font" style="font-size:11.5px;font-weight:700;fill:#c2410c;">MongoDB 9.0 · RS0 SECONDARY</text>
+
+  <!-- pg-cn2 -->
+  <use href="#cyl-green" x="1326" y="766"/>
+  <text x="1358" y="844" text-anchor="middle" class="font db-title">pg-cn2 (:55402)</text>
+  <text x="1358" y="863" text-anchor="middle" class="font db-sub">PostgreSQL 19 · Shard HN01</text>
+
+  <!-- ==================== DIRECT AUTONOMY ARROWS ==================== -->
+  <!-- HCM direct -->
+  <line x1="180" y1="170" x2="180" y2="696" stroke="#15803d" stroke-width="2.4" marker-end="url(#arrow-green)"/>
+  <rect x="102" y="388" width="156" height="28" rx="14" fill="#ffffff" stroke="#15803d" stroke-width="1.6"/>
+  <text x="180" y="406" text-anchor="middle" class="font pill-text" fill="#15803d">Đọc / Ghi trực tiếp</text>
+
+  <!-- HN direct -->
+  <line x1="1420" y1="170" x2="1420" y2="696" stroke="#15803d" stroke-width="2.4" marker-end="url(#arrow-green)"/>
+  <rect x="1342" y="388" width="156" height="28" rx="14" fill="#ffffff" stroke="#15803d" stroke-width="1.6"/>
+  <text x="1420" y="406" text-anchor="middle" class="font pill-text" fill="#15803d">Đọc / Ghi trực tiếp</text>
+
+  <!-- ==================== DISTRIBUTED REPLICATION & FDW ARROWS ==================== -->
+  <!-- HQ -> Tailscale vertical connectors -->
+  <line x1="730" y1="510" x2="730" y2="552" stroke="#2563eb" stroke-width="2.3" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+  <line x1="785" y1="514" x2="785" y2="552" stroke="#7c3aed" stroke-width="2.4" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+  <line x1="840" y1="514" x2="840" y2="552" stroke="#ea580c" stroke-width="2.4" marker-start="url(#arrow-orange)" marker-end="url(#arrow-orange)"/>
+
+  <!-- WAL Logical Replication (dashed blue) -->
+  <path d="M 678,592 L 300,592 L 300,696" fill="none" stroke="#2563eb" stroke-width="2.3" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+  <rect x="425" y="579" width="136" height="26" rx="13" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="493" y="596" text-anchor="middle" class="font pill-text" fill="#1d4ed8">Nhân bản WAL</text>
+
+  <path d="M 886,592 L 1300,592 L 1300,696" fill="none" stroke="#2563eb" stroke-width="2.3" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+  <rect x="1038" y="579" width="136" height="26" rx="13" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="1106" y="596" text-anchor="middle" class="font pill-text" fill="#1d4ed8">Nhân bản WAL</text>
+
+  <!-- postgres_fdw (solid purple bidirectional) -->
+  <path d="M 686,628 L 395,628 L 395,696" fill="none" stroke="#7c3aed" stroke-width="2.4" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+  <rect x="500" y="615" width="122" height="26" rx="13" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="561" y="632" text-anchor="middle" class="font pill-text" fill="#6d28d9">postgres_fdw</text>
+
+  <path d="M 878,628 L 1205,628 L 1205,696" fill="none" stroke="#7c3aed" stroke-width="2.4" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+  <rect x="975" y="615" width="122" height="26" rx="13" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="1036" y="632" text-anchor="middle" class="font pill-text" fill="#6d28d9">postgres_fdw</text>
+
+  <!-- MongoDB Replica Set rs0 (solid orange) -->
+  <path d="M 785,638 L 785,668 L 510,668 L 510,696" fill="none" stroke="#ea580c" stroke-width="2.4" marker-end="url(#arrow-orange)"/>
+  <path d="M 785,638 L 785,668 L 1090,668 L 1090,696" fill="none" stroke="#ea580c" stroke-width="2.4" marker-end="url(#arrow-orange)"/>
+  <path d="M 646,800 L 972,800" fill="none" stroke="#ea580c" stroke-width="2.4" marker-start="url(#arrow-orange)" marker-end="url(#arrow-orange)"/>
+  <rect x="698" y="782" width="224" height="36" rx="18" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6"/>
+  <text x="810" y="798" text-anchor="middle" class="font" style="font-size:12px;font-weight:700;fill:#c2410c;">MongoDB rs0 Oplog</text>
+  <text x="810" y="812" text-anchor="middle" class="font" style="font-size:11px;font-weight:700;fill:#ea580c;">&amp; Auto-Failover</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <g transform="translate(88, 928)">
+    <!-- WAL -->
+    <line x1="0" y1="0" x2="54" y2="0" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+    <text x="66" y="5" class="font legend-text">Nhân bản Logic (WAL)</text>
+
+    <!-- FDW -->
+    <line x1="270" y1="0" x2="324" y2="0" stroke="#7c3aed" stroke-width="2.5" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+    <text x="336" y="5" class="font legend-text">Truy vấn liên máy (postgres_fdw)</text>
+
+    <!-- MongoDB RS -->
+    <line x1="620" y1="0" x2="674" y2="0" stroke="#ea580c" stroke-width="2.5" marker-start="url(#arrow-orange)" marker-end="url(#arrow-orange)"/>
+    <text x="686" y="5" class="font legend-text">MongoDB rs0 (Oplog &amp; Failover)</text>
+
+    <!-- Outbox -->
+    <line x1="964" y1="0" x2="1014" y2="0" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrow-purple)"/>
+    <text x="1026" y="5" class="font legend-text">Đồng bộ Outbox</text>
+
+    <!-- Local Autonomy -->
+    <line x1="1182" y1="0" x2="1232" y2="0" stroke="#15803d" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+    <text x="1244" y="5" class="font legend-text">Tự trị cục bộ</text>
+  </g>
+</svg>

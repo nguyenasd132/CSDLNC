@@ -82,17 +82,52 @@ services:
       timeout: 3s
       retries: 15
 
-  mongodb:
+  mongo-hq:
     image: mongo:9.0
-    container_name: techcore-mongodb
+    container_name: techcore-mongo-hq
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
     volumes:
-      - mongo_v9_data:/data/db
+      - mongo_hq_v9_data:/data/db
+    networks:
+      techcore-net:
+        aliases:
+          - mongodb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  mongo-cn1:
+    image: mongo:9.0
+    container_name: techcore-mongo-cn1
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo_cn1_v9_data:/data/db
     networks:
       - techcore-net
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  mongo-cn2:
+    image: mongo:9.0
+    container_name: techcore-mongo-cn2
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongo_cn2_v9_data:/data/db
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 15
@@ -121,8 +156,10 @@ services:
       PG_PASS: techcore_pass
       PG_USER: postgres
       PG_DB: techcore
-      MONGO_URI: mongodb://mongodb:27017
+      MONGO_URI: mongodb://mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017/?replicaSet=rs0&readPreference=secondaryPreferred
       MONGO_DB: techcore_docs
+      MONGO_REPLICA_SET: rs0
+      MONGO_RS_MEMBERS: mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: techcore_minio
       MINIO_SECRET_KEY: techcore_minio_pass
@@ -136,7 +173,11 @@ services:
         condition: service_healthy
       pg-cn2:
         condition: service_healthy
-      mongodb:
+      mongo-hq:
+        condition: service_healthy
+      mongo-cn1:
+        condition: service_healthy
+      mongo-cn2:
         condition: service_healthy
       minio:
         condition: service_started
@@ -151,5 +192,7 @@ volumes:
   pg_hq_v19_data:
   pg_cn1_v19_data:
   pg_cn2_v19_data:
-  mongo_v9_data:
+  mongo_hq_v9_data:
+  mongo_cn1_v9_data:
+  mongo_cn2_v9_data:
   minio_data:

@@ -188,10 +188,9 @@ const RBAC_PERMS = [
   { id: 'pc-templates', tab: 'pc-templates', title: 'Dựng & Đăng cấu hình PC mẫu', desc: 'Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng', admin: true, sales: false, tech: true },
   { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
   { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 2 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
-  { id: 'warranty', tab: 'warranty', title: 'Tiếp nhận Bảo hành & Serial (RMA)', desc: 'Tra cứu Serial tự động JOIN khách hàng & tiếp nhận RMA', admin: true, sales: true, tech: true },
-  { id: 'unified', tab: 'unified', title: 'Tra cứu Hợp nhất (PG + Mongo + MinIO)', desc: 'Tìm kiếm toàn văn phi cấu trúc, tags & SHA-256 ảnh gộp với dữ liệu 3NF', admin: true, sales: true, tech: true },
+  { id: 'warranty', tab: 'warranty', title: 'Bảo hành, Serial & Tra cứu triệu chứng RMA', desc: 'Tra cứu Serial, triệu chứng lỗi (MongoDB) & ảnh đính kèm (MinIO)', admin: true, sales: true, tech: true },
   { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
-  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 19 Logical Replication, postgres_fdw & Partition Pruning', admin: true, sales: false, tech: false }
+  { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 19, MongoDB Replica Set rs0, Outbox & Reconcile', admin: true, sales: false, tech: false }
 ];
 
 const state = {
@@ -206,6 +205,12 @@ const state = {
   partnerSubTab: 'customers',
   searchPartner: '',
   searchWarranty: '',
+  warrantyLogQuery: '',
+  warrantyLogResults: null,
+  warrantyLogLoading: false,
+  orderLogQuery: '',
+  orderLogResults: null,
+  orderLogLoading: false,
   unifiedQuery: '',
   unifiedEntityType: 'ALL',
   unifiedResults: null,
@@ -216,6 +221,7 @@ const state = {
   clusterDemoBranchId: 2,
   clusterRoutines: null,
   clusterRoutineResult: null,
+  clusterReconcileResult: null,
   editingTplSku: null,
   tplDraft: {
     name: 'PC TechToYou White Ryzen 7 7800X3D / RTX 5070',
@@ -509,10 +515,56 @@ async function uploadMediaToMinio(fileList, meta = {}) {
     }
   }
   state.unifiedResults = null;
+  state.warrantyLogResults = null;
+  state.orderLogResults = null;
   return { urls, items, dedupCount };
 }
 
 let _unifiedSearchAbort = null;
+const _scopedSearchAborts = {};
+
+async function runScopedUnifiedSearch(scope) {
+  if (!window.location || !window.location.protocol.startsWith('http')) return;
+  const isWarranty = scope === 'warranty';
+  const entityType = isWarranty ? 'warranty' : 'order';
+  const zoneId = isWarranty ? 'warranty-unified-results-zone' : 'order-unified-results-zone';
+  const inputId = isWarranty ? 'warranty-unified-input' : 'order-unified-input';
+  const queryKey = isWarranty ? 'warrantyLogQuery' : 'orderLogQuery';
+  const resKey = isWarranty ? 'warrantyLogResults' : 'orderLogResults';
+  const loadKey = isWarranty ? 'warrantyLogLoading' : 'orderLogLoading';
+
+  if (_scopedSearchAborts[scope]) {
+    try { _scopedSearchAborts[scope].abort(); } catch (_) {}
+  }
+  _scopedSearchAborts[scope] = new AbortController();
+  const signal = _scopedSearchAborts[scope].signal;
+
+  state[loadKey] = true;
+  const inp = document.getElementById(inputId);
+  if (inp && inp.value !== (state[queryKey] || '')) inp.value = state[queryKey] || '';
+  const zone = document.getElementById(zoneId);
+  if (zone) {
+    zone.innerHTML = renderFederatedCardsMarkup(state[resKey], true, state[queryKey], isWarranty ? 'hồ sơ bảo hành RMA' : 'nhật ký lắp ráp Build PC');
+  }
+  try {
+    const params = new URLSearchParams({
+      q: state[queryKey] || '',
+      branch: state.branch || 'ALL',
+      entity_type: entityType
+    });
+    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store', signal });
+    if (res.ok) {
+      state[resKey] = await res.json();
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+  state[loadKey] = false;
+  const zoneAfter = document.getElementById(zoneId);
+  if (zoneAfter) {
+    zoneAfter.innerHTML = renderFederatedCardsMarkup(state[resKey], false, state[queryKey], isWarranty ? 'hồ sơ bảo hành RMA' : 'nhật ký lắp ráp Build PC');
+  }
+}
 
 async function runUnifiedSearch() {
   if (!window.location || !window.location.protocol.startsWith('http')) return;
@@ -528,8 +580,6 @@ async function runUnifiedSearch() {
   if (inp && inp.value !== (state.unifiedQuery || '')) inp.value = state.unifiedQuery || '';
   if (zone) {
     zone.innerHTML = renderUnifiedResultsMarkup();
-  } else if (state.tab === 'unified') {
-    render();
   }
   try {
     const params = new URLSearchParams({
@@ -548,8 +598,6 @@ async function runUnifiedSearch() {
   const zoneAfter = document.getElementById('unified-results-zone');
   if (zoneAfter) {
     zoneAfter.innerHTML = renderUnifiedResultsMarkup();
-  } else if (state.tab === 'unified') {
-    render();
   }
 }
 
@@ -1286,6 +1334,33 @@ function renderOrders() {
         </table>
       </div>
     </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0 0 4px;font-size:15.5px;">Tra cứu Nhật ký Kỹ thuật &amp; Lắp ráp Build PC</h3>
+          <div class="muted" style="font-size:12.5px;">
+            Tìm theo ghi chú stress test, cấu hình lắp ráp hoặc tag kỹ thuật trên <strong>MongoDB (rs0)</strong> — tự động ghép thông tin đơn hàng <strong>PostgreSQL</strong> và <strong>ảnh bàn giao MinIO</strong> đính kèm.
+          </div>
+        </div>
+        <span class="badge badge-navy">Đơn hàng · MongoDB + MinIO</span>
+      </div>
+
+      <form id="order-unified-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="order-unified-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.orderLogQuery)}" placeholder="VD: FurMark, di-day-trang, RTX 5080, aio-360, DH-2611-083..." />
+        <button id="order-unified-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu nhật ký Build PC</button>
+      </form>
+
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span class="muted" style="font-size:12px;">Gợi ý nhanh:</span>
+        ${['FurMark', 'di-day-trang', 'RTX 5080', 'aio-360', 'blender'].map(c => `<button type="button" data-oq="${escHtml(c)}" class="btn btn-outline btn-sm order-unified-chip" style="padding:3px 10px;font-size:12px;">${escHtml(c)}</button>`).join('')}
+        <button type="button" data-oq="" class="btn btn-outline btn-sm order-unified-chip" style="padding:3px 10px;font-size:12px;">Tất cả nhật ký</button>
+      </div>
+
+      <div id="order-unified-results-zone">
+        ${renderFederatedCardsMarkup(state.orderLogResults, state.orderLogLoading, state.orderLogQuery, 'nhật ký lắp ráp Build PC')}
+      </div>
+    </div>
   `;
 }
 
@@ -1870,25 +1945,73 @@ function renderCluster() {
         </div>
       `;
     })()}
+
+    ${(() => {
+      const poly = (cs && cs.polyglot) || {};
+      const mg = poly.mongodb || {};
+      const rs = mg.replicaSet || {};
+      const members = Array.isArray(rs.members) ? rs.members : [];
+      const ob = poly.outbox || { pending: 0, done: 0, failed: 0 };
+      const dedup = poly.dedup || {};
+      const recRes = state.clusterReconcileResult;
+      return `
+        <div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;font-size:15.5px;">MongoDB 9.0 Replica Set (<code>${escHtml(rs.set || 'rs0')}</code>) · Transactional Outbox &amp; Đối soát Ảnh</h3>
+              <div class="muted" style="font-size:12px;">
+                PostgreSQL <code>media_registry</code> + <code>media_links</code> làm nguồn sự thật (SSOT), đồng bộ sang MongoDB <code>rs0</code> &amp; MinIO qua <code>media_sync_outbox</code>.
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="badge ${rs.onlineMembers >= 2 ? 'badge-success' : 'badge-warning'}">RS0: ${rs.onlineMembers || 0}/${rs.totalMembers || 3} online</span>
+              <span class="badge badge-info">Outbox: ${ob.pending || 0} pending · ${ob.done || 0} done</span>
+              <button id="cluster-reconcile-btn" type="button" class="btn btn-primary btn-sm">Đối soát Ảnh &amp; Outbox (Reconcile)</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+            ${members.length ? members.map(m => `
+              <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface-low);display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <div class="mono fw-600" style="font-size:12.5px;">${escHtml(m.host || '')}</div>
+                  <div class="muted" style="font-size:11.5px;">readPreference: ${escHtml(rs.readPreference || 'secondaryPreferred')}</div>
+                </div>
+                <span class="badge ${m.state === 'PRIMARY' ? 'badge-crimson' : (m.health ? 'badge-success' : 'badge-warning')}">${escHtml(m.state || (m.health ? 'ONLINE' : 'OFFLINE'))}</span>
+              </div>
+            `).join('') : `<div class="muted" style="font-size:12.5px;">Đang tải trạng thái thành viên MongoDB Replica Set...</div>`}
+          </div>
+
+          <div class="muted" style="font-size:12px;">
+            Khử trùng <code>SHA-256</code>: <strong>${dedup.uniqueObjects || 0}</strong> tệp duy nhất trên MinIO · <strong>${dedup.mediaLinks || dedup.totalReferences || 0}</strong> liên kết (<code>media_links</code>) · Tiết kiệm <strong>${dedup.savedDuplicates || 0}</strong> bản sao trùng.
+          </div>
+
+          ${recRes ? `
+            <div id="cluster-reconcile-output" class="mono" style="font-size:11.5px;max-height:140px;overflow:auto;background:var(--surface-low);padding:10px;border-radius:8px;border:1px solid var(--border);">
+              ${escHtml(JSON.stringify(recRes, null, 2))}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    })()}
   `;
 }
 
-function renderUnifiedResultsMarkup() {
-  const data = state.unifiedResults;
+function renderFederatedCardsMarkup(data, loading, query, emptyLabel = 'hồ sơ') {
   const rows = (data && Array.isArray(data.results)) ? data.results : [];
-  if (state.unifiedLoading) {
-    return `<div class="card muted text-center" style="padding:28px;">Đang truy vấn hợp nhất trên PostgreSQL, MongoDB và MinIO...</div>`;
+  if (loading) {
+    return `<div class="muted text-center" style="padding:20px;">Đang truy vấn ${escHtml(emptyLabel)} trên PostgreSQL, MongoDB (rs0) và MinIO...</div>`;
   }
   if (!data) {
-    return `<div class="card muted text-center" style="padding:28px;">Đang tải dữ liệu hợp nhất từ Backend...</div>`;
+    return `<div class="muted text-center" style="padding:20px;">Đang tải ${escHtml(emptyLabel)} từ Backend...</div>`;
   }
   if (rows.length === 0) {
-    return `<div class="card muted text-center" style="padding:28px;">Không tìm thấy hồ sơ cấu trúc/phi cấu trúc nào khớp từ khóa "${escHtml(state.unifiedQuery)}".</div>`;
+    return `<div class="muted text-center" style="padding:20px;">Không tìm thấy ${escHtml(emptyLabel)} nào khớp từ khóa "${escHtml(query || '')}".</div>`;
   }
   const msText = typeof data.elapsedMs === 'number' ? ` · <strong>${data.elapsedMs} ms</strong>` : '';
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12.5px;" class="muted">
-      <span>Tìm thấy <strong>${rows.length}</strong> hồ sơ hợp nhất (PostgreSQL 3NF + MongoDB + MinIO)${msText}</span>
+      <span>Tìm thấy <strong>${rows.length}</strong> ${escHtml(emptyLabel)} (PostgreSQL + MongoDB rs0 + Ảnh MinIO)${msText}</span>
     </div>
     <div style="display:flex;flex-direction:column;gap:12px;">
       ${rows.map(r => {
@@ -1960,6 +2083,10 @@ function renderUnifiedResultsMarkup() {
       }).join('')}
     </div>
   `;
+}
+
+function renderUnifiedResultsMarkup() {
+  return renderFederatedCardsMarkup(state.unifiedResults, state.unifiedLoading, state.unifiedQuery, 'hồ sơ hợp nhất');
 }
 
 function renderUnified() {
@@ -2243,6 +2370,33 @@ function renderWarranty() {
             }).join('')}
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0 0 4px;font-size:15.5px;">Tra cứu Hồ sơ Bảo hành &amp; Triệu chứng Lỗi</h3>
+          <div class="muted" style="font-size:12.5px;">
+            Tìm theo triệu chứng tiếng Việt, ghi chú kỹ thuật viên hoặc số Serial trên <strong>MongoDB (rs0)</strong> — tự động ghép phiếu RMA <strong>PostgreSQL</strong> và <strong>ảnh lỗi thực tế MinIO</strong> đính kèm.
+          </div>
+        </div>
+        <span class="badge badge-warning">Bảo hành RMA · MongoDB + MinIO</span>
+      </div>
+
+      <form id="warranty-unified-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="warranty-unified-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.warrantyLogQuery)}" placeholder="VD: rè quạt, coil-whine, dead-pixel, liquid-metal, ram-b2, SN-NV4070S..." />
+        <button id="warranty-unified-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu bảo hành</button>
+      </form>
+
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span class="muted" style="font-size:12px;">Triệu chứng thường gặp:</span>
+        ${['rè quạt', 'coil-whine', 'dead-pixel', 'liquid-metal', 'ram-b2'].map(c => `<button type="button" data-wq="${escHtml(c)}" class="btn btn-outline btn-sm warranty-unified-chip" style="padding:3px 10px;font-size:12px;">${escHtml(c)}</button>`).join('')}
+        <button type="button" data-wq="" class="btn btn-outline btn-sm warranty-unified-chip" style="padding:3px 10px;font-size:12px;">Tất cả hồ sơ RMA</button>
+      </div>
+
+      <div id="warranty-unified-results-zone">
+        ${renderFederatedCardsMarkup(state.warrantyLogResults, state.warrantyLogLoading, state.warrantyLogQuery, 'hồ sơ bảo hành RMA')}
       </div>
     </div>
   `;
@@ -4072,6 +4226,54 @@ function bindViewEvents() {
     };
   });
 
+  const warrantyUniForm = document.getElementById('warranty-unified-form');
+  if (warrantyUniForm) {
+    warrantyUniForm.onsubmit = (e) => {
+      e.preventDefault();
+      state.warrantyLogQuery = (document.getElementById('warranty-unified-input')?.value || '').trim();
+      runScopedUnifiedSearch('warranty');
+    };
+  }
+  document.querySelectorAll('.warranty-unified-chip').forEach(btn => {
+    btn.onclick = () => {
+      state.warrantyLogQuery = btn.dataset.wq || '';
+      runScopedUnifiedSearch('warranty');
+    };
+  });
+
+  const orderUniForm = document.getElementById('order-unified-form');
+  if (orderUniForm) {
+    orderUniForm.onsubmit = (e) => {
+      e.preventDefault();
+      state.orderLogQuery = (document.getElementById('order-unified-input')?.value || '').trim();
+      runScopedUnifiedSearch('order');
+    };
+  }
+  document.querySelectorAll('.order-unified-chip').forEach(btn => {
+    btn.onclick = () => {
+      state.orderLogQuery = btn.dataset.oq || '';
+      runScopedUnifiedSearch('order');
+    };
+  });
+
+  const reconcileBtn = document.getElementById('cluster-reconcile-btn');
+  if (reconcileBtn) {
+    reconcileBtn.onclick = async () => {
+      reconcileBtn.disabled = true;
+      try {
+        const r = await fetch('/api/media/reconcile', { method: 'POST' });
+        state.clusterReconcileResult = await r.json();
+        await refreshClusterStatus();
+        render();
+        showToast('Đã đối soát media_registry, media_links, MongoDB & MinIO thành công!');
+      } catch (err) {
+        showToast('Lỗi đối soát ảnh: ' + (err.message || err), 'error');
+      } finally {
+        reconcileBtn.disabled = false;
+      }
+    };
+  }
+
   const uniForm = document.getElementById('unified-search-form');
   if (uniForm) {
     uniForm.onsubmit = (e) => {
@@ -4118,8 +4320,10 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     state.tab = targetTab;
     toggleSidebar(false);
     render();
-    if (targetTab === 'unified' && state.unifiedResults === null) {
-      runUnifiedSearch();
+    if (targetTab === 'warranty' && state.warrantyLogResults === null) {
+      runScopedUnifiedSearch('warranty');
+    } else if (targetTab === 'orders' && state.orderLogResults === null) {
+      runScopedUnifiedSearch('order');
     } else if (targetTab === 'cluster') {
       refreshClusterStatus();
     }

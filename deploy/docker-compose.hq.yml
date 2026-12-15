@@ -36,17 +36,18 @@ services:
       timeout: 3s
       retries: 15
 
-  mongodb:
+  mongo-hq:
     image: mongo:9.0
-    container_name: techcore-mongodb
+    container_name: techcore-mongo-hq
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "0.0.0.0:27017:27017"
     volumes:
-      - mongo_v9_data:/data/db
+      - mongo_hq_v9_data:/data/db
     networks:
       - techcore-net
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 15
@@ -90,8 +91,10 @@ services:
       PG_PORT_CN2: "55402"
       PG_FDW_HOST_CN2: ${TS_IP_CN2}
       PG_FDW_PORT_CN2: "55402"
-      MONGO_URI: mongodb://mongodb:27017
+      MONGO_URI: mongodb://${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019/?replicaSet=rs0&readPreference=secondaryPreferred
       MONGO_DB: techcore_docs
+      MONGO_REPLICA_SET: rs0
+      MONGO_RS_MEMBERS: ${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: techcore_minio
       MINIO_SECRET_KEY: techcore_minio_pass
@@ -101,7 +104,7 @@ services:
     depends_on:
       pg-hq:
         condition: service_healthy
-      mongodb:
+      mongo-hq:
         condition: service_healthy
       minio:
         condition: service_started
@@ -114,5 +117,5 @@ networks:
 
 volumes:
   pg_hq_v19_data:
-  mongo_v9_data:
+  mongo_hq_v9_data:
   minio_data:

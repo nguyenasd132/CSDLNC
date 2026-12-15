@@ -37,6 +37,22 @@ services:
       timeout: 3s
       retries: 15
 
+  mongo-cn2:
+    image: mongo:9.0
+    container_name: techcore-mongo-cn2
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "0.0.0.0:27019:27017"
+    volumes:
+      - mongo_cn2_v9_data:/data/db
+    networks:
+      - techcore-cn2-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   backend-cn2:
     profiles: ["autonomy-web"]
     build: ..
@@ -58,8 +74,10 @@ services:
       PG_PORT_CN2: "5432"
       PG_FDW_HOST_CN2: ${TS_IP_CN2}
       PG_FDW_PORT_CN2: "55402"
-      MONGO_URI: mongodb://${TS_IP_HQ}:27017
+      MONGO_URI: mongodb://${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019/?replicaSet=rs0&readPreference=secondaryPreferred
       MONGO_DB: techcore_docs
+      MONGO_REPLICA_SET: rs0
+      MONGO_RS_MEMBERS: ${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019
       MINIO_ENDPOINT: ${TS_IP_HQ}:9000
       MINIO_ACCESS_KEY: techcore_minio
       MINIO_SECRET_KEY: techcore_minio_pass
@@ -68,6 +86,8 @@ services:
       - "0.0.0.0:8080:8080"
     depends_on:
       pg-cn2:
+        condition: service_healthy
+      mongo-cn2:
         condition: service_healthy
     networks:
       - techcore-cn2-net
@@ -78,3 +98,4 @@ networks:
 
 volumes:
   pg_cn2_v19_data:
+  mongo_cn2_v9_data:

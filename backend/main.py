@@ -31,8 +31,13 @@ from backend.service import (
 from backend.unstructured import (
     customer_safe_search,
     ensure_unstructured_ready,
+    get_media_outbox_status,
     get_media_stream,
     get_unstructured_record,
+    process_media_outbox,
+    reconcile_media_refs,
+    release_media_refs_for_entity,
+    start_media_outbox_worker,
     unified_search,
     upload_media_object,
     upsert_unstructured_record,
@@ -84,6 +89,7 @@ def on_startup():
         _ensure_ready()
     except Exception as exc:
         print(f"[TechCore Startup Warning] Cluster bootstrap deferred: {exc}")
+    start_media_outbox_worker(interval_sec=5.0)
 
 
 class QueryDemoReq(BaseModel):
@@ -277,6 +283,36 @@ def api_media_get_by_hash(sha256: str):
             "Cache-Control": "public, max-age=86400",
         },
     )
+
+
+@app.delete("/api/media/entity/{entity_type}/{entity_id}")
+def api_media_release_entity(entity_type: str, entity_id: str):
+    _ensure_ready()
+    try:
+        return release_media_refs_for_entity(entity_type, entity_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/media/outbox")
+def api_media_outbox_status(limit: int = 20):
+    _ensure_ready()
+    return get_media_outbox_status(limit=limit)
+
+
+@app.post("/api/media/outbox/flush")
+def api_media_outbox_flush(limit: int = 50):
+    _ensure_ready()
+    return process_media_outbox(limit=limit)
+
+
+@app.post("/api/media/reconcile")
+def api_media_reconcile(prune_orphans: bool = False):
+    _ensure_ready()
+    try:
+        return reconcile_media_refs(prune_orphan_minio=prune_orphans)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.post("/api/unstructured/record")

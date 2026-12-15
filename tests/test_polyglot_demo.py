@@ -259,69 +259,73 @@ def run_demo_tests():
                 page,
                 1,
                 4,
-                "Mở tab Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)",
-                "Truy cập công cụ tìm kiếm hợp nhất 3 tầng dữ liệu trên giao diện Admin ERP.",
+                "Mở tab Đơn hàng & Xác nhận — Tra cứu Nhật ký Build PC",
+                "Truy cập mục Đơn hàng để tra cứu nhật ký lắp ráp/stress test (MongoDB) tự động ghép thông tin đơn 3NF (PostgreSQL) & ảnh bàn giao (MinIO).",
             )
             pause()
 
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
-                page.locator('.nav-btn[data-tab="unified"]').click()
+                page.locator('.nav-btn[data-tab="orders"]').click()
             pause()
 
-            # Tìm theo từ khóa kỹ thuật vừa ghi vào MongoDB
+            # Tìm theo từ khóa kỹ thuật vừa ghi vào MongoDB ngay trong tab Đơn hàng
             show_step_banner(
                 page,
                 2,
                 4,
-                f"Tìm bằng từ khóa phi cấu trúc '{demo_token}' (MongoDB $text)",
-                "Từ khóa chỉ có trong nhật ký MongoDB -> Hệ thống tự ghép thông tin khách hàng/đơn hàng từ PostgreSQL (pg-cn2) và ảnh SHA-256 từ MinIO S3.",
+                f"Tìm nhật ký Build PC '{demo_token}' trong tab Đơn hàng",
+                "Từ khóa chỉ có trong nhật ký MongoDB -> Tự ghép thông tin khách hàng/đơn hàng từ PostgreSQL (pg-cn2) và ảnh bàn giao từ MinIO S3.",
             )
-            page.locator("#unified-search-input").fill(demo_token)
+            page.locator("#order-unified-input").fill(demo_token)
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
-                page.locator("#unified-search-btn").click()
-            card = page.locator('.unified-result-card[data-eid="DH-2611-083"]').first
+                page.locator("#order-unified-btn").click()
+            card = page.locator('#order-unified-results-zone .unified-result-card[data-eid="DH-2611-083"]').first
             card.wait_for(state="visible", timeout=5000)
             card_txt = card.inner_text()
             check(
                 "Phạm Đức Mạnh" in card_txt and demo_token in card_txt and "SHA256:" in card_txt,
-                "UI Tra cứu Hợp nhất hiển thị gộp: Khách hàng PG + Log MongoDB + Ảnh MinIO SHA-256",
+                "UI Tab Đơn hàng hiển thị gộp: Khách hàng PG + Log Build PC MongoDB + Ảnh MinIO đính kèm",
             )
             pause()
 
-            # Bấm chip gợi ý "rè quạt" để tìm nhanh hồ sơ RMA
+            # Mở tab Bảo hành & Serial -> bấm chip triệu chứng "rè quạt"
             show_step_banner(
                 page,
                 3,
                 4,
-                "Tìm hồ sơ bảo hành RMA theo triệu chứng 'rè quạt'",
-                "Bấm chip gợi ý 'rè quạt' -> Khớp phiếu RMA-2611-12 kèm số Serial SN-NV4070S-7120 (PostgreSQL), chẩn đoán lỗi (MongoDB) và ảnh thực tế (MinIO).",
+                "Mở tab Bảo hành & Serial — Tra cứu triệu chứng 'rè quạt'",
+                "Bấm chip triệu chứng 'rè quạt' -> Khớp phiếu RMA-2611-12 kèm số Serial SN-NV4070S-7120 (PostgreSQL), chẩn đoán lỗi (MongoDB) và ảnh lỗi (MinIO).",
             )
             with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
-                page.locator('.unified-chip[data-uq="rè quạt"]').click()
-            rma_card = page.locator('.unified-result-card[data-eid="RMA-2611-12"]').first
+                page.locator('.nav-btn[data-tab="warranty"]').click()
+            with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
+                page.locator('.warranty-unified-chip[data-wq="rè quạt"]').click()
+            rma_card = page.locator('#warranty-unified-results-zone .unified-result-card[data-eid="RMA-2611-12"]').first
             rma_card.wait_for(state="visible", timeout=5000)
             rma_txt = rma_card.inner_text()
             check(
                 "SN-NV4070S-7120" in rma_txt and "SHA256:" in rma_txt,
-                "UI Chip 'rè quạt' hiển thị hồ sơ RMA-2611-12 đầy đủ 3 tầng dữ liệu",
+                "UI Tab Bảo hành hiển thị hồ sơ RMA-2611-12 đầy đủ Serial PG + Chẩn đoán MongoDB + Ảnh lỗi MinIO",
             )
             pause()
 
-            # Tìm trực tiếp bằng mã băm SHA-256 trên ô tìm kiếm UI
+            # Mở tab Cụm Phân tán DB -> kiểm tra MongoDB Replica Set rs0 & chạy Đối soát Ảnh (Reconcile)
             show_step_banner(
                 page,
                 4,
                 4,
-                f"Tìm ngược thực thể bằng mã băm ảnh SHA-256 ({sha_prefix}...)",
-                "Nhập tiền tố SHA-256 của file ảnh -> Tìm ra ngay cả 2 thực thể (đơn DH-2611-083 & sản phẩm GPU-NV4070S) dùng chung 1 file ảnh khử trùng lặp.",
+                "Mở tab Cụm Phân tán DB — Kiểm tra MongoDB Replica Set (rs0) & Reconcile",
+                "Kiểm tra cụm 3 nút MongoDB rs0 và chạy đối soát media_registry / media_links / Outbox / MinIO.",
             )
-            page.locator("#unified-search-input").fill(sha_prefix)
-            with page.expect_response(lambda r: "/api/unified/search" in r.url and r.status == 200):
-                page.locator("#unified-search-btn").click()
-            page.locator('.unified-result-card[data-eid="GPU-NV4070S"]').first.wait_for(state="visible", timeout=5000)
+            page.locator('.nav-btn[data-tab="cluster"]').click()
+            page.locator("#cluster-reconcile-btn").wait_for(state="visible", timeout=5000)
+            with page.expect_response(lambda r: "/api/media/reconcile" in r.url and r.status == 200):
+                page.locator("#cluster-reconcile-btn").click()
+            page.locator("#cluster-reconcile-output").wait_for(state="visible", timeout=5000)
+            rec_txt = page.locator("#cluster-reconcile-output").inner_text()
             check(
-                page.locator(".unified-result-card").count() >= 2,
-                f"UI tìm bằng tiền tố SHA-256 '{sha_prefix}' trả về đúng các thực thể dùng chung ảnh",
+                '"ok": true' in rec_txt.lower(),
+                "UI Tab Cụm Phân tán DB hiển thị MongoDB RS0 và chạy Reconcile thành công",
             )
             pause()
 

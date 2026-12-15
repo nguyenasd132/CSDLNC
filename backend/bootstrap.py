@@ -92,15 +92,50 @@ CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING gin (name gi
 CREATE INDEX IF NOT EXISTS idx_products_sku_trgm ON products USING gin (sku gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS media_registry (
-    sha256      VARCHAR(64) PRIMARY KEY,
-    object_key  TEXT NOT NULL UNIQUE,
-    mime_type   TEXT NOT NULL,
-    size_bytes  BIGINT NOT NULL DEFAULT 0,
-    ref_count   INT NOT NULL DEFAULT 1,
-    entity_hint TEXT,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    sha256         VARCHAR(64) PRIMARY KEY,
+    object_key     TEXT NOT NULL UNIQUE,
+    mime_type      TEXT NOT NULL,
+    size_bytes     BIGINT NOT NULL DEFAULT 0,
+    ref_count      INT NOT NULL DEFAULT 0 CHECK (ref_count >= 0),
+    entity_hint    TEXT,
+    pending_delete BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE media_registry ADD COLUMN IF NOT EXISTS pending_delete BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE media_registry ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_media_sha256_hash ON media_registry USING HASH (sha256);
+
+-- Single Source of Truth for entity <-> media object references (replaces manual ref_count drift)
+CREATE TABLE IF NOT EXISTS media_links (
+    sha256      VARCHAR(64) NOT NULL REFERENCES media_registry(sha256) ON DELETE CASCADE,
+    entity_type VARCHAR(30) NOT NULL,
+    entity_id   VARCHAR(60) NOT NULL,
+    branch_id   INT NOT NULL DEFAULT 1,
+    branch_code VARCHAR(15) NOT NULL DEFAULT 'HCM01',
+    filename    TEXT NOT NULL DEFAULT '',
+    caption     TEXT NOT NULL DEFAULT '',
+    tags        JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (sha256, entity_type, entity_id)
+);
+CREATE INDEX IF NOT EXISTS idx_media_links_entity ON media_links (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_media_links_branch ON media_links (branch_id);
+
+-- Transactional Outbox for reliable, idempotent PostgreSQL -> MongoDB / MinIO synchronization
+CREATE TABLE IF NOT EXISTS media_sync_outbox (
+    event_id     BIGSERIAL PRIMARY KEY,
+    event_type   VARCHAR(40) NOT NULL,
+    sha256       VARCHAR(64) NOT NULL,
+    payload      JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status       VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts     INT NOT NULL DEFAULT 0,
+    last_error   TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    processed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_media_outbox_status ON media_sync_outbox (status, event_id);
 
 CREATE TABLE IF NOT EXISTS transfers (
     transfer_id     VARCHAR(30) PRIMARY KEY,
