@@ -438,7 +438,7 @@ async function callBackendApi(url, options = {}) {
       return {
         ok: false,
         status: res.status,
-        error: data.detail || data.message || `Lỗi máy chủ (HTTP ${res.status})`
+        error: (Array.isArray(data.detail) ? 'Dữ liệu gửi lên không hợp lệ.' : data.detail) || data.message || `Lỗi máy chủ (HTTP ${res.status})`
       };
     }
     return { ok: true, data };
@@ -2754,7 +2754,7 @@ function openPOSModal() {
     const custName = fd.get('custName').trim();
     const custPhone = fd.get('custPhone').trim();
     const custEmail = fd.get('custEmail').trim() || '-';
-    const custTier = fd.get('custTier');
+    const custTier = fd.get('custTier') || 'Thành viên';
     const orderType = fd.get('orderType');
     const paymentMethod = fd.get('paymentMethod');
     const submitBtn = e.target.querySelector('button[type="submit"]');

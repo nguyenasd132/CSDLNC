@@ -673,8 +673,9 @@ def run_tests():
             fresh_page.locator("#buy-now-btn").click()
             fresh_page.locator("#co-name").wait_for(state="visible")
             check(fresh_page.locator("#co-name").input_value() == "Khách Test Hồ Sơ" and "12 Nguyễn Huệ" in fresh_page.locator("#co-address").input_value(), "Checkout prefilled from logged-in profile")
-            with fresh_page.expect_response(lambda r: "/api/bridge/sync" in r.url and r.status == 200):
+            with fresh_page.expect_response(lambda r: "/api/orders/web" in r.url and r.status == 200):
                 fresh_page.locator('#checkout-form button[type="submit"]').click()
+            wait_sync(fresh_page)
             check("Hạng Kim Cương" in fresh_page.locator("#open-auth-btn").inner_text(), "Header auto-upgrades tier to Kim Cương after >= 100M order")
             fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
             check("Hạng Kim Cương" in fresh_page.locator("#account-root").inner_text() and "Bạn đang ở hạng cao nhất" in fresh_page.locator("#account-root").inner_text(), "Profile banner shows auto-upgraded Hạng Kim Cương & 100% progress")

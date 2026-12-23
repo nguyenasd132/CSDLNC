@@ -550,7 +550,7 @@ async function callStoreBackendApi(url, options = {}) {
       return {
         ok: false,
         status: res.status,
-        error: data.detail || data.message || `Lỗi máy chủ (HTTP ${res.status})`
+        error: (Array.isArray(data.detail) ? 'Dữ liệu gửi lên không hợp lệ.' : data.detail) || data.message || `Lỗi máy chủ (HTTP ${res.status})`
       };
     }
     return { ok: true, data };
