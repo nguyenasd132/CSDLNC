@@ -160,6 +160,10 @@ CREATE TABLE IF NOT EXISTS staff_accounts (
     password_hash TEXT NOT NULL,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE SEQUENCE IF NOT EXISTS seq_transfer_id START WITH 100 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS seq_customer_id START WITH 100 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS seq_pc_sku_id START WITH 1000 INCREMENT BY 1;
 """
 
 
@@ -186,24 +190,33 @@ CREATE TABLE IF NOT EXISTS staff (
 );
 
 CREATE TABLE IF NOT EXISTS orders (
-    branch_id        INT NOT NULL CHECK (branch_id = {branch_id}),
-    order_id         VARCHAR(30) NOT NULL,
-    customer_id      VARCHAR(20),
-    customer_name    TEXT,
-    phone            TEXT,
-    address          TEXT,
-    staff_id         VARCHAR(20),
-    order_type       TEXT,
-    payment_method   TEXT,
-    order_date_label TEXT,
-    status           TEXT NOT NULL,
-    total            NUMERIC(15,0) NOT NULL DEFAULT 0,
-    source           TEXT NOT NULL DEFAULT 'pos',
-    order_metadata   JSONB NOT NULL DEFAULT '{{}}'::jsonb,
-    build_photos     JSONB NOT NULL DEFAULT '[]'::jsonb,
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    branch_id         INT NOT NULL CHECK (branch_id = {branch_id}),
+    order_id          VARCHAR(30) NOT NULL,
+    customer_id       VARCHAR(20),
+    customer_name     TEXT,
+    phone             TEXT,
+    address           TEXT,
+    staff_id          VARCHAR(20),
+    order_type        TEXT,
+    payment_method    TEXT,
+    order_date_label  TEXT,
+    status            TEXT NOT NULL,
+    total             NUMERIC(15,0) NOT NULL DEFAULT 0,
+    source            TEXT NOT NULL DEFAULT 'pos',
+    order_metadata    JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+    build_photos      JSONB NOT NULL DEFAULT '[]'::jsonb,
+    client_request_id VARCHAR(80),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (branch_id, order_id)
 );
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shard_orders_client_req_id
+    ON orders (branch_id, client_request_id)
+    WHERE client_request_id IS NOT NULL;
+
+CREATE SEQUENCE IF NOT EXISTS seq_order_id START WITH 1000 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS seq_po_id START WITH 100 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS seq_serial_id START WITH 1000 INCREMENT BY 1;
 
 CREATE TABLE IF NOT EXISTS order_items (
     branch_id     INT NOT NULL CHECK (branch_id = {branch_id}),
@@ -280,22 +293,23 @@ CREATE TABLE IF NOT EXISTS staff (
 ) PARTITION BY LIST (branch_id);
 
 CREATE TABLE IF NOT EXISTS orders (
-    branch_id        INT NOT NULL,
-    order_id         VARCHAR(30) NOT NULL,
-    customer_id      VARCHAR(20),
-    customer_name    TEXT,
-    phone            TEXT,
-    address          TEXT,
-    staff_id         VARCHAR(20),
-    order_type       TEXT,
-    payment_method   TEXT,
-    order_date_label TEXT,
-    status           TEXT NOT NULL,
-    total            NUMERIC(15,0) NOT NULL DEFAULT 0,
-    source           TEXT NOT NULL DEFAULT 'pos',
-    order_metadata   JSONB NOT NULL DEFAULT '{}'::jsonb,
-    build_photos     JSONB NOT NULL DEFAULT '[]'::jsonb,
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    branch_id         INT NOT NULL,
+    order_id          VARCHAR(30) NOT NULL,
+    customer_id       VARCHAR(20),
+    customer_name     TEXT,
+    phone             TEXT,
+    address           TEXT,
+    staff_id          VARCHAR(20),
+    order_type        TEXT,
+    payment_method    TEXT,
+    order_date_label  TEXT,
+    status            TEXT NOT NULL,
+    total             NUMERIC(15,0) NOT NULL DEFAULT 0,
+    source            TEXT NOT NULL DEFAULT 'pos',
+    order_metadata    JSONB NOT NULL DEFAULT '{}'::jsonb,
+    build_photos      JSONB NOT NULL DEFAULT '[]'::jsonb,
+    client_request_id VARCHAR(80),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 ) PARTITION BY LIST (branch_id);
 
 CREATE TABLE IF NOT EXISTS order_items (
@@ -639,7 +653,7 @@ def setup_fdw_on_hq(conn):
                 cols_sql = {
                     "branch_inventory": "branch_id INT NOT NULL, sku VARCHAR(40) NOT NULL, qty INT NOT NULL, updated_at TIMESTAMPTZ NOT NULL",
                     "staff": "branch_id INT NOT NULL, staff_id VARCHAR(20) NOT NULL, name TEXT NOT NULL, email TEXT, role_title TEXT, rbac_role VARCHAR(20) NOT NULL, shift TEXT, performance TEXT",
-                    "orders": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, customer_id VARCHAR(20), customer_name TEXT, phone TEXT, address TEXT, staff_id VARCHAR(20), order_type TEXT, payment_method TEXT, order_date_label TEXT, status TEXT NOT NULL, total NUMERIC(15,0) NOT NULL, source TEXT NOT NULL, order_metadata JSONB NOT NULL, build_photos JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL",
+                    "orders": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, customer_id VARCHAR(20), customer_name TEXT, phone TEXT, address TEXT, staff_id VARCHAR(20), order_type TEXT, payment_method TEXT, order_date_label TEXT, status TEXT NOT NULL, total NUMERIC(15,0) NOT NULL, source TEXT NOT NULL, order_metadata JSONB NOT NULL, build_photos JSONB NOT NULL, client_request_id VARCHAR(80), created_at TIMESTAMPTZ NOT NULL",
                     "order_items": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, sku VARCHAR(40) NOT NULL, qty INT NOT NULL, unit_price NUMERIC(14,0) NOT NULL, item_snapshot JSONB NOT NULL",
                     "purchase_orders": "branch_id INT NOT NULL, po_id VARCHAR(30) NOT NULL, supplier_id VARCHAR(20), staff_id VARCHAR(20), po_date_label TEXT, note TEXT, items JSONB NOT NULL",
                     "serials": "branch_id INT NOT NULL, serial_number VARCHAR(60) NOT NULL, sku VARCHAR(40) NOT NULL, status VARCHAR(30) NOT NULL, purchase_id VARCHAR(30), order_id VARCHAR(30), sold_date TEXT, warranty_end TEXT",
@@ -653,6 +667,7 @@ def setup_fdw_on_hq(conn):
                     SERVER {srv_name} OPTIONS (schema_name 'public', table_name '{tbl}');
                     """,
                 )
+    execute(conn, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);")
 
 
 HQ_ROUTINES_SQL = """
@@ -878,9 +893,9 @@ DECLARE
     v_avail INT := 0;
 BEGIN
     IF p_qty <= 0 THEN RAISE EXCEPTION 'Số lượng xuất phải > 0'; END IF;
-    SELECT COALESCE(qty, 0) INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = p_sku FOR UPDATE;
-    IF v_avail < p_qty THEN
-        RAISE EXCEPTION 'Không đủ tồn kho SKU % tại chi nhánh % (cần %, còn %)', p_sku, p_branch_id, p_qty, v_avail;
+    SELECT qty INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = p_sku FOR UPDATE;
+    IF NOT FOUND OR v_avail < p_qty THEN
+        RAISE EXCEPTION 'Không đủ tồn kho SKU % tại chi nhánh % (cần %, còn %)', p_sku, p_branch_id, p_qty, COALESCE(v_avail, 0);
     END IF;
     UPDATE branch_inventory SET qty = qty - p_qty WHERE branch_id = p_branch_id AND sku = p_sku;
     INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
@@ -894,6 +909,7 @@ CREATE OR REPLACE PROCEDURE sp_hoan_kho_huy_don(
 ) LANGUAGE plpgsql AS $$
 DECLARE
     v_status TEXT;
+    v_restore_qty INT;
     r RECORD;
 BEGIN
     SELECT status INTO v_status FROM orders WHERE branch_id = p_branch_id AND order_id = p_order_id FOR UPDATE;
@@ -902,10 +918,25 @@ BEGIN
         RAISE EXCEPTION 'Không thể hủy đơn % ở trạng thái %', p_order_id, v_status;
     END IF;
 
-    FOR r IN SELECT sku, qty FROM order_items WHERE branch_id = p_branch_id AND order_id = p_order_id LOOP
-        INSERT INTO branch_inventory (branch_id, sku, qty)
-        VALUES (p_branch_id, r.sku, r.qty)
-        ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty;
+    FOR r IN
+        SELECT sku, qty, item_snapshot
+        FROM order_items
+        WHERE branch_id = p_branch_id AND order_id = p_order_id
+        ORDER BY sku ASC
+    LOOP
+        IF jsonb_typeof(r.item_snapshot->'allocations') = 'array' THEN
+            SELECT COALESCE(SUM((a->>'qty')::INT), 0) INTO v_restore_qty
+            FROM jsonb_array_elements(r.item_snapshot->'allocations') AS a
+            WHERE (a->>'branch_id')::INT = p_branch_id;
+        ELSE
+            v_restore_qty := r.qty;
+        END IF;
+
+        IF v_restore_qty > 0 THEN
+            INSERT INTO branch_inventory (branch_id, sku, qty)
+            VALUES (p_branch_id, r.sku, v_restore_qty)
+            ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty;
+        END IF;
     END LOOP;
 
     UPDATE serials
@@ -913,6 +944,9 @@ BEGIN
     WHERE branch_id = p_branch_id AND order_id = p_order_id AND status = 'DaBan';
 
     UPDATE orders SET status = 'Đã hủy' WHERE branch_id = p_branch_id AND order_id = p_order_id;
+
+    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+    VALUES (p_branch_id, 'orders', p_order_id, 'SP_CANCEL_ORDER', jsonb_build_object('prev_status', v_status));
 END;
 $$;
 
@@ -923,20 +957,23 @@ CREATE OR REPLACE PROCEDURE sp_build_pc_bom(
     p_bom JSONB
 ) LANGUAGE plpgsql AS $$
 DECLARE
-    item JSONB;
-    v_sku VARCHAR;
-    v_need INT;
+    r RECORD;
     v_avail INT;
 BEGIN
     IF p_build_qty <= 0 THEN RAISE EXCEPTION 'Số bộ PC lắp phải > 0'; END IF;
-    FOR item IN SELECT * FROM jsonb_array_elements(p_bom) LOOP
-        v_sku := item->>'sku';
-        v_need := COALESCE((item->>'qty')::INT, 1) * p_build_qty;
-        SELECT COALESCE(qty, 0) INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = v_sku FOR UPDATE;
-        IF v_avail < v_need THEN
-            RAISE EXCEPTION 'Thiếu linh kiện % tại CN% (cần %, còn %)', v_sku, p_branch_id, v_need, v_avail;
+    FOR r IN
+        SELECT elem->>'sku' AS sku,
+               SUM(GREATEST(1, COALESCE((elem->>'qty')::INT, 1))) * p_build_qty AS need
+        FROM jsonb_array_elements(p_bom) AS elem
+        WHERE COALESCE(elem->>'sku', '') <> ''
+        GROUP BY elem->>'sku'
+        ORDER BY elem->>'sku' ASC
+    LOOP
+        SELECT qty INTO v_avail FROM branch_inventory WHERE branch_id = p_branch_id AND sku = r.sku FOR UPDATE;
+        IF NOT FOUND OR v_avail < r.need THEN
+            RAISE EXCEPTION 'Thiếu linh kiện % tại CN% (cần %, còn %)', r.sku, p_branch_id, r.need, COALESCE(v_avail, 0);
         END IF;
-        UPDATE branch_inventory SET qty = qty - v_need WHERE branch_id = p_branch_id AND sku = v_sku;
+        UPDATE branch_inventory SET qty = qty - r.need WHERE branch_id = p_branch_id AND sku = r.sku;
     END LOOP;
 
     INSERT INTO branch_inventory (branch_id, sku, qty)

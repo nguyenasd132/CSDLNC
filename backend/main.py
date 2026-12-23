@@ -8,25 +8,39 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.bootstrap import bootstrap_cluster, get_bootstrapped_nodes
 from backend.config import BRANCH_NODES
 from backend.service import (
+    ServiceError,
+    add_manual_serial,
+    build_pc_template,
+    cancel_order,
+    cancel_stock_transfer,
+    create_pos_order,
+    create_stock_transfer,
+    create_web_order,
     customer_login,
     customer_register,
+    delete_manual_serial,
     filter_products_by_specs,
     get_bridge_state,
     get_cluster_status,
     get_customer_profile,
     get_db_routines_status,
+    import_stock_from_supplier,
+    receive_stock_transfer,
     reset_cluster_data,
     run_db_routine_demo,
     run_query_demo,
     staff_login,
     staff_set_account,
     sync_bridge_state,
+    unpublish_pc_template,
     update_customer_profile,
+    update_order_photos,
+    update_order_status,
 )
 from backend.unstructured import (
     customer_safe_search,
@@ -227,6 +241,303 @@ def api_bridge_sync(payload: Dict[str, Any]):
         res = sync_bridge_state(payload)
         _invalidate_bridge_cache()
         return res
+
+
+class OrderItemReq(BaseModel):
+    sku: str
+    qty: int = 1
+    price: Optional[int] = None
+    name: Optional[str] = None
+
+
+class PosOrderReq(BaseModel):
+    branch: str = "HCM01"
+    customerId: Optional[str] = None
+    customerName: str = ""
+    customerPhone: str = ""
+    customerEmail: str = ""
+    customerTier: str = "Thành viên"
+    staffId: str = "NV-02"
+    orderType: str = "Bán lẻ"
+    paymentMethod: str = "Chuyển khoản"
+    status: str = "Hoàn thành"
+    items: List[OrderItemReq]
+    clientRequestId: Optional[str] = None
+
+
+class WebOrderReq(BaseModel):
+    branch: str = "HCM01"
+    customerId: Optional[str] = None
+    customerName: str = ""
+    phone: str = ""
+    email: str = ""
+    address: str = ""
+    rawAddress: str = ""
+    paymentMethod: str = "Thanh toán khi nhận hàng (COD)"
+    promoCode: str = ""
+    items: List[OrderItemReq]
+    clientRequestId: Optional[str] = None
+
+
+class OrderStatusReq(BaseModel):
+    status: str
+    staffId: Optional[str] = "NV-02"
+    branch: Optional[str] = None
+
+
+class OrderCancelReq(BaseModel):
+    branch: Optional[str] = None
+
+
+class OrderPhotosReq(BaseModel):
+    buildPhotos: List[str] = []
+    branch: Optional[str] = None
+
+
+class StockImportReq(BaseModel):
+    branch: str = "HCM01"
+    supplierId: str = "NCC-FPT"
+    staffId: str = "NV-01"
+    sku: str
+    qty: int
+    cost: float = 0
+    note: str = "Nhập bổ sung kho"
+
+
+class TransferCreateReq(BaseModel):
+    from_branch: str = Field(alias="from")
+    to_branch: str = Field(alias="to")
+    sku: str
+    qty: int
+    initStatus: str = "Đang vận chuyển"
+
+    model_config = {"populate_by_name": True}
+
+
+class BomItemReq(BaseModel):
+    sku: str
+    qty: int = 1
+
+
+class PcTemplateBuildReq(BaseModel):
+    sku: Optional[str] = None
+    name: str
+    segment: str = "PC Gaming"
+    pcCat: str = "i5"
+    price: int
+    oldPrice: Optional[int] = None
+    image: str = "assets/products/PC-WHITE.jpg"
+    gallery: List[str] = []
+    chipSpecs: List[str] = []
+    branch: str = "HCM01"
+    buildQty: int = 1
+    bom: List[BomItemReq] = []
+
+
+class ManualSerialReq(BaseModel):
+    serial: str
+    sku: str
+    branch: str = "HCM01"
+
+
+@app.post("/api/orders/pos")
+def api_create_pos_order(req: PosOrderReq):
+    _ensure_ready()
+    try:
+        res = create_pos_order(
+            branch=req.branch,
+            items=[it.model_dump() for it in req.items],
+            customer_id=req.customerId,
+            customer_name=req.customerName,
+            customer_phone=req.customerPhone,
+            customer_email=req.customerEmail,
+            customer_tier=req.customerTier,
+            staff_id=req.staffId,
+            order_type=req.orderType,
+            payment_method=req.paymentMethod,
+            status=req.status,
+            client_request_id=req.clientRequestId,
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/orders/web")
+def api_create_web_order(req: WebOrderReq):
+    _ensure_ready()
+    try:
+        res = create_web_order(
+            branch=req.branch,
+            items=[it.model_dump() for it in req.items],
+            customer_id=req.customerId,
+            customer_name=req.customerName,
+            phone=req.phone,
+            email=req.email,
+            address=req.address,
+            raw_address=req.rawAddress,
+            payment_method=req.paymentMethod,
+            promo_code=req.promoCode,
+            client_request_id=req.clientRequestId,
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/orders/{order_id}/status")
+def api_update_order_status(order_id: str, req: OrderStatusReq):
+    _ensure_ready()
+    try:
+        res = update_order_status(
+            order_id=order_id,
+            next_status=req.status,
+            staff_id=req.staffId,
+            branch=req.branch,
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def api_cancel_order(order_id: str, req: Optional[OrderCancelReq] = None):
+    _ensure_ready()
+    try:
+        res = cancel_order(order_id=order_id, branch=req.branch if req else None)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.put("/api/orders/{order_id}/photos")
+def api_update_order_photos(order_id: str, req: OrderPhotosReq):
+    _ensure_ready()
+    try:
+        res = update_order_photos(order_id=order_id, build_photos=req.buildPhotos, branch=req.branch)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/inventory/import")
+def api_inventory_import(req: StockImportReq):
+    _ensure_ready()
+    try:
+        res = import_stock_from_supplier(
+            branch=req.branch,
+            supplier_id=req.supplierId,
+            sku=req.sku,
+            qty=req.qty,
+            cost=req.cost,
+            staff_id=req.staffId,
+            note=req.note,
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/transfers")
+def api_create_transfer(req: TransferCreateReq):
+    _ensure_ready()
+    try:
+        res = create_stock_transfer(
+            from_branch=req.from_branch,
+            to_branch=req.to_branch,
+            sku=req.sku,
+            qty=req.qty,
+            init_status=req.initStatus,
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/transfers/{transfer_id}/receive")
+def api_receive_transfer(transfer_id: str):
+    _ensure_ready()
+    try:
+        res = receive_stock_transfer(transfer_id)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/transfers/{transfer_id}/cancel")
+def api_cancel_transfer(transfer_id: str):
+    _ensure_ready()
+    try:
+        res = cancel_stock_transfer(transfer_id)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/pc-templates/build")
+def api_build_pc_template(req: PcTemplateBuildReq):
+    _ensure_ready()
+    try:
+        res = build_pc_template(
+            sku=req.sku,
+            name=req.name,
+            segment=req.segment,
+            pc_cat=req.pcCat,
+            price=req.price,
+            old_price=req.oldPrice,
+            image=req.image,
+            gallery=req.gallery,
+            chip_specs=req.chipSpecs,
+            branch=req.branch,
+            build_qty=req.buildQty,
+            bom=[b.model_dump() for b in req.bom],
+        )
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/pc-templates/{sku}/unpublish")
+def api_unpublish_pc_template(sku: str):
+    _ensure_ready()
+    try:
+        res = unpublish_pc_template(sku)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.post("/api/serials")
+def api_add_manual_serial(req: ManualSerialReq):
+    _ensure_ready()
+    try:
+        res = add_manual_serial(serial_number=req.serial, sku=req.sku, branch=req.branch)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@app.delete("/api/serials/{serial_number}")
+def api_delete_manual_serial(serial_number: str, branch: Optional[str] = None):
+    _ensure_ready()
+    try:
+        res = delete_manual_serial(serial_number=serial_number, branch=branch)
+        _invalidate_bridge_cache()
+        return res
+    except ServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @app.post("/api/media/upload")

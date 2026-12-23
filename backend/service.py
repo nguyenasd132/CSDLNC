@@ -1,10 +1,13 @@
+from datetime import datetime
 import hashlib
 import hmac
 import json
 import os
 import re
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import psycopg2
 from backend.config import (
     BRANCH_NODES,
     BRANCH_ID_TO_CODE,
@@ -19,6 +22,65 @@ from backend import seed_data
 from backend.bootstrap import bootstrap_cluster
 
 BASE_SKU_SET = {p["sku"] for p in seed_data.PRODUCTS}
+
+
+class ServiceError(Exception):
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+_req_locks_guard = threading.Lock()
+_req_locks: Dict[str, threading.Lock] = {}
+
+
+def _get_request_lock(key: str) -> threading.Lock:
+    with _req_locks_guard:
+        if len(_req_locks) > 4096:
+            # Prune unheld locks to bound memory
+            for k in list(_req_locks.keys()):
+                lk = _req_locks[k]
+                if not lk.locked():
+                    del _req_locks[k]
+        lk = _req_locks.get(key)
+        if lk is None:
+            lk = threading.Lock()
+            _req_locks[key] = lk
+        return lk
+
+
+def _pg_err_msg(exc: Exception) -> str:
+    msg = getattr(getattr(exc, "diag", None), "message_primary", None)
+    if msg:
+        return str(msg).strip()
+    raw = str(exc or "").strip()
+    return raw.splitlines()[0] if raw else "Lỗi cơ sở dữ liệu."
+
+
+def _resolve_branch_id(branch_code: str) -> int:
+    code = str(branch_code or "").strip().upper()
+    bid = CODE_TO_BRANCH_ID.get(code)
+    if not bid:
+        raise ServiceError(f"Chi nhánh không hợp lệ: {branch_code}", 400)
+    return bid
+
+
+def _now_label() -> str:
+    return datetime.now().strftime("%d/%m/%Y %H:%M")
+
+
+def _today_label() -> str:
+    return datetime.now().strftime("%d/%m/%Y")
+
+
+def _calc_warranty_end(months: int) -> str:
+    now = datetime.now()
+    m_total = (now.month - 1) + max(1, int(months or 36))
+    end_year = now.year + (m_total // 12)
+    end_month = (m_total % 12) + 1
+    end_day = min(now.day, 28)
+    return f"{end_day:02d}/{end_month:02d}/{end_year}"
 
 
 def _safe_json(val, default):
@@ -525,12 +587,15 @@ def get_bridge_state() -> Dict[str, Any]:
                 items_by_order: Dict[str, List[Dict[str, Any]]] = {}
                 for it in fetch_all(cn, "SELECT * FROM order_items"):
                     snap = _safe_json(it.get("item_snapshot"), {})
-                    items_by_order.setdefault(it["order_id"], []).append({
+                    item_entry: Dict[str, Any] = {
                         "sku": it["sku"],
                         "qty": int(it["qty"]),
                         "price": int(float(it["unit_price"])),
                         "name": snap.get("name"),
-                    })
+                    }
+                    if isinstance(snap.get("allocations"), list):
+                        item_entry["allocations"] = snap["allocations"]
+                    items_by_order.setdefault(it["order_id"], []).append(item_entry)
 
                 for o in fetch_all(cn, "SELECT * FROM orders ORDER BY created_at DESC, order_id DESC"):
                     meta = _safe_json(o.get("order_metadata"), {})
@@ -550,7 +615,15 @@ def get_bridge_state() -> Dict[str, Any]:
                         "date": o.get("order_date_label") or "",
                         "status": o["status"],
                         "buildPhotos": photos,
-                        "items": [{"sku": it["sku"], "qty": it["qty"], "price": it["price"]} for it in o_items],
+                        "items": [
+                            {
+                                "sku": it["sku"],
+                                "qty": it["qty"],
+                                "price": it["price"],
+                                **({"allocations": it["allocations"]} if it.get("allocations") else {}),
+                            }
+                            for it in o_items
+                        ],
                         "_shardNode": bn.service,
                     }
                     orders.append(order_obj)
@@ -568,7 +641,13 @@ def get_bridge_state() -> Dict[str, Any]:
                             "total": int(float(o["total"])),
                             "buildPhotos": photos,
                             "items": [
-                                {"sku": it["sku"], "qty": it["qty"], "price": it["price"], "name": it.get("name") or it["sku"]}
+                                {
+                                    "sku": it["sku"],
+                                    "qty": it["qty"],
+                                    "price": it["price"],
+                                    "name": it.get("name") or it["sku"],
+                                    **({"allocations": it["allocations"]} if it.get("allocations") else {}),
+                                }
                                 for it in o_items
                             ],
                         })
@@ -763,32 +842,15 @@ def _sync_hq_catalogs(payload: Dict[str, Any]) -> None:
                     (bool(rp.get("sales")), bool(rp.get("tech")), rp["id"]),
                 )
 
-        # 6. Transfers Coordinator
-        if isinstance(payload.get("transfers"), list):
-            t_list = payload["transfers"]
-            keep_t = [t["id"] for t in t_list if t.get("id")]
-            for t in t_list:
-                from_id = CODE_TO_BRANCH_ID.get(t["from"], 1)
-                to_id = CODE_TO_BRANCH_ID.get(t["to"], 2)
-                execute(
-                    hq,
-                    """
-                    INSERT INTO transfers (transfer_id, from_branch_id, to_branch_id, sku, qty, time_label, status, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
-                    ON CONFLICT (transfer_id) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()
-                    """,
-                    (t["id"], from_id, to_id, t["sku"], int(t["qty"]), t.get("time", ""), t["status"]),
-                )
-            if keep_t:
-                execute(hq, "DELETE FROM transfers WHERE NOT (transfer_id = ANY(%s))", (keep_t,))
-
 
 def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Synchronizes frontend state changes directly into the 6-node PostgreSQL cluster:
-    - Global catalogs/customers/suppliers/branches/rbac/transfers -> pg-hq (Logical Replication -> pg-cn1..5)
-    - Sharded transactional/branch data (inventory, staff, orders, purchaseOrders, serials, warranties) -> routed to pg-cn1..5
-    - Local Autonomy: if pg-hq is offline, branch-local writes still commit directly to online shards pg-cn1..5.
+    Synchronizes non-sales frontend state changes into the PostgreSQL cluster:
+    - Global catalogs/customers/suppliers/branches/rbac -> pg-hq (Logical Replication -> shards)
+    - Sharded non-sales branch data (seeding new SKU inventory rows, staff, warranties) -> routed to branch shards.
+    - Sales-critical tables (existing inventory quantities, orders, order_items, serials, purchase_orders, transfers)
+      are owned exclusively by dedicated transactional server endpoints and are NEVER overwritten or deleted here.
+    - Local Autonomy: if pg-hq is offline, branch-local writes still commit directly to online shards.
     """
     offline_branches: List[str] = []
     hq_online = True
@@ -797,27 +859,21 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception:
         hq_online = False
 
-    # 7. Distribute Sharded Tables to each Branch Node pg-cn1..pg-cn2
-    has_full_orders = isinstance(payload.get("orders"), list)
+    # 7. Distribute Sharded Non-Sales Tables to each Branch Node pg-cn1..pg-cn2
     deleted_skus = set(payload.get("deletedSkus") or [])
     inv_map = payload.get("inventory") or {}
     staff_list = payload.get("staff") if isinstance(payload.get("staff"), list) else None
     staff_roles = payload.get("staffRoles") or {}
-    orders_list = payload.get("orders") if has_full_orders else None
-    web_orders_list = payload.get("webOrders") if isinstance(payload.get("webOrders"), list) else None
-    po_list = payload.get("purchaseOrders") if isinstance(payload.get("purchaseOrders"), list) else None
-    serials_list = payload.get("serials") if isinstance(payload.get("serials"), list) else None
     warranties_list = payload.get("warranties") if isinstance(payload.get("warranties"), list) else None
-    order_photos_map = payload.get("orderBuildPhotos") or {}
-    cust_by_id = {c["id"]: c for c in (payload.get("customers") or []) if c.get("id")}
-    web_by_id = {wo["id"]: wo for wo in (web_orders_list or []) if wo.get("id")}
 
     for bn in BRANCH_NODES:
         try:
             with connect_branch(bn.branch_id) as cn:
-                # 7a. Inventory shard
+                # 7a. Inventory shard: ONLY seed brand-new SKU rows; NEVER overwrite existing quantities!
                 if isinstance(payload.get("inventory"), dict):
                     for sku, row in inv_map.items():
+                        if sku in deleted_skus:
+                            continue
                         if isinstance(row, dict) and bn.code_id in row:
                             qty = max(0, int(row[bn.code_id]))
                             execute(
@@ -825,12 +881,18 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
                                 """
                                 INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
                                 VALUES (%s, %s, %s, NOW())
-                                ON CONFLICT (branch_id, sku) DO UPDATE SET qty = EXCLUDED.qty, updated_at = NOW()
+                                ON CONFLICT (branch_id, sku) DO NOTHING
                                 """,
                                 (bn.branch_id, sku, qty),
                             )
                     for d_sku in deleted_skus:
-                        execute(cn, "DELETE FROM branch_inventory WHERE branch_id = %s AND sku = %s", (bn.branch_id, d_sku))
+                        has_ord = fetch_one(
+                            cn,
+                            "SELECT 1 AS ok FROM order_items WHERE branch_id = %s AND sku = %s LIMIT 1",
+                            (bn.branch_id, d_sku),
+                        )
+                        if not has_ord:
+                            execute(cn, "DELETE FROM branch_inventory WHERE branch_id = %s AND sku = %s", (bn.branch_id, d_sku))
 
                 # 7b. Staff shard
                 if staff_list is not None:
@@ -854,119 +916,8 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
                     else:
                         execute(cn, "DELETE FROM staff WHERE branch_id = %s", (bn.branch_id,))
 
-                # 7c. Orders shard
-                if orders_list is not None:
-                    branch_orders = [o for o in orders_list if o.get("branch") == bn.code_id]
-                    keep_o = [o["id"] for o in branch_orders if o.get("id")]
-                    for o in branch_orders:
-                        oid = o["id"]
-                        wo = web_by_id.get(oid) or {}
-                        cust = cust_by_id.get(o.get("customerId")) or {}
-                        items = o.get("items") or []
-                        total = sum(int(it.get("qty", 1)) * float(it.get("price", 0)) for it in items)
-                        is_web = (o.get("channel") == "Website" or o.get("orderType") == "Website" or str(oid).startswith("DH-WEB"))
-                        source = "web" if is_web else "pos"
-                        photos = o.get("buildPhotos") if isinstance(o.get("buildPhotos"), list) and o.get("buildPhotos") else order_photos_map.get(oid, [])
-                        meta = {"channel": o.get("channel") or ("Website" if is_web else "POS")}
-                        execute(
-                            cn,
-                            """
-                            INSERT INTO orders (branch_id, order_id, customer_id, customer_name, phone, address, staff_id, order_type, payment_method, order_date_label, status, total, source, order_metadata, build_photos)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)
-                            ON CONFLICT (branch_id, order_id) DO UPDATE SET
-                              status = EXCLUDED.status, staff_id = EXCLUDED.staff_id, total = EXCLUDED.total,
-                              build_photos = EXCLUDED.build_photos, order_metadata = EXCLUDED.order_metadata
-                            """,
-                            (
-                                bn.branch_id, oid, o.get("customerId"),
-                                wo.get("customerName") or cust.get("name") or "",
-                                wo.get("phone") or cust.get("phone") or "",
-                                o.get("address") or wo.get("address") or "",
-                                o.get("staffId"), o.get("orderType") or "Bán lẻ",
-                                o.get("paymentMethod") or "Chuyển khoản",
-                                o.get("date") or "", o.get("status") or "Chờ xác nhận",
-                                total, source, json.dumps(meta), json.dumps(photos),
-                            ),
-                        )
-                        for it in items:
-                            snap = {"sku": it["sku"], "unit_price": it.get("price", 0)}
-                            if wo:
-                                match_wo_it = next((wi for wi in (wo.get("items") or []) if wi.get("sku") == it["sku"]), None)
-                                if match_wo_it and match_wo_it.get("name"):
-                                    snap["name"] = match_wo_it["name"]
-                            execute(
-                                cn,
-                                """
-                                INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
-                                VALUES (%s, %s, %s, %s, %s, %s::jsonb)
-                                ON CONFLICT (branch_id, order_id, sku) DO UPDATE SET qty = EXCLUDED.qty, unit_price = EXCLUDED.unit_price
-                                """,
-                                (bn.branch_id, oid, it["sku"], int(it.get("qty", 1)), float(it.get("price", 0)), json.dumps(snap)),
-                            )
-                    if keep_o:
-                        execute(cn, "DELETE FROM orders WHERE branch_id = %s AND NOT (order_id = ANY(%s))", (bn.branch_id, keep_o))
-                elif web_orders_list is not None:
-                    # Upsert Storefront checkout webOrders directly into their target branch shard!
-                    for wo in [w for w in web_orders_list if w.get("branch") == bn.code_id]:
-                        oid = wo["id"]
-                        items = wo.get("items") or []
-                        total = float(wo.get("total") if wo.get("total") is not None else sum(int(i.get("qty", 1)) * float(i.get("price", 0)) for i in items))
-                        photos = wo.get("buildPhotos") or order_photos_map.get(oid) or []
-                        execute(
-                            cn,
-                            """
-                            INSERT INTO orders (branch_id, order_id, customer_id, customer_name, phone, address, staff_id, order_type, payment_method, order_date_label, status, total, source, order_metadata, build_photos)
-                            VALUES (%s, %s, %s, %s, %s, %s, NULL, 'Website', %s, %s, %s, %s, 'web', '{"channel":"Website"}'::jsonb, %s::jsonb)
-                            ON CONFLICT (branch_id, order_id) DO UPDATE SET
-                              customer_name = EXCLUDED.customer_name, phone = EXCLUDED.phone, address = EXCLUDED.address
-                            """,
-                            (bn.branch_id, oid, wo.get("customerId"), wo.get("customerName", ""), wo.get("phone", ""), wo.get("address", ""), wo.get("paymentMethod", "COD"), wo.get("date", ""), wo.get("status", "Chờ xác nhận"), total, json.dumps(photos)),
-                        )
-                        for it in items:
-                            execute(
-                                cn,
-                                """
-                                INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
-                                VALUES (%s, %s, %s, %s, %s, %s::jsonb)
-                                ON CONFLICT (branch_id, order_id, sku) DO NOTHING
-                                """,
-                                (bn.branch_id, oid, it["sku"], int(it.get("qty", 1)), float(it.get("price", 0)), json.dumps({"sku": it["sku"], "name": it.get("name", it["sku"])})),
-                            )
-
-                # 7d. Purchase Orders shard
-                if po_list is not None:
-                    branch_pos = [po for po in po_list if po.get("branch") == bn.code_id]
-                    for po in branch_pos:
-                        execute(
-                            cn,
-                            """
-                            INSERT INTO purchase_orders (branch_id, po_id, supplier_id, staff_id, po_date_label, note, items)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
-                            ON CONFLICT (branch_id, po_id) DO UPDATE SET items = EXCLUDED.items, note = EXCLUDED.note
-                            """,
-                            (bn.branch_id, po["id"], po.get("supplierId"), po.get("staffId"), po.get("date", ""), po.get("note", ""), json.dumps(po.get("items") or [])),
-                        )
-
-                # 7e. Serials shard
-                if serials_list is not None:
-                    branch_sr = [sr for sr in serials_list if sr.get("branch") == bn.code_id]
-                    keep_sr = [sr["serial"] for sr in branch_sr if sr.get("serial")]
-                    for sr in branch_sr:
-                        execute(
-                            cn,
-                            """
-                            INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (branch_id, serial_number) DO UPDATE SET
-                              status = EXCLUDED.status, order_id = EXCLUDED.order_id,
-                              sold_date = EXCLUDED.sold_date, warranty_end = EXCLUDED.warranty_end
-                            """,
-                            (bn.branch_id, sr["serial"], sr["sku"], sr["status"], sr.get("purchaseId"), sr.get("orderId"), sr.get("soldDate"), sr.get("warrantyEnd")),
-                        )
-                    if keep_sr:
-                        execute(cn, "DELETE FROM serials WHERE branch_id = %s AND NOT (serial_number = ANY(%s))", (bn.branch_id, keep_sr))
-                    else:
-                        execute(cn, "DELETE FROM serials WHERE branch_id = %s", (bn.branch_id,))
+                # 7c-7e. Orders, order_items, purchase_orders, and serials are owned by dedicated server endpoints
+                # and must NOT be created, modified, or deleted by /api/bridge/sync.
 
                 # 7f. Warranties shard
                 if warranties_list is not None:
@@ -990,9 +941,6 @@ def sync_bridge_state(payload: Dict[str, Any]) -> Dict[str, Any]:
 
         except Exception:
             offline_branches.append(bn.code_id)
-
-    if hq_online and (isinstance(payload.get("orders"), list) or isinstance(payload.get("webOrders"), list)):
-        _sync_customer_tiers_from_shards()
 
     return {
         "ok": True,
@@ -1633,5 +1581,1448 @@ def filter_products_by_specs(
         "appliedSpecs": jsonb_cond,
         "sqlPreview": "WHERE " + " AND ".join(preview_parts) if preview_parts else "WHERE NOT is_deleted",
     }
+
+
+# =============================================================================
+# Concurrency-Safe Server-Owned Sales, Orders & Inventory Operations
+# =============================================================================
+
+
+def _normalize_sale_items(items: List[Dict[str, Any]]) -> Tuple[List[str], Dict[str, int], Dict[str, int], Dict[str, str]]:
+    if not items or not isinstance(items, list):
+        raise ServiceError("Đơn hàng phải có ít nhất 1 sản phẩm.", 400)
+    grouped: Dict[str, int] = {}
+    fallback_prices: Dict[str, int] = {}
+    fallback_names: Dict[str, str] = {}
+    for raw in items:
+        sku = str((raw or {}).get("sku") or "").strip()
+        if not sku:
+            raise ServiceError("Thiếu mã SKU sản phẩm.", 400)
+        try:
+            qty = int((raw or {}).get("qty", 0))
+        except (TypeError, ValueError):
+            qty = 0
+        if qty <= 0:
+            raise ServiceError(f"Số lượng sản phẩm {sku} phải lớn hơn 0.", 400)
+        grouped[sku] = grouped.get(sku, 0) + qty
+        if (raw or {}).get("price") is not None:
+            try:
+                fallback_prices[sku] = max(0, int(float(raw["price"])))
+            except (TypeError, ValueError):
+                pass
+        if (raw or {}).get("name"):
+            fallback_names[sku] = str(raw["name"]).strip()
+    sorted_skus = sorted(grouped.keys())
+    return sorted_skus, grouped, fallback_prices, fallback_names
+
+
+def _resolve_or_create_customer(
+    branch_id: int,
+    customer_id: Optional[str],
+    customer_name: str,
+    customer_phone: str,
+    customer_email: str = "",
+    customer_address: str = "",
+    customer_tier: str = "Thành viên",
+) -> Tuple[Optional[str], str, str]:
+    cid = str(customer_id or "").strip() or None
+    name = str(customer_name or "").strip()
+    phone = str(customer_phone or "").strip()
+    email = str(customer_email or "").strip()
+    address = str(customer_address or "").strip()
+    tier = str(customer_tier or "Thành viên").strip() or "Thành viên"
+
+    if cid:
+        try:
+            with connect_hq() as hq:
+                row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (cid,))
+                if row:
+                    return row["customer_id"], name or row["name"], phone or row["phone"]
+        except Exception:
+            try:
+                with connect_branch(branch_id) as cn:
+                    row = fetch_one(cn, "SELECT * FROM customers WHERE customer_id = %s", (cid,))
+                    if row:
+                        return row["customer_id"], name or row["name"], phone or row["phone"]
+            except Exception:
+                pass
+        return cid, name, phone
+
+    norm = _norm_phone(phone)
+    try:
+        with connect_hq() as hq:
+            if norm:
+                rows = fetch_all(hq, "SELECT * FROM customers")
+                existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
+                if existing:
+                    return existing["customer_id"], name or existing["name"], phone or existing["phone"]
+            if name or phone:
+                seq = fetch_one(hq, "SELECT nextval('seq_customer_id') AS v")["v"]
+                new_cid = f"KH-{int(seq):05d}"
+                execute(
+                    hq,
+                    """
+                    INSERT INTO customers (customer_id, name, phone, email, address, tier)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (customer_id) DO NOTHING
+                    """,
+                    (new_cid, name or "Khách lẻ", phone or "-", email or "-", address, tier),
+                )
+                return new_cid, name or "Khách lẻ", phone
+    except Exception:
+        # Local Autonomy fallback when pg-hq is offline: look up replicated customer or assign shard-local ID
+        try:
+            with connect_branch(branch_id) as cn:
+                if norm:
+                    rows = fetch_all(cn, "SELECT * FROM customers")
+                    existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
+                    if existing:
+                        return existing["customer_id"], name or existing["name"], phone or existing["phone"]
+                if name or phone:
+                    seq = fetch_one(cn, "SELECT nextval('seq_order_id') AS v")["v"]
+                    return f"KH-CN{branch_id}-{int(seq):05d}", name or "Khách lẻ", phone
+        except Exception:
+            pass
+    return None, name, phone
+
+
+def _format_order_dict(order_row: Dict[str, Any], items_rows: List[Dict[str, Any]], branch_id: int) -> Dict[str, Any]:
+    bn = BRANCH_ID_TO_NODE[branch_id]
+    meta = _safe_json(order_row.get("order_metadata"), {})
+    photos = _safe_json(order_row.get("build_photos"), [])
+    formatted_items = []
+    for it in items_rows:
+        snap = _safe_json(it.get("item_snapshot"), {})
+        entry: Dict[str, Any] = {
+            "sku": it["sku"],
+            "name": snap.get("name") or it["sku"],
+            "qty": int(it["qty"]),
+            "price": int(float(it["unit_price"])),
+        }
+        if isinstance(snap.get("allocations"), list):
+            entry["allocations"] = snap["allocations"]
+        formatted_items.append(entry)
+    return {
+        "id": order_row["order_id"],
+        "branch": bn.code_id,
+        "customerId": order_row.get("customer_id"),
+        "customerName": order_row.get("customer_name") or "",
+        "phone": order_row.get("phone") or "",
+        "address": order_row.get("address") or "",
+        "staffId": order_row.get("staff_id"),
+        "channel": meta.get("channel") or ("Website" if order_row.get("source") == "web" else "POS"),
+        "orderType": order_row.get("order_type") or "Bán lẻ",
+        "paymentMethod": order_row.get("payment_method") or "Chuyển khoản",
+        "date": order_row.get("order_date_label") or "",
+        "status": order_row["status"],
+        "total": int(float(order_row.get("total") or 0)),
+        "buildPhotos": photos,
+        "items": formatted_items,
+        "clientRequestId": order_row.get("client_request_id"),
+        "_shardNode": bn.service,
+    }
+
+
+def _load_order_with_details(cn, branch_id: int, order_row: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    oid = order_row["order_id"]
+    items_rows = fetch_all(
+        cn,
+        "SELECT * FROM order_items WHERE branch_id = %s AND order_id = %s ORDER BY sku ASC",
+        (branch_id, oid),
+    )
+    serial_rows = fetch_all(
+        cn,
+        "SELECT serial_number FROM serials WHERE branch_id = %s AND order_id = %s ORDER BY serial_number ASC",
+        (branch_id, oid),
+    )
+    return _format_order_dict(order_row, items_rows, branch_id), [r["serial_number"] for r in serial_rows]
+
+
+def _assign_serials_in_tx(
+    cn,
+    branch_id: int,
+    order_id: str,
+    sku_qty_warranty: List[Tuple[str, int, int]],
+    sold_date: str,
+) -> List[str]:
+    assigned_all: List[str] = []
+    for sku, qty, warranty_months in sku_qty_warranty:
+        existing_rows = fetch_all(
+            cn,
+            "SELECT serial_number FROM serials WHERE branch_id = %s AND order_id = %s AND sku = %s AND status <> 'TrongKho' ORDER BY serial_number ASC",
+            (branch_id, order_id, sku),
+        )
+        assigned_all.extend(r["serial_number"] for r in existing_rows)
+        needed = max(0, int(qty) - len(existing_rows))
+        if needed <= 0:
+            continue
+        warranty_end = _calc_warranty_end(warranty_months)
+        avail_rows = fetch_all(
+            cn,
+            """
+            SELECT serial_number FROM serials
+            WHERE branch_id = %s AND sku = %s AND status = 'TrongKho'
+            ORDER BY serial_number ASC
+            LIMIT %s
+            FOR UPDATE SKIP LOCKED
+            """,
+            (branch_id, sku, needed),
+        )
+        for r in avail_rows:
+            sn = r["serial_number"]
+            execute(
+                cn,
+                """
+                UPDATE serials
+                SET status = 'DaBan', order_id = %s, sold_date = %s, warranty_end = %s
+                WHERE branch_id = %s AND serial_number = %s
+                """,
+                (order_id, sold_date, warranty_end, branch_id, sn),
+            )
+            assigned_all.append(sn)
+        remaining = needed - len(avail_rows)
+        prefix = re.sub(r"[^A-Za-z0-9]", "", sku)[:6].upper() or "SKU"
+        for _ in range(remaining):
+            sn_seq = fetch_one(cn, "SELECT nextval('seq_serial_id') AS v")["v"]
+            sn = f"SN-{prefix}-CN{branch_id}-{int(sn_seq):06d}"
+            execute(
+                cn,
+                """
+                INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                VALUES (%s, %s, %s, 'DaBan', NULL, %s, %s, %s)
+                """,
+                (branch_id, sn, sku, order_id, sold_date, warranty_end),
+            )
+            assigned_all.append(sn)
+    return assigned_all
+
+
+def _fetch_products_map(cn, skus: List[str]) -> Dict[str, Dict[str, Any]]:
+    if not skus:
+        return {}
+    rows = fetch_all(
+        cn,
+        "SELECT sku, name, price, warranty FROM products WHERE sku = ANY(%s)",
+        (skus,),
+    )
+    return {r["sku"]: r for r in rows}
+
+
+def _compensate_branch_debits(debits: List[Tuple[int, str, int]], order_id: str, reason: str) -> None:
+    by_branch: Dict[int, Dict[str, int]] = {}
+    for bid, sku, qty in debits:
+        if qty > 0:
+            bmap = by_branch.setdefault(bid, {})
+            bmap[sku] = bmap.get(sku, 0) + qty
+    for bid in sorted(by_branch.keys()):
+        try:
+            with connect_branch(bid) as ccn:
+                for sku in sorted(by_branch[bid].keys()):
+                    restore_qty = by_branch[bid][sku]
+                    execute(
+                        ccn,
+                        """
+                        INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                        VALUES (%s, %s, %s, NOW())
+                        ON CONFLICT (branch_id, sku) DO UPDATE SET
+                          qty = branch_inventory.qty + EXCLUDED.qty,
+                          updated_at = NOW()
+                        """,
+                        (bid, sku, restore_qty),
+                    )
+                    execute(
+                        ccn,
+                        """
+                        INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+                        VALUES (%s, 'branch_inventory', %s, 'SP_COMPENSATE_STOCK', %s::jsonb)
+                        """,
+                        (bid, sku, json.dumps({"qty": restore_qty, "order_id": order_id, "reason": reason})),
+                    )
+        except Exception as exc:
+            print(f"[TechCore Compensation Warning] Failed to restore CN{bid} for {order_id}: {exc}")
+
+
+def _locate_order_shard(order_id: str, branch_hint: Optional[str] = None) -> int:
+    candidates: List[int] = []
+    if branch_hint and str(branch_hint).strip().upper() in CODE_TO_BRANCH_ID:
+        candidates.append(CODE_TO_BRANCH_ID[str(branch_hint).strip().upper()])
+    for bn in BRANCH_NODES:
+        if bn.branch_id not in candidates:
+            candidates.append(bn.branch_id)
+    for bid in candidates:
+        try:
+            with connect_branch(bid) as cn:
+                row = fetch_one(cn, "SELECT 1 AS ok FROM orders WHERE branch_id = %s AND order_id = %s", (bid, order_id))
+                if row:
+                    return bid
+        except Exception:
+            continue
+    raise ServiceError(f"Không tìm thấy đơn hàng {order_id}.", 404)
+
+
+def create_pos_order(
+    branch: str,
+    items: List[Dict[str, Any]],
+    customer_id: Optional[str] = None,
+    customer_name: str = "",
+    customer_phone: str = "",
+    customer_email: str = "",
+    customer_tier: str = "Thành viên",
+    staff_id: str = "NV-02",
+    order_type: str = "Bán lẻ",
+    payment_method: str = "Chuyển khoản",
+    status: str = "Hoàn thành",
+    client_request_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    branch_id = _resolve_branch_id(branch)
+    branch_code = BRANCH_ID_TO_CODE[branch_id]
+    sorted_skus, grouped_qty, fallback_prices, fallback_names = _normalize_sale_items(items)
+    allowed_statuses = {"Hoàn thành", "Chờ xác nhận", "Đang lắp ráp", "Đang giao 2h"}
+    order_status = status if status in allowed_statuses else "Hoàn thành"
+    req_id = str(client_request_id or "").strip() or None
+    if req_id and len(req_id) > 80:
+        raise ServiceError("Mã yêu cầu (clientRequestId) quá dài (tối đa 80 ký tự).", 400)
+
+    resolved_cid, resolved_name, resolved_phone = _resolve_or_create_customer(
+        branch_id=branch_id,
+        customer_id=customer_id,
+        customer_name=customer_name,
+        customer_phone=customer_phone,
+        customer_email=customer_email,
+        customer_tier=customer_tier,
+    )
+
+    now_lbl = _now_label()
+    sold_lbl = _today_label()
+
+    try:
+        with connect_branch(branch_id) as cn:
+            if req_id:
+                execute(cn, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"pos:{branch_id}:{req_id}",))
+                existing = fetch_one(
+                    cn,
+                    "SELECT * FROM orders WHERE branch_id = %s AND client_request_id = %s",
+                    (branch_id, req_id),
+                )
+                if existing:
+                    ord_dict, sns = _load_order_with_details(cn, branch_id, existing)
+                    return {"ok": True, "idempotent": True, "order": ord_dict, "serials": sns}
+
+            prod_map = _fetch_products_map(cn, sorted_skus)
+            seq_val = fetch_one(cn, "SELECT nextval('seq_order_id') AS v")["v"]
+            order_id = f"DH-CN{branch_id}-{int(seq_val):06d}"
+
+            # Lock & decrement in stable sorted SKU order via sp_xuat_kho_ban_hang
+            for sku in sorted_skus:
+                execute(cn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (branch_id, sku, grouped_qty[sku], order_id))
+
+            item_rows_data = []
+            total = 0
+            sku_qty_warranty: List[Tuple[str, int, int]] = []
+            for sku in sorted_skus:
+                qty = grouped_qty[sku]
+                p = prod_map.get(sku) or {}
+                unit_price = int(float(p["price"])) if p.get("price") is not None else fallback_prices.get(sku, 0)
+                prod_name = p.get("name") or fallback_names.get(sku) or sku
+                warranty_m = int(p.get("warranty") or 36)
+                total += unit_price * qty
+                snap = {
+                    "sku": sku,
+                    "name": prod_name,
+                    "unit_price": unit_price,
+                    "allocations": [{"branch": branch_code, "branch_id": branch_id, "qty": qty}],
+                }
+                item_rows_data.append((sku, qty, unit_price, snap))
+                sku_qty_warranty.append((sku, qty, warranty_m))
+
+            execute(
+                cn,
+                """
+                INSERT INTO orders (
+                    branch_id, order_id, customer_id, customer_name, phone, address,
+                    staff_id, order_type, payment_method, order_date_label, status,
+                    total, source, order_metadata, build_photos, client_request_id
+                )
+                VALUES (%s, %s, %s, %s, %s, '', %s, %s, %s, %s, %s, %s, 'pos', %s::jsonb, '[]'::jsonb, %s)
+                """,
+                (
+                    branch_id, order_id, resolved_cid, resolved_name, resolved_phone,
+                    staff_id or "NV-02", order_type or "Bán lẻ", payment_method or "Chuyển khoản",
+                    now_lbl, order_status, total, json.dumps({"channel": "POS"}), req_id,
+                ),
+            )
+            for sku, qty, unit_price, snap in item_rows_data:
+                execute(
+                    cn,
+                    """
+                    INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
+                    VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                    """,
+                    (branch_id, order_id, sku, qty, unit_price, json.dumps(snap)),
+                )
+
+            assigned_serials = _assign_serials_in_tx(cn, branch_id, order_id, sku_qty_warranty, sold_lbl)
+            created_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (branch_id, order_id))
+            order_dict, _ = _load_order_with_details(cn, branch_id, created_row)
+    except ServiceError:
+        raise
+    except psycopg2.OperationalError as exc:
+        raise ServiceError(f"Chi nhánh {branch_code} đang ngoại tuyến, không thể tạo đơn hàng.", 503) from exc
+    except psycopg2.Error as exc:
+        msg = _pg_err_msg(exc)
+        status_code = 409 if ("tồn kho" in msg.lower() or exc.pgcode in ("23505", "P0001")) else 500
+        raise ServiceError(msg, status_code) from exc
+
+    _sync_customer_tiers_from_shards()
+    return {"ok": True, "idempotent": False, "order": order_dict, "serials": assigned_serials}
+
+
+def create_web_order(
+    branch: str,
+    items: List[Dict[str, Any]],
+    customer_id: Optional[str] = None,
+    customer_name: str = "",
+    phone: str = "",
+    email: str = "",
+    address: str = "",
+    raw_address: str = "",
+    payment_method: str = "Thanh toán khi nhận hàng (COD)",
+    promo_code: str = "",
+    client_request_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    primary_branch_id = _resolve_branch_id(branch)
+    primary_code = BRANCH_ID_TO_CODE[primary_branch_id]
+    sorted_skus, grouped_qty, fallback_prices, fallback_names = _normalize_sale_items(items)
+    req_id = str(client_request_id or "").strip() or None
+    if req_id and len(req_id) > 80:
+        raise ServiceError("Mã yêu cầu (clientRequestId) quá dài (tối đa 80 ký tự).", 400)
+
+    resolved_cid, resolved_name, resolved_phone = _resolve_or_create_customer(
+        branch_id=primary_branch_id,
+        customer_id=customer_id,
+        customer_name=customer_name,
+        customer_phone=phone,
+        customer_email=email,
+        customer_address=raw_address or address,
+        customer_tier="Thành viên",
+    )
+
+    now_lbl = _now_label()
+    promo_norm = str(promo_code or "").strip().upper()
+    inproc_lock = _get_request_lock(f"web:{primary_branch_id}:{req_id}") if req_id else None
+
+    def _run_web_checkout() -> Dict[str, Any]:
+        committed_debits: List[Tuple[int, str, int]] = []
+        allocations: Dict[str, List[Dict[str, Any]]] = {sku: [] for sku in sorted_skus}
+        remaining: Dict[str, int] = dict(grouped_qty)
+        order_id = ""
+        prod_map: Dict[str, Dict[str, Any]] = {}
+        subtotal = 0
+        shipping = 0
+        discount = 0
+        total = 0
+        need_cross_branch = False
+
+        # Phase 1: check idempotency & lock primary branch
+        try:
+            with connect_branch(primary_branch_id) as cn:
+                if req_id:
+                    execute(cn, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"web:{primary_branch_id}:{req_id}",))
+                    existing = fetch_one(
+                        cn,
+                        "SELECT * FROM orders WHERE branch_id = %s AND client_request_id = %s",
+                        (primary_branch_id, req_id),
+                    )
+                    if existing:
+                        ord_dict, _ = _load_order_with_details(cn, primary_branch_id, existing)
+                        return {"ok": True, "idempotent": True, "order": ord_dict}
+
+                prod_map = _fetch_products_map(cn, sorted_skus)
+                for sku in sorted_skus:
+                    p = prod_map.get(sku) or {}
+                    up = int(float(p["price"])) if p.get("price") is not None else fallback_prices.get(sku, 0)
+                    subtotal += up * grouped_qty[sku]
+                shipping = 0 if (subtotal == 0 or subtotal >= 5_000_000) else 35_000
+                discount = min(500_000, subtotal) if (subtotal > 0 and promo_norm == "TECHTOYOU500") else 0
+                total = max(0, subtotal + shipping - discount)
+
+                seq_val = fetch_one(cn, "SELECT nextval('seq_order_id') AS v")["v"]
+                order_id = f"DH-WEB-CN{primary_branch_id}-{int(seq_val):06d}"
+
+                # Lock primary branch rows in stable sorted SKU order
+                avail_primary: Dict[str, int] = {}
+                for sku in sorted_skus:
+                    row = fetch_one(
+                        cn,
+                        "SELECT qty FROM branch_inventory WHERE branch_id = %s AND sku = %s FOR UPDATE",
+                        (primary_branch_id, sku),
+                    )
+                    avail_primary[sku] = int(row["qty"]) if row else 0
+
+                if all(avail_primary[sku] >= grouped_qty[sku] for sku in sorted_skus):
+                    # Fast path: single-branch ACID transaction on primary shard
+                    for sku in sorted_skus:
+                        qty = grouped_qty[sku]
+                        execute(cn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (primary_branch_id, sku, qty, order_id))
+                        allocations[sku].append({"branch": primary_code, "branch_id": primary_branch_id, "qty": qty})
+                        remaining[sku] = 0
+
+                    meta = {"channel": "Website", "promoCode": promo_norm, "discount": discount, "shipping": shipping}
+                    execute(
+                        cn,
+                        """
+                        INSERT INTO orders (
+                            branch_id, order_id, customer_id, customer_name, phone, address,
+                            staff_id, order_type, payment_method, order_date_label, status,
+                            total, source, order_metadata, build_photos, client_request_id
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, NULL, 'Website', %s, %s, 'Chờ xác nhận', %s, 'web', %s::jsonb, '[]'::jsonb, %s)
+                        """,
+                        (
+                            primary_branch_id, order_id, resolved_cid, resolved_name, resolved_phone,
+                            address, payment_method or "COD", now_lbl, total, json.dumps(meta), req_id,
+                        ),
+                    )
+                    for sku in sorted_skus:
+                        p = prod_map.get(sku) or {}
+                        up = int(float(p["price"])) if p.get("price") is not None else fallback_prices.get(sku, 0)
+                        pname = p.get("name") or fallback_names.get(sku) or sku
+                        snap = {"sku": sku, "name": pname, "unit_price": up, "allocations": allocations[sku]}
+                        execute(
+                            cn,
+                            """
+                            INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
+                            VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                            """,
+                            (primary_branch_id, order_id, sku, grouped_qty[sku], up, json.dumps(snap)),
+                        )
+                    created_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (primary_branch_id, order_id))
+                    order_dict, _ = _load_order_with_details(cn, primary_branch_id, created_row)
+                    return {"ok": True, "idempotent": False, "order": order_dict}
+                else:
+                    # Cross-branch path: take what primary has and release locks before touching other shards
+                    need_cross_branch = True
+                    primary_takes: List[Tuple[str, int]] = []
+                    for sku in sorted_skus:
+                        take = min(avail_primary[sku], remaining[sku])
+                        if take > 0:
+                            execute(cn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (primary_branch_id, sku, take, order_id))
+                            primary_takes.append((sku, take))
+            if need_cross_branch:
+                for sku, take in primary_takes:
+                    committed_debits.append((primary_branch_id, sku, take))
+                    allocations[sku].append({"branch": primary_code, "branch_id": primary_branch_id, "qty": take})
+                    remaining[sku] -= take
+        except ServiceError:
+            raise
+        except psycopg2.OperationalError as exc:
+            raise ServiceError(f"Chi nhánh {primary_code} đang ngoại tuyến, không thể tạo đơn hàng.", 503) from exc
+        except psycopg2.Error as exc:
+            msg = _pg_err_msg(exc)
+            raise ServiceError(msg, 409) from exc
+
+        # Phase 2 (cross-branch saga): take remaining stock from other branches in deterministic order
+        try:
+            other_nodes = [bn for bn in BRANCH_NODES if bn.branch_id != primary_branch_id]
+            for ob in other_nodes:
+                need_skus = [s for s in sorted_skus if remaining[s] > 0]
+                if not need_skus:
+                    break
+                branch_takes: List[Tuple[str, int]] = []
+                try:
+                    with connect_branch(ob.branch_id) as ocn:
+                        for sku in need_skus:
+                            row = fetch_one(
+                                ocn,
+                                "SELECT qty FROM branch_inventory WHERE branch_id = %s AND sku = %s FOR UPDATE",
+                                (ob.branch_id, sku),
+                            )
+                            avail = int(row["qty"]) if row else 0
+                            take = min(avail, remaining[sku])
+                            if take > 0:
+                                execute(ocn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (ob.branch_id, sku, take, order_id))
+                                branch_takes.append((sku, take))
+                except psycopg2.OperationalError:
+                    # Secondary branch offline; check if remaining branches can cover or fail & compensate below
+                    continue
+                for sku, take in branch_takes:
+                    committed_debits.append((ob.branch_id, sku, take))
+                    allocations[sku].append({"branch": ob.code_id, "branch_id": ob.branch_id, "qty": take})
+                    remaining[sku] -= take
+
+            short_skus = [s for s in sorted_skus if remaining[s] > 0]
+            if short_skus:
+                s0 = short_skus[0]
+                pname = (prod_map.get(s0) or {}).get("name") or fallback_names.get(s0) or s0
+                avail_taken = grouped_qty[s0] - remaining[s0]
+                raise ServiceError(
+                    f'"{pname}" chỉ còn {avail_taken} sản phẩm trong kho toàn chuỗi (không đủ {grouped_qty[s0]})!',
+                    409,
+                )
+
+            # Phase 3: persist order + per-branch allocation snapshots on primary shard
+            with connect_branch(primary_branch_id) as cn:
+                if req_id:
+                    execute(cn, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"web:{primary_branch_id}:{req_id}",))
+                    existing = fetch_one(
+                        cn,
+                        "SELECT * FROM orders WHERE branch_id = %s AND client_request_id = %s",
+                        (primary_branch_id, req_id),
+                    )
+                    if existing:
+                        _compensate_branch_debits(committed_debits, order_id, "duplicate_client_request_id")
+                        ord_dict, _ = _load_order_with_details(cn, primary_branch_id, existing)
+                        return {"ok": True, "idempotent": True, "order": ord_dict}
+
+                meta = {
+                    "channel": "Website",
+                    "promoCode": promo_norm,
+                    "discount": discount,
+                    "shipping": shipping,
+                    "crossBranch": True,
+                }
+                execute(
+                    cn,
+                    """
+                    INSERT INTO orders (
+                        branch_id, order_id, customer_id, customer_name, phone, address,
+                        staff_id, order_type, payment_method, order_date_label, status,
+                        total, source, order_metadata, build_photos, client_request_id
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, NULL, 'Website', %s, %s, 'Chờ xác nhận', %s, 'web', %s::jsonb, '[]'::jsonb, %s)
+                    """,
+                    (
+                        primary_branch_id, order_id, resolved_cid, resolved_name, resolved_phone,
+                        address, payment_method or "COD", now_lbl, total, json.dumps(meta), req_id,
+                    ),
+                )
+                for sku in sorted_skus:
+                    p = prod_map.get(sku) or {}
+                    up = int(float(p["price"])) if p.get("price") is not None else fallback_prices.get(sku, 0)
+                    pname = p.get("name") or fallback_names.get(sku) or sku
+                    snap = {"sku": sku, "name": pname, "unit_price": up, "allocations": allocations[sku]}
+                    execute(
+                        cn,
+                        """
+                        INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
+                        VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                        """,
+                        (primary_branch_id, order_id, sku, grouped_qty[sku], up, json.dumps(snap)),
+                    )
+                created_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (primary_branch_id, order_id))
+                order_dict, _ = _load_order_with_details(cn, primary_branch_id, created_row)
+                return {"ok": True, "idempotent": False, "order": order_dict}
+        except Exception as exc:
+            _compensate_branch_debits(committed_debits, order_id, str(exc))
+            if isinstance(exc, ServiceError):
+                raise
+            if isinstance(exc, psycopg2.Error):
+                raise ServiceError(_pg_err_msg(exc), 409) from exc
+            raise
+
+    if inproc_lock is not None:
+        with inproc_lock:
+            result = _run_web_checkout()
+    else:
+        result = _run_web_checkout()
+
+    _sync_customer_tiers_from_shards()
+    updated_customer = None
+    if resolved_cid:
+        try:
+            with connect_hq() as hq:
+                crow = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (resolved_cid,))
+                if crow:
+                    updated_customer = _cust_dict(crow)
+        except Exception:
+            pass
+    if updated_customer:
+        result["customer"] = updated_customer
+    return result
+
+
+def update_order_status(
+    order_id: str,
+    next_status: str,
+    staff_id: Optional[str] = None,
+    branch: Optional[str] = None,
+) -> Dict[str, Any]:
+    allowed = {"Chờ xác nhận", "Đang lắp ráp", "Đang giao 2h", "Hoàn thành"}
+    if next_status not in allowed:
+        raise ServiceError(f"Trạng thái đơn hàng không hợp lệ: {next_status}", 400)
+    branch_id = _locate_order_shard(order_id, branch)
+    sold_lbl = _today_label()
+
+    with connect_branch(branch_id) as cn:
+        order_row = fetch_one(
+            cn,
+            "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s FOR UPDATE",
+            (branch_id, order_id),
+        )
+        if not order_row:
+            raise ServiceError(f"Không tìm thấy đơn hàng {order_id}.", 404)
+        if order_row["status"] == "Đã hủy":
+            raise ServiceError(f"Đơn hàng {order_id} đã hủy, không thể cập nhật trạng thái.", 409)
+
+        items_rows = fetch_all(
+            cn,
+            "SELECT * FROM order_items WHERE branch_id = %s AND order_id = %s ORDER BY sku ASC",
+            (branch_id, order_id),
+        )
+        prod_map = _fetch_products_map(cn, [r["sku"] for r in items_rows])
+        sku_qty_warranty = [
+            (r["sku"], int(r["qty"]), int((prod_map.get(r["sku"]) or {}).get("warranty") or 36))
+            for r in items_rows
+        ]
+        assigned_serials = _assign_serials_in_tx(cn, branch_id, order_id, sku_qty_warranty, sold_lbl)
+
+        execute(
+            cn,
+            """
+            UPDATE orders
+            SET status = %s, staff_id = COALESCE(staff_id, %s)
+            WHERE branch_id = %s AND order_id = %s
+            """,
+            (next_status, staff_id or "NV-02", branch_id, order_id),
+        )
+        updated_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (branch_id, order_id))
+        order_dict, _ = _load_order_with_details(cn, branch_id, updated_row)
+
+    _sync_customer_tiers_from_shards()
+    return {"ok": True, "order": order_dict, "serials": assigned_serials}
+
+
+def cancel_order(order_id: str, branch: Optional[str] = None) -> Dict[str, Any]:
+    primary_branch_id = _locate_order_shard(order_id, branch)
+    remote_restores: Dict[int, Dict[str, int]] = {}
+
+    try:
+        with connect_branch(primary_branch_id) as cn:
+            items_rows = fetch_all(
+                cn,
+                "SELECT sku, qty, item_snapshot FROM order_items WHERE branch_id = %s AND order_id = %s ORDER BY sku ASC",
+                (primary_branch_id, order_id),
+            )
+            for it in items_rows:
+                snap = _safe_json(it.get("item_snapshot"), {})
+                allocs = snap.get("allocations")
+                if isinstance(allocs, list):
+                    for a in allocs:
+                        abid = int(a.get("branch_id") or CODE_TO_BRANCH_ID.get(str(a.get("branch") or ""), 0))
+                        aqty = int(a.get("qty") or 0)
+                        if abid and abid != primary_branch_id and aqty > 0:
+                            bmap = remote_restores.setdefault(abid, {})
+                            bmap[it["sku"]] = bmap.get(it["sku"], 0) + aqty
+
+            # sp_hoan_kho_huy_don locks the order row FOR UPDATE, rejects already-cancelled or completed orders,
+            # restores primary_branch_id's recorded allocation, frees DaBan serials, and marks status = 'Đã hủy'.
+            execute(cn, "CALL sp_hoan_kho_huy_don(%s, %s)", (primary_branch_id, order_id))
+    except psycopg2.Error as exc:
+        raise ServiceError(_pg_err_msg(exc), 409) from exc
+
+    # Restore any cross-branch allocations recorded on the order items
+    for rbid in sorted(remote_restores.keys()):
+        with connect_branch(rbid) as rcn:
+            for sku in sorted(remote_restores[rbid].keys()):
+                qty = remote_restores[rbid][sku]
+                execute(
+                    rcn,
+                    """
+                    INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                    VALUES (%s, %s, %s, NOW())
+                    ON CONFLICT (branch_id, sku) DO UPDATE SET
+                      qty = branch_inventory.qty + EXCLUDED.qty,
+                      updated_at = NOW()
+                    """,
+                    (rbid, sku, qty),
+                )
+                execute(
+                    rcn,
+                    """
+                    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+                    VALUES (%s, 'branch_inventory', %s, 'SP_CANCEL_ORDER_REMOTE', %s::jsonb)
+                    """,
+                    (rbid, sku, json.dumps({"qty": qty, "order_id": order_id})),
+                )
+            execute(
+                rcn,
+                """
+                UPDATE serials
+                SET status = 'TrongKho', order_id = NULL, sold_date = NULL, warranty_end = NULL
+                WHERE branch_id = %s AND order_id = %s AND status = 'DaBan'
+                """,
+                (rbid, order_id),
+            )
+
+    _sync_customer_tiers_from_shards()
+    return {
+        "ok": True,
+        "orderId": order_id,
+        "branch": BRANCH_ID_TO_CODE[primary_branch_id],
+        "status": "Đã hủy",
+    }
+
+
+def update_order_photos(order_id: str, build_photos: List[str], branch: Optional[str] = None) -> Dict[str, Any]:
+    branch_id = _locate_order_shard(order_id, branch)
+    photos = [str(u) for u in (build_photos or []) if u][:6]
+    with connect_branch(branch_id) as cn:
+        execute(
+            cn,
+            "UPDATE orders SET build_photos = %s::jsonb WHERE branch_id = %s AND order_id = %s",
+            (json.dumps(photos), branch_id, order_id),
+        )
+    return {"ok": True, "orderId": order_id, "buildPhotos": photos}
+
+
+def import_stock_from_supplier(
+    branch: str,
+    supplier_id: str,
+    sku: str,
+    qty: int,
+    cost: float,
+    staff_id: str = "NV-01",
+    note: str = "Nhập bổ sung kho",
+) -> Dict[str, Any]:
+    branch_id = _resolve_branch_id(branch)
+    sku_clean = str(sku or "").strip()
+    if not sku_clean:
+        raise ServiceError("Thiếu mã SKU cần nhập kho.", 400)
+    qty_int = int(qty or 0)
+    if qty_int <= 0:
+        raise ServiceError("Số lượng nhập kho phải lớn hơn 0.", 400)
+    cost_val = max(0, int(float(cost or 0)))
+    now_lbl = _now_label()
+
+    with connect_branch(branch_id) as cn:
+        po_seq = fetch_one(cn, "SELECT nextval('seq_po_id') AS v")["v"]
+        po_id = f"PN-2611-CN{branch_id}-{int(po_seq):04d}"
+
+        execute(
+            cn,
+            """
+            INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (branch_id, sku) DO UPDATE SET
+              qty = branch_inventory.qty + EXCLUDED.qty,
+              updated_at = NOW()
+            """,
+            (branch_id, sku_clean, qty_int),
+        )
+
+        prefix = re.sub(r"[^A-Za-z0-9]", "", sku_clean)[:6].upper() or "SKU"
+        created_serials: List[str] = []
+        for _ in range(qty_int):
+            sn_seq = fetch_one(cn, "SELECT nextval('seq_serial_id') AS v")["v"]
+            sn = f"SN-{prefix}-CN{branch_id}-{int(sn_seq):06d}"
+            execute(
+                cn,
+                """
+                INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                VALUES (%s, %s, %s, 'TrongKho', %s, NULL, NULL, NULL)
+                """,
+                (branch_id, sn, sku_clean, po_id),
+            )
+            created_serials.append(sn)
+
+        po_items = [{"sku": sku_clean, "qty": qty_int, "cost": cost_val}]
+        execute(
+            cn,
+            """
+            INSERT INTO purchase_orders (branch_id, po_id, supplier_id, staff_id, po_date_label, note, items)
+            VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
+            """,
+            (branch_id, po_id, supplier_id, staff_id or "NV-01", now_lbl, note or "Nhập bổ sung kho", json.dumps(po_items)),
+        )
+        execute(
+            cn,
+            """
+            INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+            VALUES (%s, 'branch_inventory', %s, 'SP_IMPORT_STOCK', %s::jsonb)
+            """,
+            (branch_id, sku_clean, json.dumps({"po_id": po_id, "qty": qty_int, "supplier_id": supplier_id})),
+        )
+
+    return {
+        "ok": True,
+        "purchaseOrder": {
+            "id": po_id,
+            "branch": BRANCH_ID_TO_CODE[branch_id],
+            "supplierId": supplier_id,
+            "staffId": staff_id or "NV-01",
+            "date": now_lbl,
+            "note": note or "Nhập bổ sung kho",
+            "items": po_items,
+        },
+        "serials": created_serials,
+    }
+
+
+def create_stock_transfer(
+    from_branch: str,
+    to_branch: str,
+    sku: str,
+    qty: int,
+    init_status: str = "Đang vận chuyển",
+) -> Dict[str, Any]:
+    from_id = _resolve_branch_id(from_branch)
+    to_id = _resolve_branch_id(to_branch)
+    if from_id == to_id:
+        raise ServiceError("Chi nhánh xuất và nhận phải khác nhau!", 400)
+    sku_clean = str(sku or "").strip()
+    if not sku_clean:
+        raise ServiceError("Thiếu mã SKU điều chuyển.", 400)
+    qty_int = int(qty or 0)
+    if qty_int <= 0:
+        raise ServiceError("Số lượng điều chuyển phải lớn hơn 0.", 400)
+    status_val = "Đã nhập kho" if init_status == "Đã nhập kho" else "Đang vận chuyển"
+
+    try:
+        with connect_hq() as hq:
+            seq_val = fetch_one(hq, "SELECT nextval('seq_transfer_id') AS v")["v"]
+            transfer_id = f"DC-CN{from_id}-{int(seq_val):06d}"
+    except Exception as exc:
+        raise ServiceError("pg-hq đang ngoại tuyến, không thể tạo phiếu điều chuyển liên chi nhánh.", 503) from exc
+
+    moved_serial_rows: List[Dict[str, Any]] = []
+    # Step 1: atomically decrement source shard & mark/detach serials
+    try:
+        with connect_branch(from_id) as fcn:
+            execute(fcn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (from_id, sku_clean, qty_int, transfer_id))
+            sr_rows = fetch_all(
+                fcn,
+                """
+                SELECT serial_number, sku, purchase_id FROM serials
+                WHERE branch_id = %s AND sku = %s AND status = 'TrongKho'
+                ORDER BY serial_number ASC
+                LIMIT %s
+                FOR UPDATE SKIP LOCKED
+                """,
+                (from_id, sku_clean, qty_int),
+            )
+            moved_serial_rows = sr_rows
+            if sr_rows:
+                sns = [r["serial_number"] for r in sr_rows]
+                if status_val == "Đã nhập kho":
+                    execute(fcn, "DELETE FROM serials WHERE branch_id = %s AND serial_number = ANY(%s)", (from_id, sns))
+                else:
+                    execute(fcn, "UPDATE serials SET status = 'DangChuyen' WHERE branch_id = %s AND serial_number = ANY(%s)", (from_id, sns))
+    except psycopg2.Error as exc:
+        raise ServiceError(_pg_err_msg(exc), 409) from exc
+
+    dest_credited = False
+    try:
+        # Step 2: if immediate receive, credit destination shard
+        if status_val == "Đã nhập kho":
+            with connect_branch(to_id) as tcn:
+                execute(
+                    tcn,
+                    """
+                    INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                    VALUES (%s, %s, %s, NOW())
+                    ON CONFLICT (branch_id, sku) DO UPDATE SET
+                      qty = branch_inventory.qty + EXCLUDED.qty,
+                      updated_at = NOW()
+                    """,
+                    (to_id, sku_clean, qty_int),
+                )
+                for sr in moved_serial_rows:
+                    execute(
+                        tcn,
+                        """
+                        INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                        VALUES (%s, %s, %s, 'TrongKho', %s, NULL, NULL, NULL)
+                        ON CONFLICT (branch_id, serial_number) DO UPDATE SET status = 'TrongKho'
+                        """,
+                        (to_id, sr["serial_number"], sr["sku"], sr.get("purchase_id")),
+                    )
+            dest_credited = True
+
+        # Step 3: record transfer on pg-hq
+        with connect_hq() as hq:
+            execute(
+                hq,
+                "CALL sp_dieu_chuyen_kho(%s, %s, %s, %s, %s, %s, %s)",
+                (transfer_id, from_id, to_id, sku_clean, qty_int, "Vừa xong", status_val),
+            )
+    except Exception as exc:
+        # Compensate shards if a later step failed
+        if dest_credited:
+            try:
+                with connect_branch(to_id) as tcn:
+                    execute(
+                        tcn,
+                        "UPDATE branch_inventory SET qty = GREATEST(0, qty - %s), updated_at = NOW() WHERE branch_id = %s AND sku = %s",
+                        (qty_int, to_id, sku_clean),
+                    )
+                    if moved_serial_rows:
+                        execute(tcn, "DELETE FROM serials WHERE branch_id = %s AND serial_number = ANY(%s)", (to_id, [r["serial_number"] for r in moved_serial_rows]))
+            except Exception:
+                pass
+        try:
+            with connect_branch(from_id) as fcn:
+                execute(
+                    fcn,
+                    """
+                    INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                    VALUES (%s, %s, %s, NOW())
+                    ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty, updated_at = NOW()
+                    """,
+                    (from_id, sku_clean, qty_int),
+                )
+                for sr in moved_serial_rows:
+                    execute(
+                        fcn,
+                        """
+                        INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                        VALUES (%s, %s, %s, 'TrongKho', %s, NULL, NULL, NULL)
+                        ON CONFLICT (branch_id, serial_number) DO UPDATE SET status = 'TrongKho'
+                        """,
+                        (from_id, sr["serial_number"], sr["sku"], sr.get("purchase_id")),
+                    )
+        except Exception:
+            pass
+        if isinstance(exc, ServiceError):
+            raise
+        raise ServiceError(_pg_err_msg(exc), 500) from exc
+
+    return {
+        "ok": True,
+        "transfer": {
+            "id": transfer_id,
+            "from": BRANCH_ID_TO_CODE[from_id],
+            "to": BRANCH_ID_TO_CODE[to_id],
+            "sku": sku_clean,
+            "qty": qty_int,
+            "time": "Vừa xong",
+            "status": status_val,
+        },
+    }
+
+
+def receive_stock_transfer(transfer_id: str) -> Dict[str, Any]:
+    with connect_hq() as hq:
+        tr = fetch_one(hq, "SELECT * FROM transfers WHERE transfer_id = %s FOR UPDATE", (transfer_id,))
+        if not tr:
+            raise ServiceError(f"Không tìm thấy phiếu điều chuyển {transfer_id}.", 404)
+        if tr["status"] != "Đang vận chuyển":
+            raise ServiceError(f"Phiếu điều chuyển {transfer_id} đang ở trạng thái '{tr['status']}', không thể xác nhận nhận hàng.", 409)
+
+        from_id = int(tr["from_branch_id"])
+        to_id = int(tr["to_branch_id"])
+        sku = tr["sku"]
+        qty = int(tr["qty"])
+
+        moved_serials: List[Dict[str, Any]] = []
+        with connect_branch(from_id) as fcn:
+            sr_rows = fetch_all(
+                fcn,
+                """
+                SELECT serial_number, sku, purchase_id FROM serials
+                WHERE branch_id = %s AND sku = %s AND status = 'DangChuyen'
+                ORDER BY serial_number ASC
+                LIMIT %s
+                FOR UPDATE SKIP LOCKED
+                """,
+                (from_id, sku, qty),
+            )
+            moved_serials = sr_rows
+            if sr_rows:
+                execute(fcn, "DELETE FROM serials WHERE branch_id = %s AND serial_number = ANY(%s)", (from_id, [r["serial_number"] for r in sr_rows]))
+
+        try:
+            with connect_branch(to_id) as tcn:
+                execute(
+                    tcn,
+                    """
+                    INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                    VALUES (%s, %s, %s, NOW())
+                    ON CONFLICT (branch_id, sku) DO UPDATE SET
+                      qty = branch_inventory.qty + EXCLUDED.qty,
+                      updated_at = NOW()
+                    """,
+                    (to_id, sku, qty),
+                )
+                for sr in moved_serials:
+                    execute(
+                        tcn,
+                        """
+                        INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                        VALUES (%s, %s, %s, 'TrongKho', %s, NULL, NULL, NULL)
+                        ON CONFLICT (branch_id, serial_number) DO UPDATE SET status = 'TrongKho'
+                        """,
+                        (to_id, sr["serial_number"], sr["sku"], sr.get("purchase_id")),
+                    )
+                execute(
+                    tcn,
+                    """
+                    INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+                    VALUES (%s, 'branch_inventory', %s, 'SP_TRANSFER_RECEIVE', %s::jsonb)
+                    """,
+                    (to_id, sku, json.dumps({"transfer_id": transfer_id, "qty": qty})),
+                )
+        except Exception as exc:
+            # Re-insert detached serials on source shard if destination failed
+            if moved_serials:
+                try:
+                    with connect_branch(from_id) as fcn:
+                        for sr in moved_serials:
+                            execute(
+                                fcn,
+                                """
+                                INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+                                VALUES (%s, %s, %s, 'DangChuyen', %s, NULL, NULL, NULL)
+                                ON CONFLICT (branch_id, serial_number) DO UPDATE SET status = 'DangChuyen'
+                                """,
+                                (from_id, sr["serial_number"], sr["sku"], sr.get("purchase_id")),
+                            )
+                except Exception:
+                    pass
+            raise ServiceError(f"Lỗi khi nhập kho đích: {_pg_err_msg(exc)}", 500) from exc
+
+        execute(hq, "UPDATE transfers SET status = 'Đã nhập kho', updated_at = NOW() WHERE transfer_id = %s", (transfer_id,))
+
+    return {
+        "ok": True,
+        "transfer": {
+            "id": transfer_id,
+            "from": BRANCH_ID_TO_CODE[from_id],
+            "to": BRANCH_ID_TO_CODE[to_id],
+            "sku": sku,
+            "qty": qty,
+            "time": tr.get("time_label") or "",
+            "status": "Đã nhập kho",
+        },
+    }
+
+
+def cancel_stock_transfer(transfer_id: str) -> Dict[str, Any]:
+    with connect_hq() as hq:
+        tr = fetch_one(hq, "SELECT * FROM transfers WHERE transfer_id = %s FOR UPDATE", (transfer_id,))
+        if not tr:
+            raise ServiceError(f"Không tìm thấy phiếu điều chuyển {transfer_id}.", 404)
+        if tr["status"] != "Đang vận chuyển":
+            raise ServiceError(f"Phiếu điều chuyển {transfer_id} đang ở trạng thái '{tr['status']}', không thể hủy.", 409)
+
+        from_id = int(tr["from_branch_id"])
+        to_id = int(tr["to_branch_id"])
+        sku = tr["sku"]
+        qty = int(tr["qty"])
+
+        with connect_branch(from_id) as fcn:
+            execute(
+                fcn,
+                """
+                INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (branch_id, sku) DO UPDATE SET
+                  qty = branch_inventory.qty + EXCLUDED.qty,
+                  updated_at = NOW()
+                """,
+                (from_id, sku, qty),
+            )
+            sr_rows = fetch_all(
+                fcn,
+                """
+                SELECT serial_number FROM serials
+                WHERE branch_id = %s AND sku = %s AND status = 'DangChuyen'
+                ORDER BY serial_number ASC
+                LIMIT %s
+                FOR UPDATE SKIP LOCKED
+                """,
+                (from_id, sku, qty),
+            )
+            if sr_rows:
+                execute(
+                    fcn,
+                    "UPDATE serials SET status = 'TrongKho' WHERE branch_id = %s AND serial_number = ANY(%s)",
+                    (from_id, [r["serial_number"] for r in sr_rows]),
+                )
+            execute(
+                fcn,
+                """
+                INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
+                VALUES (%s, 'branch_inventory', %s, 'SP_TRANSFER_CANCEL', %s::jsonb)
+                """,
+                (from_id, sku, json.dumps({"transfer_id": transfer_id, "qty": qty})),
+            )
+
+        execute(hq, "UPDATE transfers SET status = 'Đã hủy', updated_at = NOW() WHERE transfer_id = %s", (transfer_id,))
+
+    return {
+        "ok": True,
+        "transfer": {
+            "id": transfer_id,
+            "from": BRANCH_ID_TO_CODE[from_id],
+            "to": BRANCH_ID_TO_CODE[to_id],
+            "sku": sku,
+            "qty": qty,
+            "time": tr.get("time_label") or "",
+            "status": "Đã hủy",
+        },
+    }
+
+
+def build_pc_template(
+    name: str,
+    segment: str,
+    pc_cat: str,
+    price: int,
+    old_price: Optional[int],
+    image: str,
+    gallery: List[str],
+    chip_specs: List[str],
+    branch: str,
+    build_qty: int,
+    bom: List[Dict[str, Any]],
+    sku: Optional[str] = None,
+) -> Dict[str, Any]:
+    branch_id = _resolve_branch_id(branch)
+    is_editing = bool(sku and str(sku).strip())
+    qty_int = max(0 if is_editing else 1, int(build_qty or 0))
+    clean_bom = [
+        {"sku": str(it.get("sku") or "").strip(), "qty": max(1, int(it.get("qty") or 1))}
+        for it in (bom or [])
+        if it and str(it.get("sku") or "").strip()
+    ]
+
+    if is_editing:
+        pc_sku = str(sku).strip()
+    else:
+        with connect_hq() as hq:
+            seq_val = fetch_one(hq, "SELECT nextval('seq_pc_sku_id') AS v")["v"]
+            pc_sku = f"TTY-PC-{int(seq_val):04d}"
+
+    bom_deducted = False
+    if qty_int > 0:
+        if not clean_bom:
+            raise ServiceError("Vui lòng chọn ít nhất 1 linh kiện BOM để lắp PC.", 400)
+        try:
+            with connect_branch(branch_id) as cn:
+                execute(
+                    cn,
+                    "CALL sp_build_pc_bom(%s, %s, %s, %s::jsonb)",
+                    (branch_id, pc_sku, qty_int, json.dumps(clean_bom)),
+                )
+            bom_deducted = True
+        except psycopg2.Error as exc:
+            raise ServiceError(_pg_err_msg(exc), 409) from exc
+
+        if not is_editing:
+            for ob in BRANCH_NODES:
+                if ob.branch_id != branch_id:
+                    try:
+                        with connect_branch(ob.branch_id) as ocn:
+                            execute(
+                                ocn,
+                                "INSERT INTO branch_inventory (branch_id, sku, qty) VALUES (%s, %s, 0) ON CONFLICT (branch_id, sku) DO NOTHING",
+                                (ob.branch_id, pc_sku),
+                            )
+                    except Exception:
+                        pass
+
+    norm_gallery = [str(u) for u in (gallery or []) if u] or [image or "assets/products/PC-WHITE.jpg"]
+    main_img = image or norm_gallery[0]
+    norm_old_price = int(old_price) if (old_price and int(old_price) > int(price)) else None
+
+    try:
+        with connect_hq() as hq:
+            existing = fetch_one(hq, "SELECT specifications FROM products WHERE sku = %s", (pc_sku,))
+            old_specs = _safe_json((existing or {}).get("specifications"), {})
+            new_specs = {
+                **old_specs,
+                "segment": segment or "PC Gaming",
+                "section": "pc",
+                "pcCat": pc_cat or "i5",
+                "chipSpecs": chip_specs or [],
+                "bom": clean_bom or old_specs.get("bom") or [],
+                "assemblyBranch": BRANCH_ID_TO_CODE[branch_id],
+                "isCustom": True if not is_editing else bool(old_specs.get("isCustom", pc_sku not in BASE_SKU_SET)),
+            }
+            new_media = {"image": main_img, "gallery": norm_gallery}
+            execute(
+                hq,
+                """
+                INSERT INTO products (sku, name, category, brand, price, old_price, warranty, min_stock, image, media, specifications, is_deleted, updated_at)
+                VALUES (%s, %s, 'PC Gaming', 'TechToYou', %s, %s, 36, 3, %s, %s::jsonb, %s::jsonb, FALSE, NOW())
+                ON CONFLICT (sku) DO UPDATE SET
+                  name = EXCLUDED.name, price = EXCLUDED.price, old_price = EXCLUDED.old_price,
+                  image = EXCLUDED.image, media = EXCLUDED.media, specifications = EXCLUDED.specifications,
+                  is_deleted = FALSE, updated_at = NOW()
+                """,
+                (pc_sku, name, int(price), norm_old_price, main_img, json.dumps(new_media), json.dumps(new_specs)),
+            )
+    except Exception as exc:
+        if bom_deducted:
+            # Compensate BOM deduction on branch shard
+            try:
+                with connect_branch(branch_id) as cn:
+                    execute(
+                        cn,
+                        "UPDATE branch_inventory SET qty = GREATEST(0, qty - %s), updated_at = NOW() WHERE branch_id = %s AND sku = %s",
+                        (qty_int, branch_id, pc_sku),
+                    )
+                    for item in sorted(clean_bom, key=lambda x: x["sku"]):
+                        execute(
+                            cn,
+                            """
+                            INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                            VALUES (%s, %s, %s, NOW())
+                            ON CONFLICT (branch_id, sku) DO UPDATE SET qty = branch_inventory.qty + EXCLUDED.qty, updated_at = NOW()
+                            """,
+                            (branch_id, item["sku"], item["qty"] * qty_int),
+                        )
+            except Exception:
+                pass
+        raise ServiceError(f"Không thể lưu cấu hình PC lên pg-hq: {_pg_err_msg(exc)}", 500) from exc
+
+    return {
+        "ok": True,
+        "product": {
+            "sku": pc_sku,
+            "name": name,
+            "category": "PC Gaming",
+            "segment": segment or "PC Gaming",
+            "section": "pc",
+            "pcCat": pc_cat or "i5",
+            "brand": "TechToYou",
+            "price": int(price),
+            "oldPrice": norm_old_price,
+            "warranty": 36,
+            "minStock": 3,
+            "image": main_img,
+            "gallery": norm_gallery,
+            "chipSpecs": chip_specs or [],
+            "bom": clean_bom,
+            "assemblyBranch": BRANCH_ID_TO_CODE[branch_id],
+        },
+        "builtQty": qty_int,
+    }
+
+
+def unpublish_pc_template(sku: str) -> Dict[str, Any]:
+    pc_sku = str(sku or "").strip()
+    if not pc_sku:
+        raise ServiceError("Thiếu mã SKU cấu hình PC.", 400)
+
+    # Check FK references across shards and HQ
+    refs: List[str] = []
+    with connect_hq() as hq:
+        prod = fetch_one(hq, "SELECT sku, specifications FROM products WHERE sku = %s", (pc_sku,))
+        if not prod:
+            raise ServiceError(f"Không tìm thấy cấu hình {pc_sku}.", 404)
+        specs = _safe_json(prod.get("specifications"), {})
+        bom = specs.get("bom") if isinstance(specs.get("bom"), list) else []
+        if fetch_one(hq, "SELECT 1 AS ok FROM transfers WHERE sku = %s LIMIT 1", (pc_sku,)):
+            refs.append("Điều chuyển kho")
+
+    for bn in BRANCH_NODES:
+        with connect_branch(bn.branch_id) as cn:
+            if "Đơn hàng" not in refs and fetch_one(cn, "SELECT 1 AS ok FROM order_items WHERE branch_id = %s AND sku = %s LIMIT 1", (bn.branch_id, pc_sku)):
+                refs.append("Đơn hàng")
+            if "Serial / Bảo hành" not in refs and fetch_one(cn, "SELECT 1 AS ok FROM serials WHERE branch_id = %s AND sku = %s AND status <> 'TrongKho' LIMIT 1", (bn.branch_id, pc_sku)):
+                refs.append("Serial / Bảo hành")
+
+    if refs:
+        raise ServiceError(f"Không thể gỡ {pc_sku} vì đang nằm trong {', '.join(refs)}!", 409)
+
+    # Restore unsold BOM components on every branch shard
+    clean_bom: Dict[str, int] = {}
+    for it in bom:
+        if isinstance(it, dict) and it.get("sku"):
+            csku = str(it["sku"]).strip()
+            clean_bom[csku] = clean_bom.get(csku, 0) + max(1, int(it.get("qty") or 1))
+
+    for bn in BRANCH_NODES:
+        with connect_branch(bn.branch_id) as cn:
+            row = fetch_one(
+                cn,
+                "SELECT qty FROM branch_inventory WHERE branch_id = %s AND sku = %s FOR UPDATE",
+                (bn.branch_id, pc_sku),
+            )
+            rem = int(row["qty"]) if row else 0
+            if rem > 0 and clean_bom:
+                for csku in sorted(clean_bom.keys()):
+                    restore_qty = rem * clean_bom[csku]
+                    execute(
+                        cn,
+                        """
+                        INSERT INTO branch_inventory (branch_id, sku, qty, updated_at)
+                        VALUES (%s, %s, %s, NOW())
+                        ON CONFLICT (branch_id, sku) DO UPDATE SET
+                          qty = branch_inventory.qty + EXCLUDED.qty,
+                          updated_at = NOW()
+                        """,
+                        (bn.branch_id, csku, restore_qty),
+                    )
+            execute(cn, "DELETE FROM branch_inventory WHERE branch_id = %s AND sku = %s", (bn.branch_id, pc_sku))
+
+    with connect_hq() as hq:
+        execute(hq, "UPDATE products SET is_deleted = TRUE, updated_at = NOW() WHERE sku = %s", (pc_sku,))
+
+    return {"ok": True, "sku": pc_sku}
+
+
+def add_manual_serial(serial_number: str, sku: str, branch: str) -> Dict[str, Any]:
+    sn = str(serial_number or "").strip().upper()
+    sku_clean = str(sku or "").strip()
+    branch_id = _resolve_branch_id(branch)
+    if not sn or not sku_clean:
+        raise ServiceError("Vui lòng nhập đầy đủ mã Serial và mã SKU.", 400)
+
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                if fetch_one(cn, "SELECT 1 AS ok FROM serials WHERE UPPER(serial_number) = %s", (sn,)):
+                    raise ServiceError(f"Mã Serial {sn} đã tồn tại!", 409)
+        except ServiceError:
+            raise
+        except Exception:
+            pass
+
+    with connect_branch(branch_id) as cn:
+        execute(
+            cn,
+            """
+            INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
+            VALUES (%s, %s, %s, 'TrongKho', NULL, NULL, NULL, NULL)
+            """,
+            (branch_id, sn, sku_clean),
+        )
+    return {
+        "ok": True,
+        "serial": {
+            "serial": sn,
+            "sku": sku_clean,
+            "branch": BRANCH_ID_TO_CODE[branch_id],
+            "status": "TrongKho",
+            "purchaseId": None,
+            "orderId": None,
+            "soldDate": None,
+            "warrantyEnd": None,
+        },
+    }
+
+
+def delete_manual_serial(serial_number: str, branch: Optional[str] = None) -> Dict[str, Any]:
+    sn = str(serial_number or "").strip().upper()
+    candidates: List[int] = []
+    if branch and str(branch).strip().upper() in CODE_TO_BRANCH_ID:
+        candidates.append(CODE_TO_BRANCH_ID[str(branch).strip().upper()])
+    for bn in BRANCH_NODES:
+        if bn.branch_id not in candidates:
+            candidates.append(bn.branch_id)
+
+    for bid in candidates:
+        with connect_branch(bid) as cn:
+            row = fetch_one(cn, "SELECT serial_number, status FROM serials WHERE branch_id = %s AND UPPER(serial_number) = %s FOR UPDATE", (bid, sn))
+            if row:
+                if row["status"] != "TrongKho":
+                    raise ServiceError(f"Chỉ có thể xóa Serial đang ở trạng thái TrongKho (hiện tại: {row['status']}).", 409)
+                execute(cn, "DELETE FROM serials WHERE branch_id = %s AND serial_number = %s", (bid, row["serial_number"]))
+                return {"ok": True, "serial": row["serial_number"]}
+
+    raise ServiceError(f"Không tìm thấy Serial {sn}.", 404)
+
 
 

@@ -522,6 +522,46 @@ const _storeHydrateListeners = [];
 let _storeSyncChain = Promise.resolve();
 window.__techcoreBackendOnline = false;
 
+function genStoreRequestId(prefix = 'web') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function trackStorePendingOp(promise) {
+  const prev = window.__techcorePendingSync || Promise.resolve();
+  window.__techcorePendingSync = Promise.allSettled([prev, promise]);
+  return promise;
+}
+
+async function callStoreBackendApi(url, options = {}) {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+    return { offline: true };
+  }
+  try {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
+    });
+    window.__techcoreBackendOnline = true;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: data.detail || data.message || `Lỗi máy chủ (HTTP ${res.status})`
+      };
+    }
+    return { ok: true, data };
+  } catch (_) {
+    if (!window.__techcoreBackendOnline) {
+      return { offline: true };
+    }
+    return { ok: false, status: 0, error: 'Không kết nối được tới máy chủ. Đơn hàng chưa được tạo!' };
+  }
+}
+
 function onBridgeHydrated(fn) {
   if (typeof fn === 'function') _storeHydrateListeners.push(fn);
 }
@@ -558,9 +598,10 @@ function saveBridge(data, options = {}) {
     const merged = { ...existing, ...data };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     if (!options.skipRemote) {
-      syncStoreToBackend(merged);
+      return syncStoreToBackend(merged);
     }
   } catch (_) {}
+  return Promise.resolve();
 }
 
 function hydrateStoreFromBackend(forceRefresh = false) {
@@ -578,7 +619,18 @@ function hydrateStoreFromBackend(forceRefresh = false) {
         ...bridge,
         inventory: remote.inventory && Object.keys(remote.inventory).length ? remote.inventory : bridge.inventory,
         customers: Array.isArray(remote.customers) && remote.customers.length
-          ? [...bridge.customers.filter(lc => !remote.customers.some(rc => rc.id === lc.id)), ...remote.customers.map(rc => (sessId && rc.id === sessId && bridge.customers.find(lc => lc.id === sessId)) || rc)]
+          ? [
+              ...bridge.customers.filter(lc => !remote.customers.some(rc => rc.id === lc.id)),
+              ...remote.customers.map(rc => {
+                if (sessId && rc.id === sessId) {
+                  const localMatch = bridge.customers.find(lc => lc.id === sessId);
+                  if (localMatch) {
+                    return { ...localMatch, ...rc, tier: rc.tier || localMatch.tier };
+                  }
+                }
+                return rc;
+              })
+            ]
           : bridge.customers,
         webOrders: Array.isArray(remote.webOrders) ? remote.webOrders : bridge.webOrders,
         customProducts: Array.isArray(remote.customProducts) ? remote.customProducts : bridge.customProducts,

@@ -393,50 +393,143 @@ function applySidebarPermissions() {
   }
 }
 
-function advanceOrderStatus(oid, nextStatus) {
-  const o = ORDERS.find(x => x.id === oid);
-  if (!o) return;
-  o.items.forEach(it => {
-    const prod = findProduct(it.sku);
-    const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
-    const already = SERIALS.filter(s => s.orderId === o.id && s.sku === it.sku && s.status !== 'TrongKho').length;
-    let assigned = already;
-    for (const s of SERIALS) {
-      if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
-        s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
-      }
-    }
-    while (assigned < it.qty) {
-      SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
-      assigned++;
-    }
-  });
-  o.status = nextStatus;
-  if (!o.staffId) o.staffId = 'NV-02';
-  pushToBridge();
+function genClientRequestId(prefix = 'pos') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function cancelOrder(oid) {
+function trackPendingOp(promise) {
+  const prev = window.__techcorePendingSync || Promise.resolve();
+  window.__techcorePendingSync = Promise.allSettled([prev, promise]);
+  return promise;
+}
+
+async function refreshAdminStateFromBackend() {
+  if (!window.location || !window.location.protocol.startsWith('http')) return false;
+  try {
+    const res = await fetch('/api/bridge/state', { cache: 'no-store' });
+    if (!res.ok) return false;
+    const remote = await res.json();
+    if (remote && remote.clusterMode === 'postgres_distributed') {
+      state.backendOnline = true;
+      applyBridgeObject(remote, { preserveActiveRole: true });
+      pushToBridge(null, null, { skipRemote: true });
+      updateDbStatusPill();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function callBackendApi(url, options = {}) {
+  if (!window.location || !window.location.protocol.startsWith('http')) {
+    return { offline: true };
+  }
+  try {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
+    });
+    state.backendOnline = true;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: data.detail || data.message || `Lỗi máy chủ (HTTP ${res.status})`
+      };
+    }
+    return { ok: true, data };
+  } catch (_) {
+    if (!state.backendOnline) {
+      return { offline: true };
+    }
+    return { ok: false, status: 0, error: 'Không kết nối được tới máy chủ. Thao tác chưa được thực hiện!' };
+  }
+}
+
+async function advanceOrderStatus(oid, nextStatus) {
+  const o = ORDERS.find(x => x.id === oid);
+  if (!o) return false;
+  const run = async () => {
+    const res = await callBackendApi(`/api/orders/${encodeURIComponent(oid)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status: nextStatus, staffId: o.staffId || 'NV-02', branch: o.branch })
+    });
+    if (res.offline) {
+      o.items.forEach(it => {
+        const prod = findProduct(it.sku);
+        const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+        const already = SERIALS.filter(s => s.orderId === o.id && s.sku === it.sku && s.status !== 'TrongKho').length;
+        let assigned = already;
+        for (const s of SERIALS) {
+          if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
+            s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+          }
+        }
+        while (assigned < it.qty) {
+          SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
+          assigned++;
+        }
+      });
+      o.status = nextStatus;
+      if (!o.staffId) o.staffId = 'NV-02';
+      pushToBridge();
+      return true;
+    }
+    if (!res.ok) {
+      showToast(res.error || 'Không thể cập nhật trạng thái đơn hàng!', 'error');
+      await refreshAdminStateFromBackend();
+      render();
+      return false;
+    }
+    await refreshAdminStateFromBackend();
+    return true;
+  };
+  return trackPendingOp(run());
+}
+
+async function cancelOrder(oid) {
   if (!canPerform('cancel-order')) {
     showToast('Vai trò hiện tại không có quyền hủy đơn hàng!', 'error');
-    return;
+    return false;
   }
   const o = ORDERS.find(x => x.id === oid);
-  if (!o || o.status === 'Đã hủy' || o.status === 'Hoàn thành') return;
-  o.items.forEach(it => {
-    if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HN01: 0 };
-    INVENTORY[it.sku][o.branch] = (INVENTORY[it.sku][o.branch] || 0) + it.qty;
-    SERIALS.forEach(s => {
-      if (s.orderId === o.id && s.sku === it.sku && s.status === 'DaBan') {
-        s.status = 'TrongKho';
-        s.orderId = null;
-        s.soldDate = null;
-        s.warrantyEnd = null;
-      }
+  if (!o || o.status === 'Đã hủy' || o.status === 'Hoàn thành') return false;
+  const run = async () => {
+    const res = await callBackendApi(`/api/orders/${encodeURIComponent(oid)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ branch: o.branch })
     });
-  });
-  o.status = 'Đã hủy';
-  pushToBridge();
+    if (res.offline) {
+      o.items.forEach(it => {
+        if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HN01: 0 };
+        INVENTORY[it.sku][o.branch] = (INVENTORY[it.sku][o.branch] || 0) + it.qty;
+        SERIALS.forEach(s => {
+          if (s.orderId === o.id && s.sku === it.sku && s.status === 'DaBan') {
+            s.status = 'TrongKho';
+            s.orderId = null;
+            s.soldDate = null;
+            s.warrantyEnd = null;
+          }
+        });
+      });
+      o.status = 'Đã hủy';
+      pushToBridge();
+      return true;
+    }
+    if (!res.ok) {
+      showToast(res.error || 'Không thể hủy đơn hàng!', 'error');
+      await refreshAdminStateFromBackend();
+      render();
+      return false;
+    }
+    await refreshAdminStateFromBackend();
+    return true;
+  };
+  return trackPendingOp(run());
 }
 
 function compressImageFiles(fileList, maxCount = 6) {
@@ -2441,22 +2534,47 @@ function openTransferModal() {
     const initStatus = fd.get('initStatus') || 'Đang vận chuyển';
     const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
     if (from === to) { showToast('Chi nhánh xuất và nhận phải khác nhau!', 'error'); return; }
-    if (getStock(sku, from) < qty) { showToast(`Kho ${branchCode(from)} chỉ còn ${getStock(sku, from)} SP!`, 'error'); return; }
-    INVENTORY[sku][from] -= qty;
-    if (initStatus === 'Đã nhập kho') {
-      INVENTORY[sku][to] = (INVENTORY[sku][to] || 0) + qty;
-    }
-    let moved = 0;
-    for (const s of SERIALS) {
-      if (s.sku === sku && s.branch === from && s.status === 'TrongKho' && moved < qty) {
-        if (initStatus === 'Đã nhập kho') s.branch = to;
-        else s.status = 'DangChuyen';
-        moved++;
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/transfers', {
+          method: 'POST',
+          body: JSON.stringify({ from, to, sku, qty, initStatus })
+        });
+        if (res.offline) {
+          if (getStock(sku, from) < qty) { showToast(`Kho ${branchCode(from)} chỉ còn ${getStock(sku, from)} SP!`, 'error'); return; }
+          INVENTORY[sku][from] -= qty;
+          if (initStatus === 'Đã nhập kho') {
+            INVENTORY[sku][to] = (INVENTORY[sku][to] || 0) + qty;
+          }
+          let moved = 0;
+          for (const s of SERIALS) {
+            if (s.sku === sku && s.branch === from && s.status === 'TrongKho' && moved < qty) {
+              if (initStatus === 'Đã nhập kho') s.branch = to;
+              else s.status = 'DangChuyen';
+              moved++;
+            }
+          }
+          TRANSFERS.unshift({ id: 'DC-1128-' + (TRANSFERS.length + 10), from, to, sku, qty, time: 'Vừa xong', status: initStatus });
+          pushToBridge();
+          closeModal(); render(); showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${initStatus})`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Điều chuyển kho thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          render();
+          return;
+        }
+        await refreshAdminStateFromBackend();
+        closeModal(); render();
+        showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${initStatus})`);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-    }
-    TRANSFERS.unshift({ id: 'DC-1128-' + (TRANSFERS.length + 10), from, to, sku, qty, time: 'Vừa xong', status: initStatus });
-    pushToBridge();
-    closeModal(); render(); showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${initStatus})`);
+    })());
   };
 }
 
@@ -2619,8 +2737,12 @@ function openPOSModal() {
   document.getElementById('pos-find-cust-btn').onclick = runCustomerSearch;
   queryEl.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); runCustomerSearch(); } };
 
+  let posRequestId = genClientRequestId('pos');
+  let posSubmitting = false;
+
   document.getElementById('pos-form').onsubmit = (e) => {
     e.preventDefault();
+    if (posSubmitting) return;
     const fd = new FormData(e.target);
     const branch = fd.get('branch');
 
@@ -2628,65 +2750,113 @@ function openPOSModal() {
     for (const ln of posLines) {
       groupedQty[ln.sku] = (groupedQty[ln.sku] || 0) + Math.max(1, parseInt(ln.qty, 10) || 1);
     }
-    for (const [sku, qty] of Object.entries(groupedQty)) {
-      const avail = getStock(sku, branch);
-      if (avail < qty) {
-        showToast(`Kho ${branchCode(branch)} chỉ còn ${avail} ${sku} (không đủ ${qty})!`, 'error');
-        return;
-      }
-    }
 
-    let customerId = selectedCustomerId;
     const custName = fd.get('custName').trim();
     const custPhone = fd.get('custPhone').trim();
     const custEmail = fd.get('custEmail').trim() || '-';
     const custTier = fd.get('custTier');
+    const orderType = fd.get('orderType');
+    const paymentMethod = fd.get('paymentMethod');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    posSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
 
-    if (!customerId) {
-      const ex = CUSTOMERS.find(c => c.phone.replace(/\s+/g, '') === custPhone.replace(/\s+/g, ''));
-      if (ex) customerId = ex.id;
-      else {
-        customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
-        CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
-      }
-    }
-
-    const newId = 'DH-2611-' + (85 + ORDERS.length);
-    const orderItems = Object.entries(groupedQty).map(([sku, qty]) => {
-      const prod = findProduct(sku);
-      INVENTORY[sku][branch] -= qty;
-      const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
-      let assigned = 0;
-      for (const s of SERIALS) {
-        if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
-          s.status = 'DaBan'; s.orderId = newId; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
-        }
-      }
-      while (assigned < qty) {
-        SERIALS.unshift({
-          serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
-          sku, branch, status: 'DaBan', purchaseId: null, orderId: newId, soldDate: '29/11/2026', warrantyEnd
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/orders/pos', {
+          method: 'POST',
+          body: JSON.stringify({
+            branch,
+            customerId: selectedCustomerId,
+            customerName: custName,
+            customerPhone: custPhone,
+            customerEmail: custEmail === '-' ? '' : custEmail,
+            customerTier: custTier,
+            staffId: 'NV-02',
+            orderType,
+            paymentMethod,
+            items: Object.entries(groupedQty).map(([sku, qty]) => ({
+              sku,
+              qty,
+              price: findProduct(sku)?.price || 0,
+              name: findProduct(sku)?.name || sku
+            })),
+            clientRequestId: posRequestId
+          })
         });
-        assigned++;
-      }
-      return { sku, qty, price: prod.price };
-    });
 
-    ORDERS.unshift({
-      id: newId, branch, customerId, staffId: 'NV-02',
-      orderType: fd.get('orderType'), paymentMethod: fd.get('paymentMethod'),
-      date: 'Vừa xong', status: 'Hoàn thành',
-      items: orderItems
-    });
-    const custObj = findCustomer(customerId);
-    if (custObj && custObj.tier !== 'VIP / Doanh nghiệp') {
-      const totalSpent = ORDERS.filter(o => o.customerId === customerId && o.status !== 'Đã hủy').reduce((s, o) => s + orderTotal(o), 0);
-      const rank = { 'Thành viên': 0, 'Bạc': 1, 'Vàng': 2, 'Kim Cương': 3 };
-      const earned = totalSpent >= 100000000 ? 'Kim Cương' : (totalSpent >= 50000000 ? 'Vàng' : (totalSpent >= 15000000 ? 'Bạc' : 'Thành viên'));
-      if ((rank[earned] || 0) > (rank[custObj.tier] || 0)) custObj.tier = earned;
-    }
-    pushToBridge();
-    closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} (${orderItems.length} dòng SP) cho ${custName}!`);
+        if (res.offline) {
+          for (const [sku, qty] of Object.entries(groupedQty)) {
+            const avail = getStock(sku, branch);
+            if (avail < qty) {
+              showToast(`Kho ${branchCode(branch)} chỉ còn ${avail} ${sku} (không đủ ${qty})!`, 'error');
+              return;
+            }
+          }
+          let customerId = selectedCustomerId;
+          if (!customerId) {
+            const ex = CUSTOMERS.find(c => c.phone.replace(/\s+/g, '') === custPhone.replace(/\s+/g, ''));
+            if (ex) customerId = ex.id;
+            else {
+              customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
+              CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
+            }
+          }
+          const newId = 'DH-2611-' + (85 + ORDERS.length);
+          const orderItems = Object.entries(groupedQty).map(([sku, qty]) => {
+            const prod = findProduct(sku);
+            INVENTORY[sku][branch] -= qty;
+            const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+            let assigned = 0;
+            for (const s of SERIALS) {
+              if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
+                s.status = 'DaBan'; s.orderId = newId; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+              }
+            }
+            while (assigned < qty) {
+              SERIALS.unshift({
+                serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+                sku, branch, status: 'DaBan', purchaseId: null, orderId: newId, soldDate: '29/11/2026', warrantyEnd
+              });
+              assigned++;
+            }
+            return { sku, qty, price: prod.price };
+          });
+          ORDERS.unshift({
+            id: newId, branch, customerId, staffId: 'NV-02',
+            orderType, paymentMethod,
+            date: 'Vừa xong', status: 'Hoàn thành',
+            items: orderItems
+          });
+          const custObj = findCustomer(customerId);
+          if (custObj && custObj.tier !== 'VIP / Doanh nghiệp') {
+            const totalSpent = ORDERS.filter(o => o.customerId === customerId && o.status !== 'Đã hủy').reduce((s, o) => s + orderTotal(o), 0);
+            const rank = { 'Thành viên': 0, 'Bạc': 1, 'Vàng': 2, 'Kim Cương': 3 };
+            const earned = totalSpent >= 100000000 ? 'Kim Cương' : (totalSpent >= 50000000 ? 'Vàng' : (totalSpent >= 15000000 ? 'Bạc' : 'Thành viên'));
+            if ((rank[earned] || 0) > (rank[custObj.tier] || 0)) custObj.tier = earned;
+          }
+          pushToBridge();
+          closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} (${orderItems.length} dòng SP) cho ${custName}!`);
+          return;
+        }
+
+        if (!res.ok) {
+          showToast(res.error || 'Tạo đơn POS thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          renderPosLines();
+          render();
+          return;
+        }
+
+        const created = res.data.order;
+        await refreshAdminStateFromBackend();
+        closeModal(); state.tab = 'orders'; render();
+        showToast(`Đã tạo đơn ${created.id} (${(created.items || []).length} dòng SP) cho ${custName}!`);
+      } finally {
+        posSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    })());
   };
 }
 
@@ -2719,19 +2889,43 @@ function openImportModal() {
     const branch = fd.get('branch'), supplierId = fd.get('supplierId'), sku = fd.get('sku');
     const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
     const cost = Number(fd.get('cost'));
-    const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
 
-    if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HN01: 0 };
-    INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
-    for (let i = 0; i < qty; i++) {
-      SERIALS.unshift({
-        serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
-        sku, branch, status: 'TrongKho', purchaseId: pnId, orderId: null, soldDate: null, warrantyEnd: null
-      });
-    }
-    PURCHASE_ORDERS.unshift({ id: pnId, branch, supplierId, staffId: 'NV-01', date: 'Vừa xong', note: 'Nhập bổ sung kho', items: [{ sku, qty, cost }] });
-    pushToBridge();
-    closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/inventory/import', {
+          method: 'POST',
+          body: JSON.stringify({ branch, supplierId, staffId: 'NV-01', sku, qty, cost, note: 'Nhập bổ sung kho' })
+        });
+        if (res.offline) {
+          const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
+          if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HN01: 0 };
+          INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
+          for (let i = 0; i < qty; i++) {
+            SERIALS.unshift({
+              serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+              sku, branch, status: 'TrongKho', purchaseId: pnId, orderId: null, soldDate: null, warrantyEnd: null
+            });
+          }
+          PURCHASE_ORDERS.unshift({ id: pnId, branch, supplierId, staffId: 'NV-01', date: 'Vừa xong', note: 'Nhập bổ sung kho', items: [{ sku, qty, cost }] });
+          pushToBridge();
+          closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Nhập kho thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          render();
+          return;
+        }
+        const pnId = res.data.purchaseOrder.id;
+        await refreshAdminStateFromBackend();
+        closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    })());
   };
 }
 
@@ -3139,26 +3333,59 @@ function openProductStockModal(sku) {
       e.preventDefault();
       const serialCode = document.getElementById('new-serial-code').value.trim().toUpperCase();
       const branch = new FormData(addSerialForm).get('branch');
-      if (SERIALS.some(x => x.serial.toUpperCase() === serialCode)) {
-        showToast(`Mã Serial ${serialCode} đã tồn tại!`, 'error');
-        return;
-      }
-      SERIALS.unshift({ serial: serialCode, sku, branch, status: 'TrongKho', purchaseId: null, orderId: null, soldDate: null, warrantyEnd: null });
-      pushToBridge();
-      openProductStockModal(sku);
-      showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+      trackPendingOp((async () => {
+        const res = await callBackendApi('/api/serials', {
+          method: 'POST',
+          body: JSON.stringify({ serial: serialCode, sku, branch })
+        });
+        if (res.offline) {
+          if (SERIALS.some(x => x.serial.toUpperCase() === serialCode)) {
+            showToast(`Mã Serial ${serialCode} đã tồn tại!`, 'error');
+            return;
+          }
+          SERIALS.unshift({ serial: serialCode, sku, branch, status: 'TrongKho', purchaseId: null, orderId: null, soldDate: null, warrantyEnd: null });
+          pushToBridge();
+          openProductStockModal(sku);
+          showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Không thể thêm Serial!', 'error');
+          await refreshAdminStateFromBackend();
+          return;
+        }
+        await refreshAdminStateFromBackend();
+        openProductStockModal(sku);
+        showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+      })());
     };
   }
   document.querySelectorAll('[data-del-serial]').forEach(btn => {
     btn.onclick = () => {
       const code = btn.dataset.delSerial;
-      const idx = SERIALS.findIndex(x => x.serial === code && x.status === 'TrongKho');
-      if (idx !== -1) {
-        SERIALS.splice(idx, 1);
-        pushToBridge();
+      const target = SERIALS.find(x => x.serial === code && x.status === 'TrongKho');
+      trackPendingOp((async () => {
+        const qs = target?.branch ? `?branch=${encodeURIComponent(target.branch)}` : '';
+        const res = await callBackendApi(`/api/serials/${encodeURIComponent(code)}${qs}`, { method: 'DELETE' });
+        if (res.offline) {
+          const idx = SERIALS.findIndex(x => x.serial === code && x.status === 'TrongKho');
+          if (idx !== -1) {
+            SERIALS.splice(idx, 1);
+            pushToBridge();
+            openProductStockModal(sku);
+            showToast(`Đã xóa Serial ${code}`);
+          }
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Không thể xóa Serial!', 'error');
+          await refreshAdminStateFromBackend();
+          return;
+        }
+        await refreshAdminStateFromBackend();
         openProductStockModal(sku);
         showToast(`Đã xóa Serial ${code}`);
-      }
+      })());
     };
   });
 
@@ -3336,52 +3563,92 @@ function openOrderDetailModal(oid) {
   }
   const buildUpload = document.getElementById('order-build-upload');
   if (buildUpload) {
-    buildUpload.onchange = async (e) => {
-      const uploaded = await uploadMediaToMinio(e.target.files, {
-        entityType: 'order',
-        entityId: o.id,
-        branch: o.branch,
-        tags: ['build-pc', 'ban-giao'],
-        caption: `Ảnh Build PC đơn ${o.id}`
-      });
-      if (!uploaded.urls.length) return;
-      o.buildPhotos = [...buildPhotos, ...uploaded.urls].slice(0, 6);
-      pushToBridge();
-      render();
-      openOrderDetailModal(oid);
-      showToast(uploaded.dedupCount > 0
-        ? `Đã gắn ${uploaded.urls.length} ảnh Build PC (SHA-256 chống trùng lặp ${uploaded.dedupCount} ảnh trên MinIO)!`
-        : `Đã lưu ${uploaded.urls.length} ảnh Build PC lên MinIO S3 cho đơn ${o.id}!`);
+    buildUpload.onchange = (e) => {
+      trackPendingOp((async () => {
+        const uploaded = await uploadMediaToMinio(e.target.files, {
+          entityType: 'order',
+          entityId: o.id,
+          branch: o.branch,
+          tags: ['build-pc', 'ban-giao'],
+          caption: `Ảnh Build PC đơn ${o.id}`
+        });
+        if (!uploaded.urls.length) return;
+        const nextPhotos = [...buildPhotos, ...uploaded.urls].slice(0, 6);
+        const res = await callBackendApi(`/api/orders/${encodeURIComponent(o.id)}/photos`, {
+          method: 'PUT',
+          body: JSON.stringify({ buildPhotos: nextPhotos, branch: o.branch })
+        });
+        if (res.offline) {
+          o.buildPhotos = nextPhotos;
+          pushToBridge();
+        } else if (!res.ok) {
+          showToast(res.error || 'Không thể lưu ảnh Build PC!', 'error');
+          return;
+        } else {
+          await refreshAdminStateFromBackend();
+        }
+        render();
+        openOrderDetailModal(oid);
+        showToast(uploaded.dedupCount > 0
+          ? `Đã gắn ${uploaded.urls.length} ảnh Build PC (SHA-256 chống trùng lặp ${uploaded.dedupCount} ảnh trên MinIO)!`
+          : `Đã lưu ${uploaded.urls.length} ảnh Build PC lên MinIO S3 cho đơn ${o.id}!`);
+      })());
     };
   }
   document.querySelectorAll('[data-del-build-photo]').forEach(btn => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.delBuildPhoto);
-      o.buildPhotos = buildPhotos.filter((_, i) => i !== idx);
-      pushToBridge();
-      render();
-      openOrderDetailModal(oid);
+      const nextPhotos = buildPhotos.filter((_, i) => i !== idx);
+      trackPendingOp((async () => {
+        const res = await callBackendApi(`/api/orders/${encodeURIComponent(o.id)}/photos`, {
+          method: 'PUT',
+          body: JSON.stringify({ buildPhotos: nextPhotos, branch: o.branch })
+        });
+        if (res.offline) {
+          o.buildPhotos = nextPhotos;
+          pushToBridge();
+        } else if (!res.ok) {
+          showToast(res.error || 'Không thể xóa ảnh!', 'error');
+          return;
+        } else {
+          await refreshAdminStateFromBackend();
+        }
+        render();
+        openOrderDetailModal(oid);
+      })());
     };
   });
   const cancelBtn = document.getElementById('cancel-web-order-btn');
   if (cancelBtn) {
     cancelBtn.onclick = () => {
-      cancelOrder(o.id);
-      closeModal(); render(); showToast(`Đã hủy đơn ${o.id} và hoàn trả tồn kho chi nhánh!`, 'warning');
+      trackPendingOp((async () => {
+        const ok = await cancelOrder(o.id);
+        if (ok) {
+          closeModal(); render(); showToast(`Đã hủy đơn ${o.id} và hoàn trả tồn kho chi nhánh!`, 'warning');
+        }
+      })());
     };
   }
   const shipBtn = document.getElementById('ship-web-order-btn');
   if (shipBtn) {
     shipBtn.onclick = () => {
-      advanceOrderStatus(o.id, 'Đang giao 2h');
-      closeModal(); render(); showToast(`Đã xác nhận đơn ${o.id} — đang giao hỏa tốc 2h!`);
+      trackPendingOp((async () => {
+        const ok = await advanceOrderStatus(o.id, 'Đang giao 2h');
+        if (ok) {
+          closeModal(); render(); showToast(`Đã xác nhận đơn ${o.id} — đang giao hỏa tốc 2h!`);
+        }
+      })());
     };
   }
   const approveBtn = document.getElementById('approve-web-order-btn');
   if (approveBtn) {
     approveBtn.onclick = () => {
-      advanceOrderStatus(o.id, 'Hoàn thành');
-      closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
+      trackPendingOp((async () => {
+        const ok = await advanceOrderStatus(o.id, 'Hoàn thành');
+        if (ok) {
+          closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
+        }
+      })());
     };
   }
 }
@@ -3587,36 +3854,78 @@ function bindViewEvents() {
   document.querySelectorAll('.complete-transfer-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('transfer-stock')) { showToast('Không có quyền xác nhận điều chuyển!', 'error'); return; }
-      const t = TRANSFERS.find(x => x.id === btn.dataset.tid);
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
       if (!t || t.status !== 'Đang vận chuyển') return;
-      if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HN01: 0 };
-      INVENTORY[t.sku][t.to] = (INVENTORY[t.sku][t.to] || 0) + t.qty;
-      let moved = 0;
-      for (const s of SERIALS) {
-        if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && moved < t.qty) {
-          s.status = 'TrongKho'; s.branch = t.to; moved++;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/receive`, { method: 'POST' });
+          if (res.offline) {
+            if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HN01: 0 };
+            INVENTORY[t.sku][t.to] = (INVENTORY[t.sku][t.to] || 0) + t.qty;
+            let moved = 0;
+            for (const s of SERIALS) {
+              if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && moved < t.qty) {
+                s.status = 'TrongKho'; s.branch = t.to; moved++;
+              }
+            }
+            t.status = 'Đã nhập kho';
+            pushToBridge(); render();
+            showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || 'Không thể xác nhận nhận hàng!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+        } finally {
+          btn.disabled = false;
         }
-      }
-      t.status = 'Đã nhập kho';
-      pushToBridge(); render();
-      showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+      })());
     };
   });
   document.querySelectorAll('.cancel-transfer-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('transfer-stock')) { showToast('Không có quyền hủy điều chuyển!', 'error'); return; }
-      const t = TRANSFERS.find(x => x.id === btn.dataset.tid);
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
       if (!t || t.status !== 'Đang vận chuyển') return;
-      INVENTORY[t.sku][t.from] = (INVENTORY[t.sku][t.from] || 0) + t.qty;
-      let restored = 0;
-      for (const s of SERIALS) {
-        if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && restored < t.qty) {
-          s.status = 'TrongKho'; restored++;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/cancel`, { method: 'POST' });
+          if (res.offline) {
+            INVENTORY[t.sku][t.from] = (INVENTORY[t.sku][t.from] || 0) + t.qty;
+            let restored = 0;
+            for (const s of SERIALS) {
+              if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && restored < t.qty) {
+                s.status = 'TrongKho'; restored++;
+              }
+            }
+            t.status = 'Đã hủy';
+            pushToBridge(); render();
+            showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || 'Không thể hủy phiếu điều chuyển!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+        } finally {
+          btn.disabled = false;
         }
-      }
-      t.status = 'Đã hủy';
-      pushToBridge(); render();
-      showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+      })());
     };
   });
 
@@ -3682,25 +3991,52 @@ function bindViewEvents() {
   document.querySelectorAll('.quick-confirm-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('cancel-order')) { showToast('Không có quyền xác nhận đơn hàng!', 'error'); return; }
-      advanceOrderStatus(btn.dataset.oid, 'Đang giao 2h');
-      render();
-      showToast(`Đã xác nhận đơn ${btn.dataset.oid} — chuyển sang Đang giao 2h!`);
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await advanceOrderStatus(btn.dataset.oid, 'Đang giao 2h');
+          if (ok) {
+            render();
+            showToast(`Đã xác nhận đơn ${btn.dataset.oid} — chuyển sang Đang giao 2h!`);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.quick-complete-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('cancel-order')) { showToast('Không có quyền hoàn tất đơn hàng!', 'error'); return; }
-      advanceOrderStatus(btn.dataset.oid, 'Hoàn thành');
-      render();
-      showToast(`Đã hoàn tất đơn hàng ${btn.dataset.oid}!`);
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await advanceOrderStatus(btn.dataset.oid, 'Hoàn thành');
+          if (ok) {
+            render();
+            showToast(`Đã hoàn tất đơn hàng ${btn.dataset.oid}!`);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.cancel-order-btn').forEach(btn => {
     btn.onclick = () => {
       const oid = btn.dataset.oid;
-      cancelOrder(oid);
-      render();
-      showToast(`Đã hủy đơn ${oid} và hoàn trả tồn kho chi nhánh!`, 'warning');
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await cancelOrder(oid);
+          if (ok) {
+            render();
+            showToast(`Đã hủy đơn ${oid} và hoàn trả tồn kho chi nhánh!`, 'warning');
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.view-order-btn').forEach(btn => {
@@ -3892,73 +4228,108 @@ function bindViewEvents() {
       const cpuL = d.cpu.toLowerCase();
       const pcCat = (cpuL.includes('ryzen') || cpuL.includes('amd') || /^r[579]\b/i.test(d.cpu)) ? 'ryzen'
         : (cpuL.includes('i7') || cpuL.includes('i9') || cpuL.includes('ultra')) ? 'i7' : 'i5';
+      const editingSku = state.editingTplSku;
+      const extraUnits = editingSku ? Math.max(0, parseInt(d.extraQty, 10) || 0) : Math.max(1, parseInt(d.buildQty, 10) || 1);
+      const gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
+      const submitBtn = document.getElementById('tpl-publish-btn');
+      if (submitBtn) submitBtn.disabled = true;
 
-      if (state.editingTplSku) {
-        const existing = findProduct(state.editingTplSku);
-        if (existing) {
-          const extraUnits = Math.max(0, parseInt(d.extraQty, 10) || 0);
-          if (extraUnits > 0) {
-            const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
-            if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
-            if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HN01: 0 };
-            INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi('/api/pc-templates/build', {
+            method: 'POST',
+            body: JSON.stringify({
+              sku: editingSku || null,
+              name: d.name,
+              segment: d.segment,
+              pcCat,
+              price: d.price,
+              oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
+              image: d.image,
+              gallery,
+              chipSpecs: [d.cpu, d.vga, d.ram, d.ssd],
+              branch: brId,
+              buildQty: extraUnits,
+              bom
+            })
+          });
+
+          if (res.offline) {
+            if (editingSku) {
+              const existing = findProduct(editingSku);
+              if (existing) {
+                if (extraUnits > 0) {
+                  const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
+                  if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
+                  if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HN01: 0 };
+                  INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
+                }
+                existing.name = d.name;
+                existing.segment = d.segment;
+                existing.pcCat = pcCat;
+                existing.price = d.price;
+                existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
+                existing.image = d.image;
+                existing.gallery = gallery;
+                existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
+                if (bom.length) existing.bom = bom;
+                existing.assemblyBranch = brId;
+                state.editingTplSku = null;
+                state.tplDraft.extraQty = 0;
+                pushToBridge();
+                render();
+                showToast(extraUnits > 0
+                  ? `Đã lắp thêm ${extraUnits} bộ ${editingSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
+                  : `Đã cập nhật cấu hình ${editingSku} lên Storefront!`);
+                return;
+              }
+              state.editingTplSku = null;
+            }
+            const resBom = deductBomInventory(bom, brId, extraUnits);
+            if (!resBom.ok) {
+              showToast(resBom.message, 'error');
+              return;
+            }
+            let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+            while (findProduct(sku)) sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+            const prod = {
+              sku, name: d.name, category: 'PC Gaming', segment: d.segment, section: 'pc', pcCat,
+              brand: 'TechToYou', price: d.price, oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
+              warranty: 36, minStock: 3, image: d.image, gallery,
+              chipSpecs: [d.cpu, d.vga, d.ram, d.ssd], bom, assemblyBranch: brId
+            };
+            PRODUCTS.unshift(prod);
+            INVENTORY[sku] = { HCM01: 0, HN01: 0 };
+            INVENTORY[sku][brId] = extraUnits;
+            pushToBridge(prod);
+            render();
+            showToast(`Đã lắp ${extraUnits} bộ ${d.name} (${sku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+            return;
           }
-          existing.name = d.name;
-          existing.segment = d.segment;
-          existing.pcCat = pcCat;
-          existing.price = d.price;
-          existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
-          existing.image = d.image;
-          existing.gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
-          existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
-          if (bom.length) existing.bom = bom;
-          existing.assemblyBranch = brId;
-          const editSku = state.editingTplSku;
+
+          if (!res.ok) {
+            showToast(res.error || 'Không thể đăng cấu hình PC mẫu!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+
+          const savedSku = res.data.product.sku;
           state.editingTplSku = null;
           state.tplDraft.extraQty = 0;
-          pushToBridge();
+          await refreshAdminStateFromBackend();
           render();
-          showToast(extraUnits > 0
-            ? `Đã lắp thêm ${extraUnits} bộ ${editSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
-            : `Đã cập nhật cấu hình ${editSku} lên Storefront!`);
-          return;
+          if (editingSku) {
+            showToast(extraUnits > 0
+              ? `Đã lắp thêm ${extraUnits} bộ ${savedSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
+              : `Đã cập nhật cấu hình ${savedSku} lên Storefront!`);
+          } else {
+            showToast(`Đã lắp ${extraUnits} bộ ${d.name} (${savedSku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-        state.editingTplSku = null;
-      }
-
-      const buildQty = Math.max(1, parseInt(d.buildQty, 10) || 1);
-      const resBom = deductBomInventory(bom, brId, buildQty);
-      if (!resBom.ok) {
-        showToast(resBom.message, 'error');
-        return;
-      }
-
-      let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
-      while (findProduct(sku)) sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
-      const prod = {
-        sku,
-        name: d.name,
-        category: 'PC Gaming',
-        segment: d.segment,
-        section: 'pc',
-        pcCat,
-        brand: 'TechToYou',
-        price: d.price,
-        oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
-        warranty: 36,
-        minStock: 3,
-        image: d.image,
-        gallery: Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image],
-        chipSpecs: [d.cpu, d.vga, d.ram, d.ssd],
-        bom,
-        assemblyBranch: brId
-      };
-      PRODUCTS.unshift(prod);
-      INVENTORY[sku] = { HCM01: 0, HN01: 0 };
-      INVENTORY[sku][brId] = buildQty;
-      pushToBridge(prod);
-      render();
-      showToast(`Đã lắp ${buildQty} bộ ${d.name} (${sku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+      })());
     };
   }
   document.querySelectorAll('.edit-tpl-btn').forEach(btn => {
@@ -3995,34 +4366,54 @@ function bindViewEvents() {
   document.querySelectorAll('.del-tpl-btn').forEach(btn => {
     btn.onclick = () => {
       const sku = btn.dataset.delTpl;
-      const refs = getProductRefs(sku);
-      if (refs.length > 0) {
-        showToast(`Không thể gỡ ${sku} vì đang nằm trong ${refs.join(', ')}!`, 'error');
-        return;
-      }
-      const idx = PRODUCTS.findIndex(p => p.sku === sku);
-      if (idx !== -1) {
-        const prod = PRODUCTS[idx];
-        // Restore unsold BOM components back into branch inventory when unpublishing
-        if (Array.isArray(prod.bom) && INVENTORY[sku]) {
-          BRANCHES.forEach(b => {
-            const rem = INVENTORY[sku][b.id] || 0;
-            if (rem > 0) {
-              prod.bom.forEach(it => {
-                if (it.sku && INVENTORY[it.sku]) {
-                  INVENTORY[it.sku][b.id] = (INVENTORY[it.sku][b.id] || 0) + rem * Math.max(1, Number(it.qty) || 1);
-                }
-              });
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/pc-templates/${encodeURIComponent(sku)}/unpublish`, { method: 'POST' });
+          if (res.offline) {
+            const refs = getProductRefs(sku);
+            if (refs.length > 0) {
+              showToast(`Không thể gỡ ${sku} vì đang nằm trong ${refs.join(', ')}!`, 'error');
+              return;
             }
-          });
+            const idx = PRODUCTS.findIndex(p => p.sku === sku);
+            if (idx !== -1) {
+              const prod = PRODUCTS[idx];
+              if (Array.isArray(prod.bom) && INVENTORY[sku]) {
+                BRANCHES.forEach(b => {
+                  const rem = INVENTORY[sku][b.id] || 0;
+                  if (rem > 0) {
+                    prod.bom.forEach(it => {
+                      if (it.sku && INVENTORY[it.sku]) {
+                        INVENTORY[it.sku][b.id] = (INVENTORY[it.sku][b.id] || 0) + rem * Math.max(1, Number(it.qty) || 1);
+                      }
+                    });
+                  }
+                });
+              }
+              PRODUCTS.splice(idx, 1);
+              delete INVENTORY[sku];
+              if (state.editingTplSku === sku) state.editingTplSku = null;
+              pushToBridge(null, sku);
+              render();
+              showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
+            }
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || `Không thể gỡ cấu hình ${sku}!`, 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          if (state.editingTplSku === sku) state.editingTplSku = null;
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
+        } finally {
+          btn.disabled = false;
         }
-        PRODUCTS.splice(idx, 1);
-        delete INVENTORY[sku];
-        if (state.editingTplSku === sku) state.editingTplSku = null;
-        pushToBridge(null, sku);
-        render();
-        showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
-      }
+      })());
     };
   });
 

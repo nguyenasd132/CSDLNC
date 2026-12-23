@@ -292,11 +292,11 @@ def run_tests():
             page.locator("#co-find-btn").click()
             check(page.locator("#co-name").input_value() == "Lê Minh Quân", "Existing customer lookup fills name")
             page.locator("#checkout-btn").click()
+            wait_sync(page)
             confirm_text = page.locator("#cart-left-panel").inner_text()
             check("DH-WEB-" in confirm_text, "Order confirmation shows DH-WEB order ID")
             check(page.locator("#cart-count").inner_text() == "0", "Cart cleared to 0 after checkout")
             check(page.evaluate("() => totalStock('CPU-IN-14400F')") == cpu_before_cart - 1, "Purchasing Build PC deducts corresponding component inventory")
-            wait_sync(page)
 
             # Verify Track Orders modal on shop.html sees DH-WEB order
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
@@ -322,10 +322,13 @@ def run_tests():
             check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
             page.locator('#transfer-form select[name="to"]').select_option("HN01")
             page.locator('#transfer-form button[type="submit"]').click()
+            wait_sync(page)
             check("Đang vận chuyển" in page.locator("#view-container").inner_text(), "New transfer starts in Đang vận chuyển")
             page.locator(".complete-transfer-btn").first.click()
+            wait_sync(page)
             check("Đã xác nhận nhập kho" in page.locator("#toast-msg").inner_text() and "Đã nhập kho" in page.locator("#view-container").inner_text(), "Confirming transfer updates status to Đã nhập kho")
             page.locator(".cancel-transfer-btn").first.click()
+            wait_sync(page)
             check("Đã hủy" in page.locator("#view-container").inner_text(), "Cancelling pending transfer updates status to Đã hủy")
 
             # Add new SKU -> verify in Storefront -> Edit price -> F5 reload -> Verify FK protection on GPU-NV4070S -> Delete new SKU with confirm
@@ -361,6 +364,7 @@ def run_tests():
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
             page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
             page.locator('#add-serial-form button[type="submit"]').click()
+            wait_sync(page)
             check("SN-TEST-4070-9999" in page.locator("#modal-body").inner_text(), "Manual Serial added to SKU")
             page.locator("#modal-close").click()
 
@@ -382,12 +386,15 @@ def run_tests():
             page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
             check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
             page.locator("#ship-web-order-btn").click()
+            wait_sync(page)
             check("Đang giao 2h" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Website order shipped -> Đang giao 2h")
             page.locator('tr:has-text("DH-WEB-") .quick-complete-btn').first.click()
+            wait_sync(page)
             check("Hoàn thành" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Inline Hoàn tất completes DH-WEB order")
 
             # Cancel existing pending order DH-2611-080 -> verifies refund & status
             page.locator('tr:has-text("DH-2611-080") .cancel-order-btn').click()
+            wait_sync(page)
             check("Đã hủy" in page.locator('tr:has-text("DH-2611-080")').inner_text(), "Cancelling pending order updates status to Đã hủy")
 
             # Multi-line POS order creation -> verify persists after F5 reload!
@@ -398,6 +405,7 @@ def run_tests():
             page.locator("#pos-add-line-btn").click()
             check(page.locator(".pos-line-sku").count() == 2, "POS modal supports adding multiple product lines")
             page.locator('#pos-form button[type="submit"]').click()
+            wait_sync(page)
             check("2 SP" in page.locator("#view-container").inner_text(), "Multi-item POS order created in Orders table")
 
             # Verify Build PC photo + Completed status synced back to Storefront Track Orders
@@ -423,6 +431,7 @@ def run_tests():
             page.locator("#tpl-vga").fill("RTX 5080")
             page.locator("#tpl-price").fill("62990000")
             page.locator("#tpl-publish-btn").click()
+            wait_sync(page)
             check("PC Test RTX 5080 Phantom" in page.locator("#view-container").inner_text(), "Published PC template appears in Admin table")
             bom_after_pub = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             check(bom_after_pub["cpu"] == bom_before["cpu"] - 1 and bom_after_pub["gpu"] == bom_before["gpu"] - 1, "Publishing PC template to Storefront deducts BOM component stock")
@@ -431,6 +440,7 @@ def run_tests():
             page.locator(".edit-tpl-btn").first.click()
             page.locator("#tpl-price").fill("59990000")
             page.locator("#tpl-publish-btn").click()
+            wait_sync(page)
             check("59.990.000" in page.locator("#view-container").inner_text(), "Edited PC template price updated")
             bom_after_edit = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             check(bom_after_edit == bom_after_pub, "Editing PC template price without extra builds preserves component stock")
@@ -476,6 +486,7 @@ def run_tests():
             combo.locator("input").press("Enter")
             check(page.locator('#import-form select[name="sku"]').input_value() == "GPU-NV4070S", "Combobox Enter selects filtered component")
             page.locator('#import-form button[type="submit"]').click()
+            wait_sync(page)
             check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
 
             # Branches & Staff CRUD (+ ERP account creation)
