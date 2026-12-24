@@ -14,9 +14,9 @@ services:
     image: postgres:19-alpine
     container_name: techcore-pg-cn1
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: techcore_pass
-      POSTGRES_DB: techcore
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-techcore_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-techcore}
     command:
       - postgres
       - -c
@@ -32,7 +32,7 @@ services:
     networks:
       - techcore-cn1-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d techcore"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-techcore}"]
       interval: 3s
       timeout: 3s
       retries: 15
@@ -59,9 +59,13 @@ services:
     container_name: techcore-backend-cn1
     environment:
       TECHCORE_IN_DOCKER: "1"
-      PG_PASS: techcore_pass
-      PG_USER: postgres
-      PG_DB: techcore
+      PG_ADMIN_USER: ${PG_ADMIN_USER:-${POSTGRES_USER:-postgres}}
+      PG_ADMIN_PASS: ${PG_ADMIN_PASS:-${POSTGRES_PASSWORD:-techcore_pass}}
+      PG_APP_USER: ${PG_APP_USER:-techcore_app}
+      PG_APP_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_USER: ${PG_APP_USER:-techcore_app}
+      PG_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_DB: ${POSTGRES_DB:-techcore}
       PG_HOST_HQ: ${TS_IP_HQ}
       PG_PORT_HQ: "55400"
       PG_REPL_HOST_HQ: ${TS_IP_HQ}
@@ -74,14 +78,16 @@ services:
       PG_PORT_CN2: "55402"
       PG_FDW_HOST_CN2: ${TS_IP_CN2}
       PG_FDW_PORT_CN2: "55402"
-      MONGO_URI: mongodb://${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019/?replicaSet=rs0&readPreference=secondaryPreferred
-      MONGO_DB: techcore_docs
-      MONGO_REPLICA_SET: rs0
+      MONGO_USER: ${MONGO_USER:-}
+      MONGO_PASS: ${MONGO_PASS:-}
+      MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
+      MONGO_DB: ${MONGO_DB:-techcore_docs}
+      MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
       MONGO_RS_MEMBERS: ${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019
       MINIO_ENDPOINT: ${TS_IP_HQ}:9000
-      MINIO_ACCESS_KEY: techcore_minio
-      MINIO_SECRET_KEY: techcore_minio_pass
-      MINIO_BUCKET: techcore-media
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
+      MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
     ports:
       - "0.0.0.0:8080:8080"
     depends_on:

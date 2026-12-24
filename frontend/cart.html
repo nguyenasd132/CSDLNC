@@ -239,7 +239,7 @@
           ...item,
           name: item.name || prod?.name || item.sku,
           price: Number(item.price || prod?.price || 0),
-          image: item.image || prod?.image || 'assets/products/PC-WHITE.jpg',
+          image: (prod && prod.image) ? prod.image : (item.image || 'assets/products/PC-WHITE.jpg'),
           qty: Number(item.qty || 1)
         };
       }
@@ -335,11 +335,7 @@
                 <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
                   <div style="display:flex;align-items:center;gap:8px;">
                     <span class="fw-600">Thông tin người nhận</span>
-                    <span id="co-cust-badge" class="badge badge-neutral">Khách mới</span>
-                  </div>
-                  <div style="display:flex;gap:6px;align-items:center;">
-                    <input id="co-find-input" type="text" class="text-input" style="max-width:190px;padding:6px 10px;font-size:12px;" placeholder="SĐT khách cũ (VD: 0908)..." />
-                    <button id="co-find-btn" type="button" class="btn btn-outline btn-sm">Tìm khách hàng</button>
+                    <span id="co-cust-badge" class="badge badge-neutral">Khách đặt hàng</span>
                   </div>
                 </div>
                 <div class="form-grid-2">
@@ -378,35 +374,15 @@
 
           document.getElementById('back-to-cart-btn').onclick = () => { step = 1; renderLeftPanel(); };
 
-          let pickedCustId = null;
-          document.getElementById('co-find-btn').onclick = () => {
-            const q = (document.getElementById('co-find-input').value || '').trim().toLowerCase().replace(/\s+/g, '');
-            const found = bridge.customers.find(c =>
-              (c.phone || '').replace(/\s+/g, '').includes(q) ||
-              (c.name || '').toLowerCase().includes(q) ||
-              (c.id || '').toLowerCase() === q
-            );
-            if (!found) { showStoreToast('Không tìm thấy khách hàng — vui lòng nhập thông tin mới.'); return; }
-            pickedCustId = found.id;
-            document.getElementById('co-name').value = found.name;
-            document.getElementById('co-phone').value = found.phone;
-            document.getElementById('co-email').value = found.email || '';
-            if (found.address) document.getElementById('co-address').value = found.address;
-            const b = document.getElementById('co-cust-badge');
-            b.textContent = `Khách cũ · ${found.id}`;
-            b.className = 'badge badge-success';
-          };
-
-          // Logged-in customer: prefill recipient info from the account profile
+          // Logged-in customer: prefill recipient info from the authenticated account profile
           const sessCust = getSessionCustomer();
           if (sessCust) {
-            pickedCustId = sessCust.id;
             document.getElementById('co-name').value = sessCust.name;
             document.getElementById('co-phone').value = sessCust.phone;
             document.getElementById('co-email').value = sessCust.email || '';
             if (sessCust.address) document.getElementById('co-address').value = sessCust.address;
             const b = document.getElementById('co-cust-badge');
-            b.textContent = `Khách cũ · ${sessCust.id}`;
+            b.textContent = `Thành viên · ${sessCust.id}`;
             b.className = 'badge badge-success';
           }
 
@@ -438,9 +414,9 @@
               try {
                 const res = await callStoreBackendApi('/api/orders/web', {
                   method: 'POST',
+                  headers: customerAuthHeaders(),
                   body: JSON.stringify({
                     branch: branchId,
-                    customerId: pickedCustId,
                     customerName: name,
                     phone,
                     email: email === '-' ? '' : email,
@@ -448,65 +424,13 @@
                     rawAddress,
                     paymentMethod: payment,
                     promoCode: promoApplied ? 'TECHTOYOU500' : '',
-                    items: resolvedItems.map(c => ({ sku: c.sku, name: c.name, qty: c.qty, price: c.price })),
+                    items: resolvedItems.map(c => ({ sku: c.sku, qty: c.qty })),
                     clientRequestId: webOrderReqId
                   })
                 });
 
                 if (res.offline) {
-                  // Offline / file:// LocalStorage fallback
-                  for (const c of resolvedItems) {
-                    const avail = totalStock(c.sku);
-                    if (c.qty > avail) {
-                      showStoreToast(`"${c.name}" chỉ còn ${avail} sản phẩm trong kho (không đủ ${c.qty})!`, 'error');
-                      return;
-                    }
-                  }
-                  if (!pickedCustId) {
-                    const ex = bridge.customers.find(c => (c.phone || '').replace(/\s+/g, '') === phone.replace(/\s+/g, ''));
-                    if (ex) pickedCustId = ex.id;
-                    else {
-                      pickedCustId = 'KH-' + String(bridge.customers.length + 10);
-                      bridge.customers.unshift({ id: pickedCustId, name, phone, email, address: rawAddress, tier: 'Thành viên' });
-                    }
-                  }
-                  const items = resolvedItems.map(c => {
-                    if (bridge.inventory[c.sku]) {
-                      let remaining = c.qty;
-                      const branchOrder = [branchId, ...BRANCHES.map(b => b.id).filter(id => id !== branchId)];
-                      for (const bid of branchOrder) {
-                        if (remaining <= 0) break;
-                        const take = Math.min(bridge.inventory[c.sku][bid] || 0, remaining);
-                        if (take > 0) {
-                          bridge.inventory[c.sku][bid] -= take;
-                          remaining -= take;
-                        }
-                      }
-                    }
-                    return { sku: c.sku, name: c.name, qty: c.qty, price: c.price };
-                  });
-                  const orderId = 'DH-WEB-' + Math.floor(100 + Math.random() * 900);
-                  const { total } = calcTotals();
-                  lastOrder = {
-                    id: orderId, channel: 'Website', branch: branchId, customerId: pickedCustId,
-                    customerName: name, phone, address, paymentMethod: payment,
-                    date: 'Vừa xong', status: 'Chờ xác nhận', total, items
-                  };
-                  bridge.webOrders.unshift(lastOrder);
-                  const matchedCust = bridge.customers.find(c => c.id === pickedCustId);
-                  if (matchedCust) {
-                    matchedCust.tier = calcTierBySpend(customerSpend(customerOrders(matchedCust)), matchedCust.tier);
-                    const curSess = getSessionCustomer();
-                    if (curSess && curSess.id === matchedCust.id) {
-                      localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: matchedCust.id, at: Date.now(), customer: { ...matchedCust } }));
-                      renderAuthState();
-                    }
-                  }
-                  bridge.cart = [];
-                  saveBridge(bridge);
-                  step = 3;
-                  renderLeftPanel();
-                  showStoreToast(`Đã gửi đơn ${orderId} sang hệ thống ERP!`);
+                  showStoreToast('Không thể kết nối tới máy chủ để đặt hàng. Vui lòng thử lại.', 'error');
                   return;
                 }
 
@@ -517,29 +441,17 @@
                 }
 
                 lastOrder = res.data.order;
-                if (res.data.customer) {
-                  const curSess = getSessionCustomer();
-                  if (curSess && curSess.id === res.data.customer.id) {
-                    upsertCustomerInBridge(res.data.customer);
-                  } else {
-                    const cIdx = bridge.customers.findIndex(c => c.id === res.data.customer.id);
-                    if (cIdx >= 0) bridge.customers[cIdx] = { ...bridge.customers[cIdx], ...res.data.customer };
-                    else bridge.customers.unshift(res.data.customer);
-                  }
+                if (res.data.customer && getSessionCustomer() && getSessionCustomer().id === res.data.customer.id) {
+                  upsertCustomerInBridge(res.data.customer);
                 }
                 bridge.cart = [];
-                saveBridge({ cart: [] }, { skipRemote: true });
+                saveBridge({ cart: [] });
                 step = 3;
                 await hydrateStoreFromBackend(true);
                 bridge.cart = [];
-                const curSessAfter = getSessionCustomer();
-                if (curSessAfter && res.data.customer && curSessAfter.id === res.data.customer.id) {
-                  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: res.data.customer.id, at: Date.now(), customer: { ...res.data.customer } }));
-                }
                 renderAuthState();
                 renderLeftPanel();
-                await saveBridge(bridge);
-                showStoreToast(`Đã gửi đơn ${lastOrder.id} sang hệ thống ERP!`);
+                showStoreToast(`Đã gửi đơn ${lastOrder.id} thành công!`);
               } finally {
                 checkoutInFlight = false;
                 if (submitBtn) submitBtn.disabled = false;

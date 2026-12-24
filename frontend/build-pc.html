@@ -340,11 +340,12 @@
           if (item) {
             const tot = totalStock(item.sku);
             const loc = getStock(item.sku, bridge.branch);
+            const itemImg = (findProduct(item.sku)?.image) || item.img;
             const stColor = tot > 0 ? 'var(--success)' : 'var(--primary)';
             const stLabel = tot > 0 ? `Còn ${tot} SP (${loc} tại ${findBranch(bridge.branch).code}) • Trừ kho khi thanh toán` : 'Tạm hết hàng toàn chuỗi';
             row.innerHTML = `
               <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-                <div class="slot-thumb"><img src="${item.img}" alt="${item.name}" /></div>
+                <div class="slot-thumb"><img src="${itemImg}" alt="${item.name}" /></div>
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
                   <span class="muted">${slot.label} · <span class="mono">${item.sku}</span></span>
                   <div class="fw-600" style="font-size:14px;">${item.name}</div>
@@ -422,11 +423,12 @@
         BUILD_CATALOG[slotKey].forEach(item => {
           const isSelected = currentBuild[slotKey] === item.id;
           const tot = totalStock(item.sku);
+          const itemImg = (findProduct(item.sku)?.image) || item.img;
           const el = document.createElement('div');
           el.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;';
           el.innerHTML = `
             <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <img src="${item.img}" alt="${item.name}" style="width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px;flex-shrink:0;" />
+              <img src="${itemImg}" alt="${item.name}" style="width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px;flex-shrink:0;" />
               <div style="min-width:0;">
                 <div class="fw-600" style="font-size:13.5px;">${item.name}</div>
                 <div class="mono muted">${item.sku}${item.socket ? ' · Socket ' + item.socket : ''}${item.capacity ? ' · ' + item.capacity + 'W' : ''} · <strong style="color:${tot > 0 ? 'var(--success)' : 'var(--primary)'};">Tồn ${tot}</strong></div>
@@ -471,7 +473,8 @@
         if (chosen.length === 0) { showStoreToast('Vui lòng chọn ít nhất 1 linh kiện!'); return; }
         let added = 0;
         chosen.forEach(item => {
-          if (addItemToCart({ sku: item.sku, name: item.name, price: item.price, image: item.img, qty: 1 })) added++;
+          const itemImg = (findProduct(item.sku)?.image) || item.img;
+          if (addItemToCart({ sku: item.sku, name: item.name, price: item.price, image: itemImg, qty: 1 })) added++;
         });
         if (added > 0) showStoreToast(`Đã thêm ${added} linh kiện vào giỏ hàng (tồn kho sẽ trừ khi hoàn tất đặt mua)!`);
       };

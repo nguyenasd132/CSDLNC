@@ -9,13 +9,16 @@
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- Xóa bảng cũ nếu tồn tại (để chạy lại script thuận tiện)
+DROP TABLE IF EXISTS warranty_history CASCADE;
 DROP TABLE IF EXISTS warranties CASCADE;
+DROP TABLE IF EXISTS order_build_photos CASCADE;
 DROP TABLE IF EXISTS order_items CASCADE;
 DROP TABLE IF EXISTS orders CASCADE;
 DROP TABLE IF EXISTS stock_transfer_items CASCADE;
 DROP TABLE IF EXISTS stock_transfers CASCADE;
 DROP TABLE IF EXISTS branch_inventory CASCADE;
 DROP TABLE IF EXISTS employees CASCADE;
+DROP TABLE IF EXISTS customer_history CASCADE;
 DROP TABLE IF EXISTS customers CASCADE;
 DROP TABLE IF EXISTS products CASCADE;
 DROP TABLE IF EXISTS brands CASCADE;
@@ -73,13 +76,26 @@ CREATE TABLE products (
 
 -- Bảng Khách hàng
 CREATE TABLE customers (
-    customer_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    customer_code   VARCHAR(50) UNIQUE,
-    full_name       VARCHAR(100) NOT NULL,
-    phone           VARCHAR(20) NOT NULL UNIQUE,
-    email           VARCHAR(100),
-    address         VARCHAR(255),
-    created_at      TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    customer_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_code    VARCHAR(50) UNIQUE,
+    full_name        VARCHAR(100) NOT NULL,
+    phone            VARCHAR(20) NOT NULL UNIQUE,
+    email            VARCHAR(100),
+    address          VARCHAR(255),
+    current_revision INT NOT NULL DEFAULT 1 CHECK (current_revision > 0),
+    created_at       TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Lịch sử phiên bản thông tin khách hàng (Customer History - tham chiếu bởi orders)
+CREATE TABLE customer_history (
+    customer_id BIGINT NOT NULL,
+    revision    INT NOT NULL CHECK (revision > 0),
+    full_name   VARCHAR(100) NOT NULL,
+    phone       VARCHAR(20) NOT NULL,
+    email       VARCHAR(100),
+    address     VARCHAR(255),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (customer_id, revision)
 );
 
 -- Bảng Nhân viên (Phân bổ theo chi nhánh)
@@ -136,14 +152,16 @@ CREATE TABLE stock_transfer_items (
 
 -- Bảng Hóa đơn cha (ORDERS)
 CREATE TABLE orders (
-    order_id        BIGINT GENERATED ALWAYS AS IDENTITY,
-    branch_id       INT NOT NULL REFERENCES branches(branch_id),
-    customer_id     BIGINT REFERENCES customers(customer_id),
-    employee_id     INT NOT NULL REFERENCES employees(employee_id),
-    order_date      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    total_amount    NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-    order_status    VARCHAR(30) NOT NULL DEFAULT 'COMPLETED' CHECK (order_status IN ('PENDING', 'COMPLETED', 'CANCELLED', 'REFUNDED')),
-    order_metadata  JSONB DEFAULT '{}'::jsonb, -- Cổng thanh toán, địa chỉ giao hàng, voucher
+    order_id          BIGINT GENERATED ALWAYS AS IDENTITY,
+    branch_id         INT NOT NULL REFERENCES branches(branch_id),
+    customer_id       BIGINT REFERENCES customers(customer_id),
+    customer_revision INT DEFAULT 1 CHECK (customer_revision IS NULL OR customer_revision > 0),
+    delivery_address  VARCHAR(255),
+    employee_id       INT NOT NULL REFERENCES employees(employee_id),
+    order_date        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    total_amount      NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+    order_status      VARCHAR(30) NOT NULL DEFAULT 'COMPLETED' CHECK (order_status IN ('PENDING', 'COMPLETED', 'CANCELLED', 'REFUNDED')),
+    order_metadata    JSONB DEFAULT '{}'::jsonb, -- Cổng thanh toán, voucher
     PRIMARY KEY (order_id, branch_id)
 ) PARTITION BY LIST (branch_id);
 
@@ -175,6 +193,23 @@ CREATE TABLE order_items_branch_3 PARTITION OF order_items FOR VALUES IN (3);
 CREATE TABLE order_items_branch_4 PARTITION OF order_items FOR VALUES IN (4);
 CREATE TABLE order_items_branch_5 PARTITION OF order_items FOR VALUES IN (5);
 
+-- Bảng Ảnh lắp ráp đơn hàng (ORDER_BUILD_PHOTOS) - Phân mảnh dẫn xuất theo branch_id
+CREATE TABLE order_build_photos (
+    order_id    BIGINT NOT NULL,
+    branch_id   INT NOT NULL,
+    photo_seq   INT NOT NULL CHECK (photo_seq > 0),
+    photo_url   TEXT NOT NULL CHECK (BTRIM(photo_url) <> ''),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (order_id, branch_id, photo_seq),
+    FOREIGN KEY (order_id, branch_id) REFERENCES orders(order_id, branch_id) ON DELETE CASCADE
+) PARTITION BY LIST (branch_id);
+
+CREATE TABLE order_build_photos_branch_1 PARTITION OF order_build_photos FOR VALUES IN (1);
+CREATE TABLE order_build_photos_branch_2 PARTITION OF order_build_photos FOR VALUES IN (2);
+CREATE TABLE order_build_photos_branch_3 PARTITION OF order_build_photos FOR VALUES IN (3);
+CREATE TABLE order_build_photos_branch_4 PARTITION OF order_build_photos FOR VALUES IN (4);
+CREATE TABLE order_build_photos_branch_5 PARTITION OF order_build_photos FOR VALUES IN (5);
+
 -- Bảng Bảo hành thiết bị (WARRANTIES) - Phân mảnh theo branch_id gốc
 CREATE TABLE warranties (
     warranty_id     BIGINT GENERATED ALWAYS AS IDENTITY,
@@ -184,7 +219,6 @@ CREATE TABLE warranties (
     start_date      DATE NOT NULL DEFAULT CURRENT_DATE,
     end_date        DATE NOT NULL,
     warranty_status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' CHECK (warranty_status IN ('ACTIVE', 'EXPIRED', 'VOID')),
-    service_log     JSONB DEFAULT '[]'::jsonb, -- Nhật ký tiếp nhận và sửa chữa
     PRIMARY KEY (warranty_id, branch_id)
 ) PARTITION BY LIST (branch_id);
 
@@ -194,6 +228,33 @@ CREATE TABLE warranties_branch_2 PARTITION OF warranties FOR VALUES IN (2);
 CREATE TABLE warranties_branch_3 PARTITION OF warranties FOR VALUES IN (3);
 CREATE TABLE warranties_branch_4 PARTITION OF warranties FOR VALUES IN (4);
 CREATE TABLE warranties_branch_5 PARTITION OF warranties FOR VALUES IN (5);
+
+-- Bảng Lịch sử tiếp nhận & sửa chữa bảo hành (WARRANTY_HISTORY) - Phân mảnh dẫn xuất theo branch_id
+CREATE TABLE warranty_history (
+    warranty_id        BIGINT NOT NULL,
+    branch_id          INT NOT NULL,
+    entry_seq          INT NOT NULL CHECK (entry_seq > 0),
+    service_id         VARCHAR(60),
+    received_branch_id INT,
+    status             VARCHAR(40) NOT NULL,
+    action             TEXT NOT NULL DEFAULT '',
+    actor              TEXT NOT NULL DEFAULT '',
+    note               TEXT NOT NULL DEFAULT '',
+    diagnosis          TEXT NOT NULL DEFAULT '',
+    cost_charged       NUMERIC(14,0) NOT NULL DEFAULT 0 CHECK (cost_charged >= 0),
+    logged_at          TEXT NOT NULL DEFAULT '',
+    return_date        TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (warranty_id, branch_id, entry_seq),
+    FOREIGN KEY (warranty_id, branch_id) REFERENCES warranties(warranty_id, branch_id) ON DELETE CASCADE
+) PARTITION BY LIST (branch_id);
+
+-- 5 phân vùng vật lý cho Lịch sử bảo hành
+CREATE TABLE warranty_history_branch_1 PARTITION OF warranty_history FOR VALUES IN (1);
+CREATE TABLE warranty_history_branch_2 PARTITION OF warranty_history FOR VALUES IN (2);
+CREATE TABLE warranty_history_branch_3 PARTITION OF warranty_history FOR VALUES IN (3);
+CREATE TABLE warranty_history_branch_4 PARTITION OF warranty_history FOR VALUES IN (4);
+CREATE TABLE warranty_history_branch_5 PARTITION OF warranty_history FOR VALUES IN (5);
 
 -- ============================================================================
 -- 5. THIẾT KẾ INDEXING VÀ TỐI ƯU HÓA TRUY VẤN
@@ -444,15 +505,14 @@ BEGIN
         -- Sinh mã Serial độc nhất theo thời gian và ID chi nhánh
         v_serial := 'SN-B' || NEW.branch_id || '-P' || NEW.product_id || '-' || to_char(CURRENT_TIMESTAMP, 'YYMMDDHH24MISS') || '-' || NEW.order_item_id;
         
-        INSERT INTO warranties (serial_number, order_item_id, branch_id, start_date, end_date, warranty_status, service_log)
+        INSERT INTO warranties (serial_number, order_item_id, branch_id, start_date, end_date, warranty_status)
         VALUES (
             v_serial,
             NEW.order_item_id,
             NEW.branch_id,
             CURRENT_DATE,
             CURRENT_DATE + (v_warranty_months || ' months')::interval,
-            'ACTIVE',
-            '[]'::jsonb
+            'ACTIVE'
         );
     END IF;
 

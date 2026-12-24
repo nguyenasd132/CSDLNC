@@ -107,6 +107,75 @@ def verify_postgres_distribution(check):
                 f"{node.service} ({node.code_id}) chỉ chứa tồn kho branch_id={node.branch_id} (found={inv_branches})",
             )
 
+            cur.execute("SELECT DISTINCT branch_id FROM purchase_order_items")
+            poi_branches = [r[0] for r in cur.fetchall()]
+            check(
+                all(b == node.branch_id for b in poi_branches) and len(poi_branches) == 1,
+                f"{node.service} ({node.code_id}) chỉ chứa purchase_order_items branch_id={node.branch_id} (found={poi_branches})",
+            )
+
+            cur.execute(
+                """
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'purchase_orders' AND column_name = 'items'
+                """
+            )
+            check(
+                cur.fetchone() is None,
+                f"{node.service} ({node.code_id}) đã chuẩn hóa purchase_orders (không còn cột JSONB items)",
+            )
+
+            cur.execute(
+                """
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'orders'
+                  AND column_name IN ('customer_name', 'phone', 'address', 'build_photos')
+                """
+            )
+            legacy_order_cols = [r[0] for r in cur.fetchall()]
+            check(
+                len(legacy_order_cols) == 0,
+                f"{node.service} ({node.code_id}) đã chuẩn hóa orders (không còn cột customer_name/phone/address/build_photos; found={legacy_order_cols})",
+            )
+
+            cur.execute("SELECT DISTINCT branch_id FROM order_build_photos")
+            obp_branches = [r[0] for r in cur.fetchall()]
+            check(
+                all(b == node.branch_id for b in obp_branches) and len(obp_branches) == 1,
+                f"{node.service} ({node.code_id}) chỉ chứa order_build_photos branch_id={node.branch_id} (found={obp_branches})",
+            )
+
+            cur.execute("SELECT DISTINCT branch_id FROM warranty_history")
+            wh_branches = [r[0] for r in cur.fetchall()]
+            check(
+                all(b == node.branch_id for b in wh_branches) and len(wh_branches) == 1,
+                f"{node.service} ({node.code_id}) chỉ chứa warranty_history branch_id={node.branch_id} (found={wh_branches})",
+            )
+
+            cur.execute(
+                """
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'warranties' AND column_name = 'service_log'
+                """
+            )
+            check(
+                cur.fetchone() is None,
+                f"{node.service} ({node.code_id}) đã chuẩn hóa warranties (không còn cột JSONB service_log)",
+            )
+
+            cur.execute(
+                """
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'serials'
+                  AND column_name IN ('sold_date', 'warranty_end')
+                """
+            )
+            legacy_serial_cols = [r[0] for r in cur.fetchall()]
+            check(
+                len(legacy_serial_cols) == 0,
+                f"{node.service} ({node.code_id}) đã chuẩn hóa serials (không còn cột sold_date/warranty_end; found={legacy_serial_cols})",
+            )
+
             cur.execute("SELECT subname, subenabled FROM pg_subscription WHERE subname = 'sub_global_catalog'")
             sub_row = cur.fetchone()
             check(
@@ -149,16 +218,76 @@ def verify_postgres_distribution(check):
         pruned_ok = "Foreign Scan on orders_cn2" in plan_lines and "orders_cn1" not in plan_lines
         check(pruned_ok, "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table orders_cn2 (bỏ qua orders_cn1)")
 
-        # 4. Kiểm tra đồng bộ số lượng sản phẩm từ pg-hq sang pg-cn2 qua Logical Replication
+        cur.execute(
+            "EXPLAIN (COSTS OFF) SELECT po_id, sku, qty, unit_cost FROM purchase_order_items WHERE branch_id = 2"
+        )
+        po_plan_lines = "\n".join(r[0] for r in cur.fetchall())
+        po_pruned_ok = (
+            "Foreign Scan on purchase_order_items_cn2" in po_plan_lines
+            and "purchase_order_items_cn1" not in po_plan_lines
+        )
+        check(
+            po_pruned_ok,
+            "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table purchase_order_items_cn2 (bỏ qua purchase_order_items_cn1)",
+        )
+
+        cur.execute(
+            "EXPLAIN (COSTS OFF) SELECT warranty_id, entry_seq, status FROM warranty_history WHERE branch_id = 2"
+        )
+        wh_plan_lines = "\n".join(r[0] for r in cur.fetchall())
+        wh_pruned_ok = (
+            "Foreign Scan on warranty_history_cn2" in wh_plan_lines
+            and "warranty_history_cn1" not in wh_plan_lines
+        )
+        check(
+            wh_pruned_ok,
+            "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table warranty_history_cn2 (bỏ qua warranty_history_cn1)",
+        )
+
+        cur.execute(
+            "EXPLAIN (COSTS OFF) SELECT order_id, photo_seq, photo_url FROM order_build_photos WHERE branch_id = 2"
+        )
+        obp_plan_lines = "\n".join(r[0] for r in cur.fetchall())
+        obp_pruned_ok = (
+            "Foreign Scan on order_build_photos_cn2" in obp_plan_lines
+            and "order_build_photos_cn1" not in obp_plan_lines
+        )
+        check(
+            obp_pruned_ok,
+            "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table order_build_photos_cn2 (bỏ qua order_build_photos_cn1)",
+        )
+
+        cur.execute(
+            "EXPLAIN (COSTS OFF) SELECT serial_number, sku, order_id FROM serials WHERE branch_id = 2"
+        )
+        sn_plan_lines = "\n".join(r[0] for r in cur.fetchall())
+        sn_pruned_ok = (
+            "Foreign Scan on serials_cn2" in sn_plan_lines
+            and "serials_cn1" not in sn_plan_lines
+        )
+        check(
+            sn_pruned_ok,
+            "EXPLAIN trên pg-hq chứng minh Partition Pruning chỉ quét Foreign Table serials_cn2 (bỏ qua serials_cn1)",
+        )
+
+        # 4. Kiểm tra đồng bộ số lượng sản phẩm & customer_history từ pg-hq sang pg-cn2 qua Logical Replication
         cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
         hq_skus = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*) FROM customer_history")
+        hq_ch_cnt = cur.fetchone()[0]
 
     with psycopg2.connect(**get_branch_dsn(2)) as cn2, cn2.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM products WHERE NOT is_deleted")
         cn2_skus = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*) FROM customer_history")
+        cn2_ch_cnt = cur.fetchone()[0]
     check(
         hq_skus > 0 and hq_skus == cn2_skus,
         f"Logical Replication đồng bộ khớp danh mục sản phẩm pg-hq ({hq_skus} SKU) == pg-cn2 ({cn2_skus} SKU)",
+    )
+    check(
+        hq_ch_cnt > 0 and hq_ch_cnt == cn2_ch_cnt,
+        f"Logical Replication đồng bộ khớp customer_history pg-hq ({hq_ch_cnt}) == pg-cn2 ({cn2_ch_cnt})",
     )
 
 

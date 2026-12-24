@@ -12,7 +12,119 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app" class="app-shell">
+  <!-- Full-Page Admin Staff Sign-In Screen (Workspace stays hidden until signed in) -->
+  <section id="admin-login-screen" class="admin-login-screen" aria-label="Đăng nhập quản trị">
+    <div class="admin-login-card">
+      <div class="admin-login-header">
+        <div class="brand-lockup">
+          <div class="brand-icon" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill" style="font-size:22px;">admin_panel_settings</span>
+          </div>
+          <div>
+            <div class="brand-title">TechToYou</div>
+            <div class="brand-sub">HỆ THỐNG QUẢN TRỊ CỬA HÀNG</div>
+          </div>
+        </div>
+        <span id="admin-login-conn-pill" class="admin-conn-pill online" aria-live="polite">
+          <span class="admin-conn-dot" aria-hidden="true"></span>
+          <span id="admin-login-conn-label">Đang kết nối</span>
+        </span>
+      </div>
+
+      <div class="admin-login-body">
+        <div class="admin-login-intro">
+          <h1 class="admin-login-title">Đăng nhập quản trị</h1>
+          <p class="admin-login-subtitle">Sử dụng tài khoản nhân viên hoặc quản trị viên được cấp để truy cập hệ thống.</p>
+        </div>
+
+        <div id="admin-login-offline-banner" class="admin-alert admin-alert-error hidden" role="alert">
+          <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+          <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;">
+            <span><strong>Mất kết nối</strong> — Hiện chưa thể liên hệ máy chủ. Vui lòng kiểm tra đường truyền và thử lại.</span>
+            <button id="admin-login-retry-btn" type="button" class="btn btn-outline btn-sm" style="align-self:flex-start;">Thử kết nối lại</button>
+          </div>
+        </div>
+
+        <div id="admin-login-notice-banner" class="admin-alert admin-alert-warning hidden" role="status">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <span id="admin-login-notice-text"></span>
+        </div>
+
+        <div id="admin-login-checking-banner" class="admin-alert admin-alert-info hidden" role="status">
+          <span class="admin-spinner dark" aria-hidden="true"></span>
+          <span>Đang kiểm tra trạng thái đăng nhập...</span>
+        </div>
+
+        <form id="admin-login-form" class="admin-login-form" novalidate>
+          <div class="field-group">
+            <label for="admin-login-identifier" class="field-label">Mã nhân viên hoặc Email</label>
+            <div class="admin-input-wrap">
+              <span class="material-symbols-outlined admin-input-lead" aria-hidden="true">badge</span>
+              <input
+                id="admin-login-identifier"
+                name="identifier"
+                type="text"
+                class="text-input"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+                placeholder="VD: NV-02 hoặc ten@techtoyou.vn"
+              />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="admin-login-password" class="field-label">Mật khẩu</label>
+            <div class="admin-input-wrap admin-pw-wrap">
+              <span class="material-symbols-outlined admin-input-lead" aria-hidden="true">lock</span>
+              <input
+                id="admin-login-password"
+                name="password"
+                type="password"
+                class="text-input"
+                autocomplete="current-password"
+                required
+                placeholder="Nhập mật khẩu tài khoản"
+              />
+              <button
+                id="toggle-admin-login-password"
+                type="button"
+                class="admin-pw-toggle"
+                aria-label="Hiện mật khẩu"
+                aria-pressed="false"
+                title="Hiện / ẩn mật khẩu"
+              >
+                <span id="toggle-admin-login-password-icon" class="material-symbols-outlined" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="admin-login-error-box" class="admin-alert admin-alert-error hidden" role="alert">
+            <span class="material-symbols-outlined" aria-hidden="true">error</span>
+            <span id="admin-login-error-text"></span>
+          </div>
+
+          <button id="admin-login-submit-btn" type="submit" class="btn btn-primary btn-lg full-width">
+            <span id="admin-login-spinner" class="admin-spinner hidden" aria-hidden="true"></span>
+            <span id="admin-login-submit-icon" class="material-symbols-outlined" aria-hidden="true">login</span>
+            <span id="admin-login-submit-label">Đăng nhập</span>
+          </button>
+        </form>
+
+        <p class="admin-login-note">
+          Quyền sử dụng và phạm vi chi nhánh được áp dụng tự động theo tài khoản đăng nhập. Nếu quên mật khẩu, vui lòng liên hệ quản lý.
+        </p>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="shop.html" class="btn btn-outline btn-sm" style="flex:1;">Về trang bán hàng</a>
+          <a href="pos.html" class="btn btn-outline btn-sm" style="flex:1;">Mở quầy POS</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="app" class="app-shell hidden">
     <!-- Mobile Header -->
     <header class="mobile-header">
       <div class="mobile-brand">
@@ -115,18 +227,26 @@
       </div>
 
       <div class="sidebar-footer">
-        <div id="db-status-pill" class="db-status-pill" style="cursor:pointer;" title="Trạng thái kết nối cụm PostgreSQL 19 phân tán (3 nodes)">
+        <div id="db-status-pill" class="db-status-pill" style="cursor:pointer;" title="Trạng thái kết nối máy chủ">
           <span id="db-status-dot" class="db-dot"></span>
-          <span id="db-status-text">CSDL Trình duyệt (3NF)</span>
+          <span id="db-status-text">Đang kết nối...</span>
         </div>
         <button id="theme-toggle-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">contrast</span>
           <span>Giao diện Sáng / Tối</span>
         </button>
+        <a href="pos.html" class="btn btn-ghost-dark btn-sm full-width">
+          <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">point_of_sale</span>
+          <span>Mở quầy POS</span>
+        </a>
         <a href="shop.html" class="btn btn-ghost-dark btn-sm full-width">
           <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">arrow_back</span>
           <span>Về trang bán hàng</span>
         </a>
+        <button id="admin-logout-btn" type="button" class="btn btn-ghost-dark btn-sm full-width">
+          <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">logout</span>
+          <span>Đăng xuất</span>
+        </button>
       </div>
     </aside>
 
@@ -173,9 +293,9 @@
       <div id="role-preview-banner" class="hidden" style="margin:14px 24px 0;padding:10px 14px;border-radius:10px;background:var(--surface-low);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
           <span class="material-symbols-outlined" style="font-size:18px;color:var(--warning);" aria-hidden="true">verified_user</span>
-          <span id="role-preview-text" class="fw-600">Đang đăng nhập phiên vai trò hạn chế</span>
+          <span id="role-preview-text" class="fw-600">Đang đăng nhập bằng tài khoản nhân viên chi nhánh</span>
         </div>
-        <button id="switch-admin-auth-btn" type="button" class="btn btn-outline btn-sm">Đăng nhập Quản trị viên</button>
+        <button id="switch-admin-auth-btn" type="button" class="btn btn-outline btn-sm">Đổi tài khoản</button>
       </div>
 
       <div id="view-container" class="view-container"></div>
@@ -200,6 +320,7 @@
     <span id="toast-msg"></span>
   </div>
 
+  <script src="offline-queue.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

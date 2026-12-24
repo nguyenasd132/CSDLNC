@@ -3,18 +3,25 @@ import hashlib
 import io
 import json
 import mimetypes
+import re
+import socket
 import threading
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
+import psycopg2
 from minio import Minio
 from minio.commonconfig import Tags
 from pymongo import ASCENDING, DESCENDING, HASHED, TEXT, MongoClient
 from pymongo.errors import OperationFailure
 
 from backend.config import (
+    BRANCH_ID_TO_CODE,
+    BRANCH_NODES,
     CODE_TO_BRANCH_ID,
     MINIO_ACCESS_KEY,
     MINIO_BUCKET,
@@ -24,8 +31,9 @@ from backend.config import (
     MONGO_REPLICA_SET,
     MONGO_RS_MEMBERS,
     MONGO_URI,
+    build_mongo_uri,
 )
-from backend.db import connect_hq, execute, fetch_all, fetch_one
+from backend.db import connect_branch, connect_hq, connect_hq_admin, execute, fetch_all, fetch_one
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -33,6 +41,80 @@ _mongo_client: Optional[MongoClient] = None
 _minio_client: Optional[Minio] = None
 _outbox_lock = threading.Lock()
 _outbox_worker_started = False
+_static_asset_hash_lock = threading.Lock()
+_static_asset_hash_index: Optional[Dict[str, Tuple[Path, str]]] = None
+
+
+def _is_minio_reachable(timeout: float = 1.5) -> bool:
+    endpoint = (MINIO_ENDPOINT or "").strip()
+    if not endpoint:
+        return False
+    parsed = urlsplit(endpoint if "://" in endpoint else f"http://{endpoint}")
+    host = parsed.hostname
+    port = parsed.port or (443 if parsed.scheme == "https" else 9000)
+    if not host:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _is_static_asset_path(val: Optional[str]) -> bool:
+    s = str(val or "").strip()
+    return s.startswith("assets/") or s.startswith("/assets/")
+
+
+def _resolve_static_asset_file(asset_path: str) -> Optional[Path]:
+    clean = str(asset_path or "").strip().lstrip("/")
+    if not clean.startswith("assets/"):
+        return None
+    assets_root = (BASE_DIR / "frontend" / "assets").resolve()
+    try:
+        candidate = (BASE_DIR / "frontend" / clean).resolve()
+        candidate.relative_to(assets_root)
+    except Exception:
+        return None
+    return candidate if candidate.is_file() else None
+
+
+def _get_static_asset_by_sha256(sha256: str) -> Optional[Tuple[bytes, str]]:
+    """
+    Server-side fallback for seeded product pictures: map SHA-256 directly to
+    static files under frontend/assets/ so /api/media/hash/<sha256> still works
+    even if MinIO (or PostgreSQL/MongoDB) cannot serve the object.
+    """
+    global _static_asset_hash_index
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64:
+        return None
+    with _static_asset_hash_lock:
+        if _static_asset_hash_index is None:
+            idx: Dict[str, Tuple[Path, str]] = {}
+            assets_root = BASE_DIR / "frontend" / "assets"
+            if assets_root.exists():
+                for fpath in sorted(assets_root.rglob("*")):
+                    if not fpath.is_file():
+                        continue
+                    try:
+                        raw = fpath.read_bytes()
+                    except Exception:
+                        continue
+                    digest = hashlib.sha256(raw).hexdigest()
+                    mime = mimetypes.guess_type(fpath.name)[0] or "application/octet-stream"
+                    idx.setdefault(digest, (fpath, mime))
+            _static_asset_hash_index = idx
+        hit = _static_asset_hash_index.get(clean)
+    if not hit:
+        return None
+    fpath, mime = hit
+    try:
+        if fpath.is_file():
+            return fpath.read_bytes(), mime
+    except Exception:
+        return None
+    return None
 
 
 def get_mongo_client() -> MongoClient:
@@ -64,6 +146,27 @@ def get_minio_client() -> Minio:
     return _minio_client
 
 
+def _resolve_branch_id_and_code(branch_code: Optional[str]) -> Tuple[int, str]:
+    raw = str(branch_code or "HCM01").strip().upper()
+    if raw in CODE_TO_BRANCH_ID:
+        bid = CODE_TO_BRANCH_ID[raw]
+        return bid, BRANCH_ID_TO_CODE[bid]
+    for bn in BRANCH_NODES:
+        if raw == bn.branch_code.upper():
+            return bn.branch_id, bn.code_id
+    return 1, BRANCH_ID_TO_CODE.get(1, "HCM01")
+
+
+def _resolve_branch_code(branch_id: Any, joined_code: Optional[str] = None) -> str:
+    code = str(joined_code or "").strip().upper()
+    if code:
+        return code
+    try:
+        return BRANCH_ID_TO_CODE.get(int(branch_id), "HCM01")
+    except Exception:
+        return "HCM01"
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -82,7 +185,7 @@ def ensure_mongo_replica_set(timeout_sec: int = 30) -> Dict[str, Any]:
     last_err = None
     for host in MONGO_RS_MEMBERS:
         try:
-            c = MongoClient(f"mongodb://{host}/", directConnection=True, serverSelectionTimeoutMS=3000)
+            c = MongoClient(build_mongo_uri(host, direct=True), directConnection=True, serverSelectionTimeoutMS=3000)
             c.admin.command("ping")
             direct_client = c
             target_host = host
@@ -167,65 +270,100 @@ def _parse_data_url_or_bytes(raw_bytes: Optional[bytes], data_url: Optional[str]
 
 
 def ensure_unstructured_ready(force_reseed: bool = False):
+    mongo_ok = False
     try:
         ensure_mongo_replica_set(timeout_sec=30)
+        db = get_mongo_db()
+        rec_col = db["unstructured_records"]
+        med_col = db["media_assets"]
+
+        # Weighted Full-Text Search Index on MongoDB unstructured_records
+        rec_col.create_index(
+            [
+                ("title", TEXT),
+                ("tags", TEXT),
+                ("diagnostics.symptom", TEXT),
+                ("summary", TEXT),
+                ("notes", TEXT),
+                ("diagnostics.solution", TEXT),
+            ],
+            name="unstructured_fts_idx",
+            weights={
+                "title": 10,
+                "tags": 8,
+                "diagnostics.symptom": 6,
+                "summary": 5,
+                "notes": 4,
+                "diagnostics.solution": 4,
+            },
+            default_language="none",
+        )
+        rec_col.create_index([("entity_type", ASCENDING), ("entity_id", ASCENDING)], unique=True, name="entity_unique_idx")
+        rec_col.create_index([("branch_id", ASCENDING), ("updated_at", DESCENDING)], name="branch_updated_idx")
+        rec_col.create_index([("tags", ASCENDING)], name="tags_multikey_idx")
+
+        # Media Assets Indexes: Unique SHA-256 + Hashed Index + Multikey Entity Links
+        med_col.create_index([("sha256", ASCENDING)], unique=True, name="media_sha256_unique")
+        med_col.create_index([("sha256", HASHED)], name="media_sha256_hashed")
+        med_col.create_index([("linked_entities.entity_id", ASCENDING)], name="media_entity_multikey")
+        med_col.create_index([("tags", ASCENDING)], name="media_tags_multikey")
+
+        if force_reseed:
+            rec_col.delete_many({})
+            med_col.delete_many({})
+        mongo_ok = True
     except Exception as exc:
         print(f"[TechCore MongoDB RS Warning] {exc}")
 
-    db = get_mongo_db()
-    mc = get_minio_client()
-
-    if not mc.bucket_exists(MINIO_BUCKET):
-        mc.make_bucket(MINIO_BUCKET)
-
-    rec_col = db["unstructured_records"]
-    med_col = db["media_assets"]
-
-    # Weighted Full-Text Search Index on MongoDB unstructured_records
-    rec_col.create_index(
-        [
-            ("title", TEXT),
-            ("tags", TEXT),
-            ("diagnostics.symptom", TEXT),
-            ("summary", TEXT),
-            ("notes", TEXT),
-            ("diagnostics.solution", TEXT),
-        ],
-        name="unstructured_fts_idx",
-        weights={
-            "title": 10,
-            "tags": 8,
-            "diagnostics.symptom": 6,
-            "summary": 5,
-            "notes": 4,
-            "diagnostics.solution": 4,
-        },
-        default_language="none",
-    )
-    rec_col.create_index([("entity_type", ASCENDING), ("entity_id", ASCENDING)], unique=True, name="entity_unique_idx")
-    rec_col.create_index([("branch_id", ASCENDING), ("updated_at", DESCENDING)], name="branch_updated_idx")
-    rec_col.create_index([("tags", ASCENDING)], name="tags_multikey_idx")
-
-    # Media Assets Indexes: Unique SHA-256 + Hashed Index + Multikey Entity Links
-    med_col.create_index([("sha256", ASCENDING)], unique=True, name="media_sha256_unique")
-    med_col.create_index([("sha256", HASHED)], name="media_sha256_hashed")
-    med_col.create_index([("linked_entities.entity_id", ASCENDING)], name="media_entity_multikey")
-    med_col.create_index([("tags", ASCENDING)], name="media_tags_multikey")
-
     if force_reseed:
-        rec_col.delete_many({})
-        med_col.delete_many({})
-        with connect_hq() as hq:
-            execute(hq, "TRUNCATE TABLE media_sync_outbox, media_links, media_registry RESTART IDENTITY CASCADE")
+        try:
+            with connect_hq_admin() as hq:
+                execute(
+                    hq,
+                    "TRUNCATE TABLE media_sync_outbox, media_link_tags, media_links, media_registry RESTART IDENTITY CASCADE",
+                )
+        except Exception as exc:
+            print(f"[TechCore Media Reset Warning] {exc}")
 
-    if rec_col.count_documents({}) < 12:
-        seed_unstructured_defaults()
+    minio_ok = False
+    if _is_minio_reachable(timeout=1.5):
+        try:
+            mc = get_minio_client()
+            if not mc.bucket_exists(MINIO_BUCKET):
+                mc.make_bucket(MINIO_BUCKET)
+            minio_ok = True
+        except Exception as exc:
+            print(f"[TechCore MinIO Warning] {exc}")
+    else:
+        print(f"[TechCore MinIO Warning] MinIO unreachable at {MINIO_ENDPOINT}; keeping static asset paths.")
 
-    # Flush any pending outbox items from previous runs
-    try:
-        process_media_outbox(limit=50)
-    except Exception:
-        pass
+    if mongo_ok:
+        try:
+            if get_mongo_db()["unstructured_records"].count_documents({}) < 12:
+                seed_unstructured_defaults()
+            get_mongo_db()["unstructured_records"].update_one(
+                {"entity_type": "warranty", "entity_id": "RMA-2611-14", "notes": {"$regex": "lưu MinIO"}},
+                {
+                    "$set": {
+                        "notes": "Đã test trên 5 nền màu chuẩn (đỏ, xanh, lục, trắng, đen) và chụp ảnh lưu hồ sơ. Đủ điều kiện bảo hành thay tấm nền chính hãng LG Việt Nam."
+                    }
+                },
+            )
+        except Exception as exc:
+            print(f"[TechCore Unstructured Seed Warning] {exc}")
+
+    if minio_ok:
+        try:
+            migrate_seeded_product_images_to_minio()
+        except Exception as exc:
+            print(f"[TechCore Product Media Seed Warning] {exc}")
+
+    # Flush any pending outbox items from previous runs or migration
+    if mongo_ok:
+        try:
+            process_media_outbox(limit=200)
+        except Exception:
+            pass
 
 
 def _apply_outbox_event(event: Dict[str, Any]) -> None:
@@ -479,6 +617,7 @@ def upload_media_object(
     branch_code: str = "HCM01",
     tags: Optional[List[str]] = None,
     caption: str = "",
+    flush_outbox: bool = True,
 ) -> Dict[str, Any]:
     """
     Content-addressed upload with PostgreSQL (media_registry + media_links) as Single Source of Truth
@@ -489,7 +628,7 @@ def upload_media_object(
     sha256 = hashlib.sha256(blob).hexdigest()
     object_key = f"objects/sha256/{sha256[:2]}/{sha256}{ext}"
     clean_tags = sorted({t.strip().lower() for t in (tags or []) if t and t.strip()})
-    branch_id = CODE_TO_BRANCH_ID.get(branch_code, 1)
+    branch_id, effective_branch_code = _resolve_branch_id_and_code(branch_code)
     effective_caption = caption or filename
 
     mc = get_minio_client()
@@ -506,7 +645,7 @@ def upload_media_object(
 
     if not object_exists_in_minio:
         s3_tags = Tags.new_object_tags()
-        s3_tags["branch"] = branch_code
+        s3_tags["branch"] = effective_branch_code
         s3_tags["entity_type"] = entity_type
         mc.put_object(
             MINIO_BUCKET,
@@ -517,12 +656,12 @@ def upload_media_object(
             metadata={
                 "x-amz-meta-sha256": sha256,
                 "x-amz-meta-entity": f"{entity_type}:{entity_id}",
-                "x-amz-meta-branch": branch_code,
+                "x-amz-meta-branch": effective_branch_code,
             },
             tags=s3_tags,
         )
 
-    # 2. Single PostgreSQL ACID transaction: media_registry + media_links + media_sync_outbox
+    # 2. Single PostgreSQL ACID transaction: media_registry + media_links + media_link_tags + media_sync_outbox
     outbox_payload = {
         "object_key": object_key,
         "filename": filename,
@@ -530,7 +669,7 @@ def upload_media_object(
         "size_bytes": len(blob),
         "entity_type": entity_type,
         "entity_id": entity_id,
-        "branch_code": branch_code,
+        "branch_code": effective_branch_code,
         "branch_id": branch_id,
         "tags": clean_tags,
         "caption": effective_caption,
@@ -558,18 +697,46 @@ def upload_media_object(
         execute(
             hq,
             """
-            INSERT INTO media_links (sha256, entity_type, entity_id, branch_id, branch_code, filename, caption, tags, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, NOW())
+            INSERT INTO media_links (sha256, entity_type, entity_id, branch_id, filename, caption, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (sha256, entity_type, entity_id) DO UPDATE
             SET branch_id = EXCLUDED.branch_id,
-                branch_code = EXCLUDED.branch_code,
                 filename = EXCLUDED.filename,
                 caption = EXCLUDED.caption,
-                tags = EXCLUDED.tags,
                 updated_at = NOW()
             """,
-            (sha256, entity_type, entity_id, branch_id, branch_code, filename, effective_caption, json.dumps(clean_tags)),
+            (sha256, entity_type, entity_id, branch_id, filename, effective_caption),
         )
+
+        if clean_tags:
+            execute(
+                hq,
+                """
+                DELETE FROM media_link_tags
+                WHERE sha256 = %s AND entity_type = %s AND entity_id = %s
+                  AND NOT (tag = ANY(%s))
+                """,
+                (sha256, entity_type, entity_id, clean_tags),
+            )
+            for tag_val in clean_tags:
+                execute(
+                    hq,
+                    """
+                    INSERT INTO media_link_tags (sha256, entity_type, entity_id, tag)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (sha256, entity_type, entity_id, tag) DO NOTHING
+                    """,
+                    (sha256, entity_type, entity_id, tag_val),
+                )
+        else:
+            execute(
+                hq,
+                """
+                DELETE FROM media_link_tags
+                WHERE sha256 = %s AND entity_type = %s AND entity_id = %s
+                """,
+                (sha256, entity_type, entity_id),
+            )
 
         cnt_row = fetch_one(
             hq,
@@ -595,12 +762,14 @@ def upload_media_object(
         )
 
     # 3. Best-effort immediate outbox flush (if MongoDB is momentarily down, background worker retries)
-    mongo_synced = True
-    try:
-        res = process_media_outbox(limit=20)
-        mongo_synced = bool(res.get("ok", True))
-    except Exception:
-        mongo_synced = False
+    mongo_synced = False
+    if flush_outbox:
+        mongo_synced = True
+        try:
+            res = process_media_outbox(limit=20)
+            mongo_synced = bool(res.get("ok", True))
+        except Exception:
+            mongo_synced = False
 
     return {
         "ok": True,
@@ -612,7 +781,563 @@ def upload_media_object(
         "deduplicated": deduplicated,
         "refCount": new_ref,
         "mongoSynced": mongo_synced,
+        "hqSynced": True,
+        "queuedForHq": False,
     }
+
+
+def upload_media_with_branch_fallback(
+    raw_bytes: Optional[bytes] = None,
+    data_url: Optional[str] = None,
+    filename: str = "upload.jpg",
+    entity_type: str = "general",
+    entity_id: str = "UNASSIGNED",
+    branch_code: str = "HCM01",
+    tags: Optional[List[str]] = None,
+    caption: str = "",
+    flush_outbox: bool = True,
+    expected_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Upload media via HQ (MinIO + pg-hq + MongoDB) when reachable; if pg-hq or MinIO
+    is unreachable (Case b: branch-only autonomy), durably queue the image blob in the
+    branch shard's `branch_hq_outbox` keyed by content SHA-256 so retries are idempotent
+    and background forwarding delivers it to HQ exactly once.
+    """
+    blob, mime, ext = _parse_data_url_or_bytes(raw_bytes, data_url, filename)
+    if not blob:
+        raise ValueError("Tệp hình ảnh trống.")
+    sha256 = hashlib.sha256(blob).hexdigest()
+    if expected_sha256 and str(expected_sha256).strip().lower() != sha256:
+        raise ValueError("Nội dung tệp hình ảnh không khớp, vui lòng chọn lại ảnh.")
+
+    clean_tags = sorted({t.strip().lower() for t in (tags or []) if t and t.strip()})
+    effective_branch = str(branch_code or "HCM01").strip().upper()
+    branch_id = CODE_TO_BRANCH_ID.get(effective_branch, 1)
+    effective_caption = caption or filename
+    object_key = f"objects/sha256/{sha256[:2]}/{sha256}{ext}"
+
+    if _is_minio_reachable(timeout=1.5):
+        try:
+            return upload_media_object(
+                raw_bytes=blob,
+                filename=filename,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                branch_code=effective_branch,
+                tags=clean_tags,
+                caption=effective_caption,
+                flush_outbox=flush_outbox,
+            )
+        except ValueError:
+            raise
+        except Exception as exc:
+            print(f"[TechCore Branch Media Fallback] HQ/MinIO unavailable, queueing on branch {effective_branch}: {exc}")
+
+    event_type = "WARRANTY_PHOTO_SYNC" if str(entity_type).strip().lower() == "warranty" else "MEDIA_UPLOAD_SYNC"
+    idem_key = f"media:{branch_id}:{str(entity_type).strip().lower()}:{entity_id}:{sha256}"
+    payload = {
+        "sha256": sha256,
+        "object_key": object_key,
+        "filename": filename,
+        "mime_type": mime,
+        "ext": ext,
+        "size_bytes": len(blob),
+        "entity_type": str(entity_type).strip().lower(),
+        "entity_id": entity_id,
+        "branch_code": effective_branch,
+        "branch_id": branch_id,
+        "tags": clean_tags,
+        "caption": effective_caption,
+    }
+
+    with connect_branch(branch_id) as cn:
+        existing = fetch_one(
+            cn,
+            "SELECT event_id, status FROM branch_hq_outbox WHERE idempotency_key = %s FOR UPDATE",
+            (idem_key,),
+        )
+        deduplicated = existing is not None
+        if existing:
+            if existing.get("status") != "SYNCED":
+                execute(
+                    cn,
+                    """
+                    UPDATE branch_hq_outbox
+                    SET payload = %s::jsonb,
+                        media_blob = COALESCE(media_blob, %s),
+                        status = 'PENDING',
+                        last_error = NULL
+                    WHERE event_id = %s
+                    """,
+                    (json.dumps(payload), psycopg2.Binary(blob), existing["event_id"]),
+                )
+        else:
+            execute(
+                cn,
+                """
+                INSERT INTO branch_hq_outbox (
+                    branch_id, idempotency_key, event_type, entity_id, payload, media_blob, status
+                )
+                VALUES (%s, %s, %s, %s, %s::jsonb, %s, 'PENDING')
+                ON CONFLICT (idempotency_key) DO NOTHING
+                """,
+                (branch_id, idem_key, event_type, entity_id, json.dumps(payload), psycopg2.Binary(blob)),
+            )
+
+    return {
+        "ok": True,
+        "url": f"/api/media/hash/{sha256}",
+        "sha256": sha256,
+        "objectKey": object_key,
+        "mimeType": mime,
+        "sizeBytes": len(blob),
+        "deduplicated": deduplicated,
+        "refCount": 1,
+        "mongoSynced": False,
+        "hqSynced": False,
+        "queuedForHq": True,
+    }
+
+
+def migrate_seeded_product_images_to_minio() -> Dict[str, Any]:
+    """
+    Idempotently upload sample product pictures (still pointing at assets/...) into MinIO
+    using the exact same upload_media_object pipeline (media_registry + media_links + outbox)
+    with entity_type='product', entity_id=SKU, and update products on pg-hq so they replicate
+    to branch shards. Never overwrites user-changed images; skips cleanly if MinIO is down.
+    """
+    if not _is_minio_reachable(timeout=1.5):
+        return {"ok": False, "skipped": True, "reason": "minio_unreachable", "updated": 0}
+
+    try:
+        mc = get_minio_client()
+        if not mc.bucket_exists(MINIO_BUCKET):
+            mc.make_bucket(MINIO_BUCKET)
+    except Exception as exc:
+        print(f"[TechCore Product Media Seed Warning] MinIO unavailable: {exc}")
+        return {"ok": False, "skipped": True, "reason": str(exc), "updated": 0}
+
+    try:
+        with connect_hq() as hq:
+            rows = fetch_all(
+                hq,
+                "SELECT sku, name, category, brand, image, media FROM products WHERE NOT is_deleted ORDER BY sku",
+            )
+    except Exception as exc:
+        print(f"[TechCore Product Media Seed Warning] pg-hq unavailable: {exc}")
+        return {"ok": False, "skipped": True, "reason": str(exc), "updated": 0}
+
+    updated_count = 0
+    uploaded_count = 0
+    file_bytes_cache: Dict[Path, bytes] = {}
+
+    for r in rows:
+        sku = str(r.get("sku") or "").strip()
+        if not sku:
+            continue
+        cur_image = str(r.get("image") or "").strip()
+        raw_media = r.get("media")
+        if isinstance(raw_media, dict):
+            cur_media = dict(raw_media)
+        elif isinstance(raw_media, str):
+            try:
+                cur_media = json.loads(raw_media) or {}
+            except Exception:
+                cur_media = {}
+        else:
+            cur_media = {}
+        cur_gallery = cur_media.get("gallery") if isinstance(cur_media.get("gallery"), list) else []
+
+        needs_main = _is_static_asset_path(cur_image)
+        needs_gallery = any(_is_static_asset_path(g) for g in cur_gallery)
+        if not needs_main and not needs_gallery:
+            continue
+
+        tags = [t for t in [str(r.get("category") or "").strip(), str(r.get("brand") or "").strip(), "product"] if t]
+        caption = str(r.get("name") or sku)
+        url_by_static_for_sku: Dict[str, str] = {}
+
+        def _upload_static_for_sku(asset_path: str) -> Optional[str]:
+            nonlocal uploaded_count
+            norm_key = asset_path.strip().lstrip("/")
+            if norm_key in url_by_static_for_sku:
+                return url_by_static_for_sku[norm_key]
+            fpath = _resolve_static_asset_file(asset_path)
+            if not fpath:
+                return None
+            raw = file_bytes_cache.get(fpath)
+            if raw is None:
+                raw = fpath.read_bytes()
+                file_bytes_cache[fpath] = raw
+            up = upload_media_object(
+                raw_bytes=raw,
+                filename=fpath.name,
+                entity_type="product",
+                entity_id=sku,
+                branch_code="HCM01",
+                tags=tags,
+                caption=caption,
+                flush_outbox=False,
+            )
+            uploaded_count += 1
+            url_by_static_for_sku[norm_key] = up["url"]
+            return up["url"]
+
+        new_image = cur_image
+        if needs_main:
+            try:
+                migrated_url = _upload_static_for_sku(cur_image)
+                if migrated_url:
+                    new_image = migrated_url
+            except Exception as exc:
+                print(f"[TechCore Product Media Seed Warning] Failed uploading {cur_image} for {sku}: {exc}")
+                return {"ok": False, "skipped": True, "reason": str(exc), "updated": updated_count}
+
+        new_gallery = list(cur_gallery)
+        if needs_gallery:
+            replaced_gallery: List[str] = []
+            for g in cur_gallery:
+                if _is_static_asset_path(g):
+                    try:
+                        g_url = _upload_static_for_sku(str(g))
+                        replaced_gallery.append(g_url or str(g))
+                    except Exception as exc:
+                        print(f"[TechCore Product Media Seed Warning] Failed uploading gallery {g} for {sku}: {exc}")
+                        replaced_gallery.append(str(g))
+                else:
+                    replaced_gallery.append(g)
+            new_gallery = replaced_gallery
+
+        if new_image != cur_image or new_gallery != cur_gallery:
+            next_media = {**cur_media, "image": new_image, "gallery": new_gallery}
+            with connect_hq() as hq:
+                if needs_main and new_image != cur_image:
+                    # Only replace image if it still points at assets/... (never overwrite user-changed image)
+                    execute(
+                        hq,
+                        """
+                        UPDATE products
+                        SET image = CASE
+                                WHEN image LIKE 'assets/%%' OR image LIKE '/assets/%%' THEN %s
+                                ELSE image
+                            END,
+                            media = CASE
+                                WHEN image LIKE 'assets/%%' OR image LIKE '/assets/%%' THEN %s::jsonb
+                                ELSE jsonb_set(COALESCE(media, '{}'::jsonb), '{gallery}', %s::jsonb, TRUE)
+                            END,
+                            updated_at = NOW()
+                        WHERE sku = %s
+                        """,
+                        (new_image, json.dumps(next_media), json.dumps(new_gallery), sku),
+                    )
+                else:
+                    execute(
+                        hq,
+                        """
+                        UPDATE products
+                        SET media = jsonb_set(COALESCE(media, '{}'::jsonb), '{gallery}', %s::jsonb, TRUE),
+                            updated_at = NOW()
+                        WHERE sku = %s
+                        """,
+                        (json.dumps(new_gallery), sku),
+                    )
+            updated_count += 1
+
+    if uploaded_count > 0:
+        try:
+            process_media_outbox(limit=max(200, uploaded_count + 20))
+        except Exception:
+            pass
+
+    return {"ok": True, "skipped": False, "updated": updated_count, "uploaded": uploaded_count}
+
+
+def get_media_links_for_hash(sha256: str) -> List[Dict[str, Any]]:
+    """Return linked entities for a media SHA-256 (used to enforce access control on private order/warranty photos)."""
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64:
+        return []
+    links: List[Dict[str, Any]] = []
+    try:
+        with connect_hq() as hq:
+            rows = fetch_all(
+                hq,
+                """
+                SELECT ml.entity_type, ml.entity_id, ml.branch_id, b.code_id AS branch_code
+                FROM media_links ml
+                LEFT JOIN branches b ON b.branch_id = ml.branch_id
+                WHERE ml.sha256 = %s
+                """,
+                (clean,),
+            )
+            links = [
+                {
+                    "entity_type": str(r.get("entity_type") or "").strip().lower(),
+                    "entity_id": str(r.get("entity_id") or "").strip(),
+                    "branch_code": _resolve_branch_code(r.get("branch_id"), r.get("branch_code")),
+                }
+                for r in rows
+            ]
+    except Exception:
+        links = []
+    if not links:
+        try:
+            doc = get_mongo_db()["media_assets"].find_one({"sha256": clean}, {"_id": 0, "linked_entities": 1})
+            if doc and isinstance(doc.get("linked_entities"), list):
+                links = [
+                    {
+                        "entity_type": str(x.get("entity_type") or "").strip().lower(),
+                        "entity_id": str(x.get("entity_id") or "").strip(),
+                        "branch_code": str(x.get("branch_code") or "").strip().upper(),
+                    }
+                    for x in doc["linked_entities"]
+                ]
+        except Exception:
+            pass
+
+    # Also include branch-queued media (Case b: uploaded while HQ was unreachable)
+    seen = {(lk["entity_type"], lk["entity_id"], lk["branch_code"]) for lk in links}
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                q_rows = fetch_all(
+                    cn,
+                    """
+                    SELECT payload FROM branch_hq_outbox
+                    WHERE event_type IN ('WARRANTY_PHOTO_SYNC', 'MEDIA_UPLOAD_SYNC')
+                      AND payload->>'sha256' = %s
+                    """,
+                    (clean,),
+                )
+                for qr in q_rows:
+                    p = qr.get("payload") or {}
+                    if isinstance(p, str):
+                        try:
+                            p = json.loads(p)
+                        except Exception:
+                            p = {}
+                    et = str(p.get("entity_type") or "warranty").strip().lower()
+                    eid = str(p.get("entity_id") or "").strip()
+                    bc = str(p.get("branch_code") or bn.code_id).strip().upper()
+                    key = (et, eid, bc)
+                    if eid and key not in seen:
+                        seen.add(key)
+                        links.append({"entity_type": et, "entity_id": eid, "branch_code": bc})
+        except Exception:
+            continue
+    return links
+
+
+def get_warranty_photos_map(branch_code: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """
+    Build {warranty_id: [{sha256, url, filename, caption, tags, branch, pendingHqSync, createdAt}]}
+    merging HQ media_links (or MongoDB fallback) with branch_hq_outbox pending warranty photos.
+    """
+    branch_filter = str(branch_code or "").strip().upper()
+    if branch_filter == "ALL":
+        branch_filter = ""
+
+    by_warranty: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+    def _add_photo(wid: str, item: Dict[str, Any], prefer_existing: bool = False):
+        if not wid or not item.get("sha256"):
+            return
+        bucket = by_warranty.setdefault(wid, {})
+        sha = item["sha256"]
+        if sha in bucket and prefer_existing:
+            return
+        bucket[sha] = item
+
+    # 1. HQ media_links + media_link_tags + branches (SSOT)
+    hq_loaded = False
+    try:
+        with connect_hq() as hq:
+            base_select = """
+                SELECT
+                    ml.sha256,
+                    ml.entity_id,
+                    ml.branch_id,
+                    b.code_id AS branch_code,
+                    ml.filename,
+                    ml.caption,
+                    COALESCE(
+                        (
+                            SELECT array_agg(mlt.tag ORDER BY mlt.tag)
+                            FROM media_link_tags mlt
+                            WHERE mlt.sha256 = ml.sha256
+                              AND mlt.entity_type = ml.entity_type
+                              AND mlt.entity_id = ml.entity_id
+                        ),
+                        ARRAY[]::text[]
+                    ) AS tags,
+                    ml.created_at
+                FROM media_links ml
+                LEFT JOIN branches b ON b.branch_id = ml.branch_id
+                WHERE ml.entity_type = 'warranty'
+            """
+            if branch_filter:
+                filter_bid = CODE_TO_BRANCH_ID.get(branch_filter)
+                if filter_bid is not None:
+                    rows = fetch_all(
+                        hq,
+                        base_select + " AND ml.branch_id = %s ORDER BY ml.created_at DESC",
+                        (filter_bid,),
+                    )
+                else:
+                    rows = fetch_all(
+                        hq,
+                        base_select + " AND UPPER(b.code_id) = %s ORDER BY ml.created_at DESC",
+                        (branch_filter,),
+                    )
+            else:
+                rows = fetch_all(
+                    hq,
+                    base_select + " ORDER BY ml.created_at DESC",
+                )
+            hq_loaded = True
+            for r in rows:
+                sha = str(r.get("sha256") or "").strip().lower()
+                wid = str(r.get("entity_id") or "").strip()
+                raw_tags = r.get("tags")
+                if isinstance(raw_tags, str):
+                    try:
+                        raw_tags = json.loads(raw_tags)
+                    except Exception:
+                        raw_tags = []
+                tags_list = [str(t) for t in raw_tags if t] if isinstance(raw_tags, (list, tuple)) else []
+                created_at = r.get("created_at")
+                _add_photo(
+                    wid,
+                    {
+                        "sha256": sha,
+                        "url": f"/api/media/hash/{sha}",
+                        "filename": str(r.get("filename") or "anh-bao-hanh.jpg"),
+                        "caption": str(r.get("caption") or ""),
+                        "tags": tags_list,
+                        "branch": _resolve_branch_code(r.get("branch_id"), r.get("branch_code")),
+                        "pendingHqSync": False,
+                        "createdAt": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or ""),
+                    },
+                )
+    except Exception:
+        hq_loaded = False
+
+    # 2. MongoDB fallback if HQ PostgreSQL is offline
+    if not hq_loaded:
+        try:
+            q_filter: Dict[str, Any] = {"linked_entities.entity_type": "warranty"}
+            if branch_filter:
+                q_filter["linked_entities.branch_code"] = branch_filter
+            for doc in get_mongo_db()["media_assets"].find(q_filter, {"_id": 0}):
+                sha = str(doc.get("sha256") or "").strip().lower()
+                for lk in (doc.get("linked_entities") or []):
+                    if str(lk.get("entity_type") or "").lower() != "warranty":
+                        continue
+                    bc = str(lk.get("branch_code") or "").strip().upper()
+                    if branch_filter and bc != branch_filter:
+                        continue
+                    wid = str(lk.get("entity_id") or "").strip()
+                    _add_photo(
+                        wid,
+                        {
+                            "sha256": sha,
+                            "url": f"/api/media/hash/{sha}",
+                            "filename": str(doc.get("filename") or "anh-bao-hanh.jpg"),
+                            "caption": str(doc.get("caption") or ""),
+                            "tags": doc.get("tags") if isinstance(doc.get("tags"), list) else [],
+                            "branch": bc,
+                            "pendingHqSync": False,
+                            "createdAt": str(doc.get("created_at") or ""),
+                        },
+                    )
+        except Exception:
+            pass
+
+    # 3. Branch shard pending warranty photo queue (Case b)
+    target_nodes = [bn for bn in BRANCH_NODES if not branch_filter or bn.code_id == branch_filter]
+    for bn in target_nodes:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                q_rows = fetch_all(
+                    cn,
+                    """
+                    SELECT entity_id, payload, status, created_at
+                    FROM branch_hq_outbox
+                    WHERE event_type = 'WARRANTY_PHOTO_SYNC' AND status <> 'FAILED'
+                    ORDER BY created_at DESC
+                    """,
+                )
+                for qr in q_rows:
+                    p = qr.get("payload") or {}
+                    if isinstance(p, str):
+                        try:
+                            p = json.loads(p)
+                        except Exception:
+                            p = {}
+                    sha = str(p.get("sha256") or "").strip().lower()
+                    wid = str(qr.get("entity_id") or p.get("entity_id") or "").strip()
+                    created_at = qr.get("created_at")
+                    _add_photo(
+                        wid,
+                        {
+                            "sha256": sha,
+                            "url": f"/api/media/hash/{sha}",
+                            "filename": str(p.get("filename") or "anh-bao-hanh.jpg"),
+                            "caption": str(p.get("caption") or ""),
+                            "tags": p.get("tags") if isinstance(p.get("tags"), list) else [],
+                            "branch": str(p.get("branch_code") or bn.code_id).strip().upper(),
+                            "pendingHqSync": str(qr.get("status") or "").upper() != "SYNCED",
+                            "createdAt": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or ""),
+                        },
+                        prefer_existing=True,
+                    )
+        except Exception:
+            continue
+
+    return {wid: list(sha_map.values()) for wid, sha_map in by_warranty.items()}
+
+
+def get_warranty_photos(warranty_id: str, branch_code: Optional[str] = None) -> List[Dict[str, Any]]:
+    wid = str(warranty_id or "").strip()
+    if not wid:
+        return []
+    return get_warranty_photos_map(branch_code=branch_code).get(wid, [])
+
+
+def get_media_links_for_entity(entity_type: str, entity_id: str) -> List[Dict[str, Any]]:
+    """Return all media link rows (including branch_code) associated with an entity."""
+    et = str(entity_type or "").strip().lower()
+    eid = str(entity_id or "").strip()
+    if not et or not eid:
+        return []
+    try:
+        with connect_hq() as hq:
+            rows = fetch_all(
+                hq,
+                """
+                SELECT ml.sha256, ml.entity_type, ml.entity_id, ml.branch_id, b.code_id AS branch_code
+                FROM media_links ml
+                LEFT JOIN branches b ON b.branch_id = ml.branch_id
+                WHERE ml.entity_type = %s AND ml.entity_id = %s
+                """,
+                (et, eid),
+            )
+            return [
+                {
+                    "sha256": str(r.get("sha256") or ""),
+                    "entity_type": str(r.get("entity_type") or "").strip().lower(),
+                    "entity_id": str(r.get("entity_id") or "").strip(),
+                    "branch_code": _resolve_branch_code(r.get("branch_id"), r.get("branch_code")),
+                }
+                for r in rows
+            ]
+    except Exception:
+        return []
+
+
+def is_static_asset_hash(sha256: str) -> bool:
+    return _get_static_asset_by_sha256(sha256) is not None
 
 
 def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
@@ -626,24 +1351,61 @@ def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
     except Exception:
         row = None
 
+    object_key = None
+    mime = "image/jpeg"
     if not row:
-        doc = get_mongo_db()["media_assets"].find_one({"sha256": clean})
-        if not doc:
-            return None
-        object_key = doc["object_key"]
-        mime = doc.get("mime_type", "image/jpeg")
+        try:
+            doc = get_mongo_db()["media_assets"].find_one({"sha256": clean})
+            if doc:
+                object_key = doc.get("object_key")
+                mime = doc.get("mime_type", "image/jpeg")
+        except Exception:
+            object_key = None
     else:
-        object_key = row["object_key"]
+        object_key = row.get("object_key")
         mime = row.get("mime_type", "image/jpeg")
 
-    mc = get_minio_client()
-    resp = mc.get_object(MINIO_BUCKET, object_key)
-    try:
-        data = resp.read()
-        return data, mime
-    finally:
-        resp.close()
-        resp.release_conn()
+    if object_key and _is_minio_reachable(timeout=1.5):
+        try:
+            mc = get_minio_client()
+            resp = mc.get_object(MINIO_BUCKET, object_key)
+            try:
+                data = resp.read()
+                return data, mime
+            finally:
+                resp.close()
+                resp.release_conn()
+        except Exception:
+            pass
+
+    # Branch-side queue fallback when media is stored on a branch shard awaiting HQ sync
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                qrow = fetch_one(
+                    cn,
+                    """
+                    SELECT media_blob, payload FROM branch_hq_outbox
+                    WHERE event_type IN ('WARRANTY_PHOTO_SYNC', 'MEDIA_UPLOAD_SYNC')
+                      AND payload->>'sha256' = %s
+                      AND media_blob IS NOT NULL
+                    LIMIT 1
+                    """,
+                    (clean,),
+                )
+                if qrow and qrow.get("media_blob") is not None:
+                    p = qrow.get("payload") or {}
+                    if isinstance(p, str):
+                        try:
+                            p = json.loads(p)
+                        except Exception:
+                            p = {}
+                    return bytes(qrow["media_blob"]), str(p.get("mime_type") or "image/jpeg")
+        except Exception:
+            continue
+
+    # Server-side fallback to static asset file when MinIO cannot serve a seeded picture
+    return _get_static_asset_by_sha256(clean)
 
 
 def release_media_refs_for_entity(entity_type: str, entity_id: str) -> Dict[str, Any]:
@@ -762,7 +1524,31 @@ def reconcile_media_refs(prune_orphan_minio: bool = False) -> Dict[str, Any]:
             """,
         )
         reg_rows = fetch_all(hq, "SELECT sha256, object_key, mime_type, size_bytes, ref_count, pending_delete, created_at FROM media_registry")
-        link_rows = fetch_all(hq, "SELECT sha256, entity_type, entity_id, branch_id, branch_code, filename, caption, tags FROM media_links")
+        link_rows = fetch_all(
+            hq,
+            """
+            SELECT
+                ml.sha256,
+                ml.entity_type,
+                ml.entity_id,
+                ml.branch_id,
+                b.code_id AS branch_code,
+                ml.filename,
+                ml.caption,
+                COALESCE(
+                    (
+                        SELECT array_agg(mlt.tag ORDER BY mlt.tag)
+                        FROM media_link_tags mlt
+                        WHERE mlt.sha256 = ml.sha256
+                          AND mlt.entity_type = ml.entity_type
+                          AND mlt.entity_id = ml.entity_id
+                    ),
+                    ARRAY[]::text[]
+                ) AS tags
+            FROM media_links ml
+            LEFT JOIN branches b ON b.branch_id = ml.branch_id
+            """,
+        )
         reconciled_registry = len(reg_rows)
 
     links_by_sha: Dict[str, List[Dict[str, Any]]] = {}
@@ -797,7 +1583,7 @@ def reconcile_media_refs(prune_orphan_minio: bool = False) -> Dict[str, Any]:
             {
                 "entity_type": l["entity_type"],
                 "entity_id": l["entity_id"],
-                "branch_code": l["branch_code"],
+                "branch_code": _resolve_branch_code(l.get("branch_id"), l.get("branch_code")),
                 "branch_id": int(l["branch_id"]),
             }
             for l in l_list
@@ -913,22 +1699,23 @@ def seed_unstructured_defaults():
     ]
 
     uploaded_by_entity: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    for fname, etype, eid, br, tags, caption in media_specs:
-        fpath = assets_dir / fname
-        if fpath.exists():
-            try:
-                up = upload_media_object(
-                    raw_bytes=fpath.read_bytes(),
-                    filename=fname,
-                    entity_type=etype,
-                    entity_id=eid,
-                    branch_code=br,
-                    tags=tags,
-                    caption=caption,
-                )
-                uploaded_by_entity[(etype, eid)] = {**up, "caption": caption}
-            except Exception:
-                pass
+    if _is_minio_reachable(timeout=1.5):
+        for fname, etype, eid, br, tags, caption in media_specs:
+            fpath = assets_dir / fname
+            if fpath.exists():
+                try:
+                    up = upload_media_object(
+                        raw_bytes=fpath.read_bytes(),
+                        filename=fname,
+                        entity_type=etype,
+                        entity_id=eid,
+                        branch_code=br,
+                        tags=tags,
+                        caption=caption,
+                    )
+                    uploaded_by_entity[(etype, eid)] = {**up, "caption": caption}
+                except Exception:
+                    pass
 
     samples = [
         {
@@ -1022,7 +1809,7 @@ def seed_unstructured_defaults():
             "branch": "HN01",
             "title": "Phiếu RMA-2611-14 · Màn hình LG 27GP850 có 2 điểm chết",
             "summary": "Kiểm tra tấm nền Nano IPS 2K 180Hz phát hiện 2 dead pixel góc phải",
-            "notes": "Đã test trên 5 nền màu chuẩn (đỏ, xanh, lục, trắng, đen) và chụp ảnh lưu MinIO. Đủ điều kiện bảo hành thay tấm nền chính hãng LG Việt Nam.",
+            "notes": "Đã test trên 5 nền màu chuẩn (đỏ, xanh, lục, trắng, đen) và chụp ảnh lưu hồ sơ. Đủ điều kiện bảo hành thay tấm nền chính hãng LG Việt Nam.",
             "tags": ["rma", "dead-pixel", "man-hinh", "nano-ips", "lg-27gp850"],
             "author": "NV-06",
             "diagnostics": {"symptom": "2 điểm chết góc phải trên nền trắng", "solution": "Gửi TTBH LG thay tấm nền mới"},
@@ -1091,23 +1878,90 @@ def seed_unstructured_defaults():
         )
 
 
+def _fold_search_text(text: Any) -> str:
+    raw = str(text or "").replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFD", raw)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn").lower()
+
+
+def _is_digit_group_token(token: str) -> bool:
+    return bool(re.fullmatch(r"[\d.\-]+", token)) and any(ch.isdigit() for ch in token)
+
+
+def _tokenize_search_query(query: str) -> List[Dict[str, str]]:
+    """
+    Split a search query into AND terms.
+    Consecutive digit-group tokens (e.g. '0909 112 345' or '0909.112') are merged
+    into one phone/digit term so spaced or dotted phone numbers match as one unit.
+    """
+    raw_tokens = [t for t in (query or "").strip().split() if t]
+    terms: List[Dict[str, str]] = []
+    i = 0
+    while i < len(raw_tokens):
+        tok = raw_tokens[i]
+        if _is_digit_group_token(tok):
+            digits = [re.sub(r"\D+", "", tok)]
+            j = i + 1
+            while j < len(raw_tokens) and _is_digit_group_token(raw_tokens[j]):
+                digits.append(re.sub(r"\D+", "", raw_tokens[j]))
+                j += 1
+            merged = "".join(digits)
+            if merged:
+                terms.append({"kind": "digits", "folded": merged, "compact": merged})
+            i = j
+            continue
+        clean = tok.lstrip("#")
+        folded = _fold_search_text(clean)
+        compact = re.sub(r"[\s\-.]+", "", folded)
+        if folded or compact:
+            terms.append({"kind": "text", "folded": folded, "compact": compact})
+        i += 1
+    return terms
+
+
+def _build_search_haystack(fields: List[Any]) -> Tuple[str, str]:
+    folded_parts = [_fold_search_text(f) for f in fields if f is not None and str(f).strip()]
+    compact_parts = [re.sub(r"[\s\-.]+", "", p) for p in folded_parts]
+    return "\n".join(folded_parts), "\n".join(compact_parts)
+
+
+def _term_matches_haystack(term: Dict[str, str], hay_folded: str, hay_compact: str) -> bool:
+    if term["kind"] == "digits":
+        return bool(term["compact"]) and term["compact"] in hay_compact
+    return (bool(term["folded"]) and term["folded"] in hay_folded) or (
+        bool(term["compact"]) and term["compact"] in hay_compact
+    )
+
+
+def _collect_diagnostic_values(diag: Any) -> List[Any]:
+    if isinstance(diag, dict):
+        return [v for v in diag.values() if v is not None]
+    if isinstance(diag, list):
+        return [v for v in diag if v is not None]
+    return [diag] if diag is not None else []
+
+
 def unified_search(
     q: str = "",
     branch_code: str = "ALL",
     entity_type: str = "ALL",
     bridge_state: Optional[Dict[str, Any]] = None,
+    allowed_entity_types: Optional[set] = None,
 ) -> Dict[str, Any]:
     """
     Federated search merging:
     - MongoDB ($text full-text search + tags + media_assets SHA-256)
     - PostgreSQL 3-node cluster (products + sharded orders/warranties/inventory)
     - MinIO S3 media objects
+    Supports multi-word AND queries across the joined record (customer, order/warranty,
+    serial, SKU, product name, technical notes/tags, and media metadata).
     """
     t0 = time.perf_counter()
     db = get_mongo_db()
     rec_col = db["unstructured_records"]
     med_col = db["media_assets"]
     kw = (q or "").strip()
+    terms = _tokenize_search_query(kw)
 
     records_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
@@ -1128,7 +1982,10 @@ def unified_search(
         return records_by_key[k]
 
     # Pre-fetch media_assets once (eliminates N+1 MongoDB queries per result card)
-    all_media_docs = list(med_col.find({}, {"_id": 0}))
+    try:
+        all_media_docs = list(med_col.find({}, {"_id": 0}))
+    except Exception:
+        all_media_docs = []
     media_by_entity: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for m in all_media_docs:
         for link in (m.get("linked_entities") or []):
@@ -1136,114 +1993,45 @@ def unified_search(
             if et and ei:
                 media_by_entity.setdefault((et, ei), []).append(m)
 
-    # 1. Search MongoDB unstructured_records ($text + regex partial fallback)
+    # 1. Load MongoDB unstructured_records & optional $text relevance scores
     mongo_filter: Dict[str, Any] = {}
     if branch_code and branch_code != "ALL":
         mongo_filter["branch_code"] = branch_code
     if entity_type and entity_type != "ALL":
         mongo_filter["entity_type"] = entity_type
 
-    mongo_hits: List[Dict[str, Any]] = []
+    mongo_text_scores: Dict[Tuple[str, str], float] = {}
+    mongo_by_entity: Dict[Tuple[str, str], Dict[str, Any]] = {}
     if kw:
-        # 1a. Native MongoDB $text search
         try:
             cursor = rec_col.find(
                 {**mongo_filter, "$text": {"$search": kw}},
-                {"_id": 0, "score": {"$meta": "textScore"}},
-            ).sort([("score", {"$meta": "textScore"})]).limit(20)
-            mongo_hits.extend(list(cursor))
+                {"_id": 0, "entity_type": 1, "entity_id": 1, "score": {"$meta": "textScore"}},
+            ).sort([("score", {"$meta": "textScore"})]).limit(50)
+            for doc in cursor:
+                mongo_text_scores[(doc["entity_type"], doc["entity_id"])] = float(doc.get("score") or 1.0)
+        except Exception:
+            pass
+        try:
+            for doc in rec_col.find(mongo_filter, {"_id": 0}):
+                mongo_by_entity[(doc["entity_type"], doc["entity_id"])] = doc
+        except Exception:
+            pass
+    else:
+        try:
+            for doc in rec_col.find(mongo_filter, {"_id": 0}).sort("updated_at", DESCENDING).limit(20):
+                key = (doc["entity_type"], doc["entity_id"])
+                mongo_by_entity[key] = doc
+                ent = ensure_entry(doc["entity_type"], doc["entity_id"])
+                ent["branch"] = doc.get("branch_code") or ent["branch"]
+                ent["title"] = doc.get("title") or ent["title"]
+                ent["score"] = max(ent["score"], 1.0)
+                if "MongoDB ($text)" not in ent["matchSources"]:
+                    ent["matchSources"].append("MongoDB ($text)")
         except Exception:
             pass
 
-        # 1b. Regex partial fallback (helpful for Vietnamese diacritics / partial SKUs / hashtags)
-        seen_ids = {(d["entity_type"], d["entity_id"]) for d in mongo_hits}
-        clean_kw = kw.lstrip("#")
-        rx = {"$regex": clean_kw, "$options": "i"}
-        rx_cursor = rec_col.find(
-            {
-                **mongo_filter,
-                "$or": [
-                    {"title": rx},
-                    {"summary": rx},
-                    {"notes": rx},
-                    {"tags": rx},
-                    {"entity_id": rx},
-                    {"diagnostics.symptom": rx},
-                    {"diagnostics.solution": rx},
-                ],
-            },
-            {"_id": 0},
-        ).limit(20)
-        for doc in rx_cursor:
-            key = (doc["entity_type"], doc["entity_id"])
-            if key not in seen_ids:
-                doc["score"] = 1.0
-                mongo_hits.append(doc)
-                seen_ids.add(key)
-
-        # 1c. Search MinIO media_assets in-memory (already fetched once) by SHA-256 / filename / caption / tags
-        kw_low_media = clean_kw.lower()
-        for m in all_media_docs:
-            hay_m = " ".join([
-                str(m.get("sha256") or ""),
-                str(m.get("filename") or ""),
-                str(m.get("caption") or ""),
-                " ".join(m.get("tags") or []),
-            ]).lower()
-            if kw_low_media not in hay_m:
-                continue
-            for link in (m.get("linked_entities") or []):
-                etype = link.get("entity_type")
-                eid = link.get("entity_id")
-                if not etype or not eid:
-                    continue
-                if branch_code != "ALL" and link.get("branch_code") != branch_code:
-                    continue
-                if entity_type != "ALL" and etype != entity_type:
-                    continue
-                ent = ensure_entry(etype, eid)
-                ent["branch"] = link.get("branch_code") or ent["branch"]
-                if "MinIO (SHA-256)" not in ent["matchSources"]:
-                    ent["matchSources"].append("MinIO (SHA-256)")
-                ent["score"] = max(ent["score"], 2.0)
-                if not any(x["sha256"] == m["sha256"] for x in ent["media"]):
-                    ent["media"].append({
-                        "sha256": m["sha256"],
-                        "url": f"/api/media/hash/{m['sha256']}",
-                        "objectKey": m["object_key"],
-                        "filename": m.get("filename"),
-                        "sizeBytes": m.get("size_bytes", 0),
-                        "caption": m.get("caption", ""),
-                        "tags": m.get("tags", []),
-                    })
-    else:
-        mongo_hits = list(rec_col.find(mongo_filter, {"_id": 0}).sort("updated_at", DESCENDING).limit(20))
-
-    for doc in mongo_hits:
-        ent = ensure_entry(doc["entity_type"], doc["entity_id"])
-        ent["branch"] = doc.get("branch_code") or ent["branch"]
-        ent["title"] = doc.get("title") or ent["title"]
-        ent["score"] = max(ent["score"], float(doc.get("score") or 1.0))
-        if "MongoDB ($text)" not in ent["matchSources"]:
-            ent["matchSources"].append("MongoDB ($text)")
-        ent["unstructured"] = {
-            "summary": doc.get("summary", ""),
-            "notes": doc.get("notes", ""),
-            "tags": doc.get("tags", []),
-            "diagnostics": doc.get("diagnostics"),
-            "author": doc.get("author"),
-            "updatedAt": doc.get("updated_at"),
-        }
-        for mr in (doc.get("media_refs") or []):
-            if mr.get("sha256") and not any(x["sha256"] == mr["sha256"] for x in ent["media"]):
-                ent["media"].append({
-                    "sha256": mr["sha256"],
-                    "url": mr.get("url") or f"/api/media/hash/{mr['sha256']}",
-                    "objectKey": mr.get("object_key", ""),
-                    "caption": mr.get("caption", ""),
-                })
-
-    # 2. Load PostgreSQL products ONCE (used for both pg_trgm search and enrichment)
+    # 2. Load PostgreSQL products ONCE (used for search and enrichment)
     pg_products_map: Dict[str, Dict[str, Any]] = {}
     try:
         with connect_hq() as hq:
@@ -1262,71 +2050,233 @@ def unified_search(
     except Exception:
         pass
 
-    if kw and entity_type in ("ALL", "product"):
-        kw_low_p = kw.lower()
-        matched_p = 0
-        for p in pg_products_map.values():
-            hay_p = f"{p['sku']} {p['name']} {p['brand']} {p['category']}".lower()
-            if kw_low_p in hay_p:
-                ent = ensure_entry("product", p["sku"])
-                ent["title"] = p["name"]
-                ent["score"] = max(ent["score"], 1.5)
-                if "PostgreSQL (pg_trgm)" not in ent["matchSources"]:
-                    ent["matchSources"].append("PostgreSQL (pg_trgm)")
-                matched_p += 1
-                if matched_p >= 10:
-                    break
-
-    # 3. Federate & Enrich every result with live PostgreSQL 3NF data + MinIO assets
+    # 3. Build structured lookup maps from bridge_state
     state = bridge_state or {}
-    orders_map = {o["id"]: o for o in (state.get("orders") or [])}
-    warranties_map = {w["id"]: w for w in (state.get("warranties") or [])}
-    cust_map = {c["id"]: c for c in (state.get("customers") or [])}
+    orders_map = {o["id"]: o for o in (state.get("orders") or []) if o.get("id")}
+    warranties_map = {w["id"]: w for w in (state.get("warranties") or []) if w.get("id")}
+    cust_map = {c["id"]: c for c in (state.get("customers") or []) if c.get("id")}
     inv_map = state.get("inventory") or {}
-    prods_by_sku = {p["sku"]: p for p in (state.get("customProducts") or [])}
+    prods_by_sku: Dict[str, Dict[str, Any]] = {}
+    for p in (state.get("products") or []):
+        if p.get("sku"):
+            prods_by_sku[p["sku"]] = p
+    for p in (state.get("customProducts") or []):
+        if p.get("sku") and p["sku"] not in prods_by_sku:
+            prods_by_sku[p["sku"]] = p
     for k, ed in (state.get("productEdits") or {}).items():
         if k not in prods_by_sku:
             prods_by_sku[k] = {"sku": k, **ed}
+    for k, p in pg_products_map.items():
+        if k not in prods_by_sku:
+            prods_by_sku[k] = p
 
-    # Also catch orders/warranties matching kw in structured fields
-    if kw:
-        kw_low = kw.lower()
+    serials_by_code: Dict[str, Dict[str, Any]] = {}
+    serials_by_order: Dict[str, List[Dict[str, Any]]] = {}
+    for s in (state.get("serials") or []):
+        code = str(s.get("serial") or "").strip().upper()
+        if code:
+            serials_by_code[code] = s
+        oid = s.get("orderId")
+        if oid:
+            serials_by_order.setdefault(oid, []).append(s)
+
+    # 4. Evaluate multi-word AND query across joined PostgreSQL + MongoDB + MinIO records
+    if kw and terms:
+        candidates: List[Tuple[str, str]] = []
+        seen_candidates = set()
+
+        def add_candidate(etype: str, eid: str):
+            key = (etype, eid)
+            if key not in seen_candidates:
+                seen_candidates.add(key)
+                candidates.append(key)
+
         if entity_type in ("ALL", "order"):
             for o in (state.get("orders") or []):
+                if not o.get("id"):
+                    continue
                 if branch_code != "ALL" and o.get("branch") != branch_code:
                     continue
-                cust = cust_map.get(o.get("customerId")) or {}
-                hay = f"{o.get('id')} {o.get('orderType')} {o.get('status')} {cust.get('name', '')}".lower()
-                if kw_low in hay:
-                    ent = ensure_entry("order", o["id"])
-                    ent["branch"] = o.get("branch", "HCM01")
-                    if "PostgreSQL (Shard)" not in ent["matchSources"]:
-                        ent["matchSources"].append("PostgreSQL (Shard)")
+                add_candidate("order", o["id"])
         if entity_type in ("ALL", "warranty"):
             for w in (state.get("warranties") or []):
+                if not w.get("id"):
+                    continue
                 if branch_code != "ALL" and w.get("branch") != branch_code:
                     continue
-                hay = f"{w.get('id')} {w.get('serial')} {w.get('issue')} {w.get('status')}".lower()
-                if kw_low in hay:
-                    ent = ensure_entry("warranty", w["id"])
-                    ent["branch"] = w.get("branch", "HCM01")
-                    if "PostgreSQL (Shard)" not in ent["matchSources"]:
-                        ent["matchSources"].append("PostgreSQL (Shard)")
+                add_candidate("warranty", w["id"])
+        if entity_type in ("ALL", "product"):
+            for sku in prods_by_sku:
+                add_candidate("product", sku)
+        for et, ei in mongo_by_entity:
+            add_candidate(et, ei)
+        for (et, ei), mlist in media_by_entity.items():
+            if entity_type != "ALL" and et != entity_type:
+                continue
+            if branch_code != "ALL" and not any(
+                link.get("branch_code") == branch_code
+                for m in mlist
+                for link in (m.get("linked_entities") or [])
+                if link.get("entity_type") == et and link.get("entity_id") == ei
+            ):
+                continue
+            add_candidate(et, ei)
 
-    # Batch-fetch any missing unstructured_records in 1 query (eliminates N+1 find_one)
-    missing_or = [
-        {"entity_type": et, "entity_id": ei}
-        for (et, ei), ent in records_by_key.items()
-        if ent["unstructured"] is None
-    ]
-    missing_docs_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    if missing_or:
-        for d in rec_col.find({"$or": missing_or}, {"_id": 0}):
-            missing_docs_map[(d["entity_type"], d["entity_id"])] = d
+        for etype, eid in candidates:
+            pg_fields: List[Any] = []
+            branch_val = "HCM01"
+            title_val: Optional[str] = None
 
-    # Enrich each entry with PG + MinIO + Mongo
+            if etype == "order":
+                o = orders_map.get(eid)
+                if o:
+                    branch_val = o.get("branch") or branch_val
+                    cust = cust_map.get(o.get("customerId")) or {}
+                    pg_fields.extend([
+                        o.get("id"),
+                        o.get("orderType"),
+                        o.get("status"),
+                        o.get("channel"),
+                        o.get("paymentMethod"),
+                        o.get("branch"),
+                        o.get("customerId"),
+                        o.get("customerName"),
+                        o.get("phone"),
+                        cust.get("name"),
+                        cust.get("phone"),
+                        cust.get("email"),
+                    ])
+                    for it in (o.get("items") or []):
+                        sku = it.get("sku")
+                        prod = prods_by_sku.get(sku) or pg_products_map.get(sku) or {}
+                        pg_fields.extend([
+                            sku,
+                            it.get("name"),
+                            prod.get("name"),
+                            prod.get("brand"),
+                            prod.get("category"),
+                        ])
+                    for s in (serials_by_order.get(eid) or []):
+                        s_sku = s.get("sku")
+                        sp = prods_by_sku.get(s_sku) or pg_products_map.get(s_sku) or {}
+                        pg_fields.extend([s.get("serial"), s_sku, sp.get("name")])
+            elif etype == "warranty":
+                w = warranties_map.get(eid)
+                if w:
+                    branch_val = w.get("branch") or branch_val
+                    cust = cust_map.get(w.get("customerId")) or {}
+                    s = serials_by_code.get(str(w.get("serial") or "").strip().upper()) or {}
+                    s_sku = s.get("sku")
+                    prod = prods_by_sku.get(s_sku) or pg_products_map.get(s_sku) or {}
+                    if not cust and s.get("orderId") and s["orderId"] in orders_map:
+                        cust = cust_map.get(orders_map[s["orderId"]].get("customerId")) or {}
+                    pg_fields.extend([
+                        w.get("id"),
+                        w.get("serial"),
+                        w.get("issue"),
+                        w.get("status"),
+                        w.get("branch"),
+                        w.get("customerId"),
+                        cust.get("name"),
+                        cust.get("phone"),
+                        cust.get("email"),
+                        s_sku,
+                        s.get("orderId"),
+                        prod.get("name"),
+                        prod.get("brand"),
+                        prod.get("category"),
+                    ])
+            elif etype == "product":
+                p = prods_by_sku.get(eid) or pg_products_map.get(eid)
+                if p:
+                    title_val = p.get("name")
+                    pg_fields.extend([eid, p.get("name"), p.get("brand"), p.get("category")])
+
+            doc = mongo_by_entity.get((etype, eid))
+            mongo_fields: List[Any] = []
+            if doc:
+                branch_val = doc.get("branch_code") or branch_val
+                title_val = doc.get("title") or title_val
+                mongo_fields.extend([
+                    doc.get("entity_id"),
+                    doc.get("title"),
+                    doc.get("summary"),
+                    doc.get("notes"),
+                    *(doc.get("tags") or []),
+                    *_collect_diagnostic_values(doc.get("diagnostics")),
+                ])
+                for mr in (doc.get("media_refs") or []):
+                    mongo_fields.extend([mr.get("sha256"), mr.get("caption")])
+
+            mlist = media_by_entity.get((etype, eid)) or []
+            media_fields: List[Any] = []
+            for m in mlist:
+                media_fields.extend([
+                    m.get("sha256"),
+                    m.get("filename"),
+                    m.get("caption"),
+                    *(m.get("tags") or []),
+                ])
+
+            pg_folded, pg_compact = _build_search_haystack(pg_fields)
+            mongo_folded, mongo_compact = _build_search_haystack(mongo_fields)
+            media_folded, media_compact = _build_search_haystack(media_fields)
+            all_folded = "\n".join(x for x in (pg_folded, mongo_folded, media_folded) if x)
+            all_compact = "\n".join(x for x in (pg_compact, mongo_compact, media_compact) if x)
+
+            if not all(_term_matches_haystack(t, all_folded, all_compact) for t in terms):
+                continue
+
+            ent = ensure_entry(etype, eid)
+            ent["branch"] = branch_val
+            if title_val:
+                ent["title"] = title_val
+
+            text_score = mongo_text_scores.get((etype, eid), 0.0)
+            matched_mongo = text_score > 0.0 or any(
+                _term_matches_haystack(t, mongo_folded, mongo_compact) for t in terms
+            )
+            matched_media = any(_term_matches_haystack(t, media_folded, media_compact) for t in terms)
+            matched_pg = any(_term_matches_haystack(t, pg_folded, pg_compact) for t in terms)
+
+            if matched_mongo:
+                ent["score"] = max(ent["score"], text_score if text_score > 0.0 else 1.0)
+                if "MongoDB ($text)" not in ent["matchSources"]:
+                    ent["matchSources"].append("MongoDB ($text)")
+            if matched_media:
+                ent["score"] = max(ent["score"], 2.0)
+                if "MinIO (SHA-256)" not in ent["matchSources"]:
+                    ent["matchSources"].append("MinIO (SHA-256)")
+            if matched_pg:
+                pg_src = "PostgreSQL (pg_trgm)" if etype == "product" else "PostgreSQL (Shard)"
+                ent["score"] = max(ent["score"], 1.5 if etype == "product" else 1.2)
+                if pg_src not in ent["matchSources"]:
+                    ent["matchSources"].append(pg_src)
+
+    # 5. Enrich each matched entry with PG + MinIO + Mongo
     results = []
     for (etype, eid), ent in records_by_key.items():
+        mongo_doc = mongo_by_entity.get((etype, eid))
+        if mongo_doc:
+            ent["branch"] = mongo_doc.get("branch_code") or ent["branch"]
+            ent["title"] = mongo_doc.get("title") or ent["title"]
+            ent["unstructured"] = {
+                "summary": mongo_doc.get("summary", ""),
+                "notes": mongo_doc.get("notes", ""),
+                "tags": mongo_doc.get("tags", []),
+                "diagnostics": mongo_doc.get("diagnostics"),
+                "author": mongo_doc.get("author"),
+                "updatedAt": mongo_doc.get("updated_at"),
+            }
+            for mr in (mongo_doc.get("media_refs") or []):
+                if mr.get("sha256") and not any(x["sha256"] == mr["sha256"] for x in ent["media"]):
+                    ent["media"].append({
+                        "sha256": mr["sha256"],
+                        "url": mr.get("url") or f"/api/media/hash/{mr['sha256']}",
+                        "objectKey": mr.get("object_key", ""),
+                        "caption": mr.get("caption", ""),
+                    })
+
         # Attach any additional media_assets linked to this entity (from pre-fetched map)
         for m in media_by_entity.get((etype, eid), []):
             if not any(x["sha256"] == m["sha256"] for x in ent["media"]):
@@ -1342,31 +2292,30 @@ def unified_search(
             if "MinIO (S3)" not in ent["matchSources"] and not any("MinIO" in s for s in ent["matchSources"]):
                 ent["matchSources"].append("MinIO (S3)")
 
-        if ent["unstructured"] is None:
-            mongo_doc = missing_docs_map.get((etype, eid))
-            if mongo_doc:
-                ent["unstructured"] = {
-                    "summary": mongo_doc.get("summary", ""),
-                    "notes": mongo_doc.get("notes", ""),
-                    "tags": mongo_doc.get("tags", []),
-                    "diagnostics": mongo_doc.get("diagnostics"),
-                    "author": mongo_doc.get("author"),
-                    "updatedAt": mongo_doc.get("updated_at"),
-                }
-
         if etype == "order":
             o = orders_map.get(eid)
             if o:
                 cust = cust_map.get(o.get("customerId")) or {}
                 total = sum(int(i.get("qty", 1)) * float(i.get("price", 0)) for i in (o.get("items") or []))
+                order_items = []
+                for it in (o.get("items") or []):
+                    sku = str(it.get("sku") or "")
+                    p_obj = prods_by_sku.get(sku) or pg_products_map.get(sku) or {}
+                    order_items.append({
+                        "sku": sku,
+                        "name": p_obj.get("name") or it.get("name") or sku,
+                        "qty": int(it.get("qty", 1)),
+                    })
                 ent["branch"] = o.get("branch", ent["branch"])
                 ent["structured"] = {
                     "status": o.get("status"),
                     "orderType": o.get("orderType"),
                     "customerId": o.get("customerId"),
-                    "customerName": cust.get("name") or o.get("customerId") or "Khách lẻ",
+                    "customerName": o.get("customerName") or cust.get("name") or o.get("customerId") or "Khách lẻ",
+                    "customerPhone": o.get("phone") or cust.get("phone") or "",
                     "total": int(total),
                     "itemCount": len(o.get("items") or []),
+                    "items": order_items,
                     "shardNode": o.get("_shardNode"),
                     "date": o.get("date"),
                 }
@@ -1376,15 +2325,34 @@ def unified_search(
             w = warranties_map.get(eid)
             if w:
                 cust = cust_map.get(w.get("customerId")) or {}
+                s = serials_by_code.get(str(w.get("serial") or "").strip().upper()) or {}
+                s_sku = str(s.get("sku") or "")
+                prod = prods_by_sku.get(s_sku) or pg_products_map.get(s_sku) or {}
                 ent["branch"] = w.get("branch", ent["branch"])
                 ent["structured"] = {
                     "serial": w.get("serial"),
+                    "sku": s_sku,
+                    "productName": prod.get("name") or s_sku,
                     "issue": w.get("issue"),
                     "status": w.get("status"),
                     "customerId": w.get("customerId"),
                     "customerName": cust.get("name") or w.get("customerId"),
+                    "customerPhone": cust.get("phone") or "",
                     "receivedDate": w.get("receivedDate"),
                 }
+                for wp in (w.get("photos") or []):
+                    wp_sha = str(wp.get("sha256") or "").strip().lower()
+                    wp_url = wp.get("url") or (f"/api/media/hash/{wp_sha}" if wp_sha else "")
+                    if not wp_url:
+                        continue
+                    if not any((wp_sha and x.get("sha256") == wp_sha) or x.get("url") == wp_url for x in ent["media"]):
+                        ent["media"].append({
+                            "sha256": wp_sha,
+                            "url": wp_url,
+                            "filename": wp.get("filename") or "anh-bao-hanh.jpg",
+                            "caption": wp.get("caption") or "",
+                            "tags": wp.get("tags") or [],
+                        })
                 if not any("PostgreSQL" in s for s in ent["matchSources"]):
                     ent["matchSources"].append("PostgreSQL (3NF)")
         elif etype == "product":
@@ -1405,6 +2373,11 @@ def unified_search(
                 if not any("PostgreSQL" in s for s in ent["matchSources"]):
                     ent["matchSources"].append("PostgreSQL (3NF)")
 
+        if allowed_entity_types is not None and etype not in allowed_entity_types:
+            continue
+        if branch_code and branch_code != "ALL" and etype in ("order", "warranty"):
+            if str(ent.get("branch") or "").strip().upper() != branch_code:
+                continue
         results.append(ent)
 
     results.sort(key=lambda x: x["score"], reverse=True)

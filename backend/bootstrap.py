@@ -1,19 +1,113 @@
+import calendar
+from datetime import date, datetime
+import hashlib
 import json
+import os
+import re
 import time
+from typing import Optional, Tuple
 import psycopg2
+from psycopg2 import sql
 from backend.config import (
     BRANCH_NODES,
     CODE_TO_BRANCH_ID,
+    PG_ADMIN_PASS,
+    PG_ADMIN_USER,
+    PG_APP_PASS,
+    PG_APP_USER,
     PG_DB,
-    PG_PASS,
-    PG_USER,
-    get_branch_dsn,
+    get_branch_admin_dsn,
     get_branch_fdw_target,
-    get_hq_dsn,
+    get_hq_admin_dsn,
     get_hq_replication_target,
 )
-from backend.db import connect_hq, connect_branch, execute, fetch_one
+from backend.db import connect_hq_admin, connect_branch_admin, execute, fetch_one
 from backend import seed_data
+
+
+def extract_sold_date(order_date_label: Optional[str], created_at=None) -> Optional[str]:
+    """
+    Extract canonical `DD/MM/YYYY` sold date from an order's `order_date_label`
+    (e.g. `'28/11/2026 09:42'` -> `'28/11/2026'`), falling back to `created_at`
+    formatted as `DD/MM/YYYY` when no date can be parsed from the label.
+    """
+    raw = str(order_date_label or "").strip()
+    if raw:
+        m_dmy = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw)
+        if m_dmy:
+            day, month, year = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+            try:
+                date(year, month, day)
+                return f"{day:02d}/{month:02d}/{year}"
+            except ValueError:
+                pass
+        m_iso = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", raw)
+        if m_iso:
+            year, month, day = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+            try:
+                date(year, month, day)
+                return f"{day:02d}/{month:02d}/{year}"
+            except ValueError:
+                pass
+
+    if isinstance(created_at, datetime):
+        return created_at.strftime("%d/%m/%Y")
+    if isinstance(created_at, date):
+        return created_at.strftime("%d/%m/%Y")
+    if created_at:
+        m_iso = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", str(created_at).strip())
+        if m_iso:
+            year, month, day = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+            try:
+                date(year, month, day)
+                return f"{day:02d}/{month:02d}/{year}"
+            except ValueError:
+                pass
+    return None
+
+
+def compute_warranty_end(sold_date: Optional[str], warranty_months: Optional[int] = 36) -> Optional[str]:
+    """
+    Derive `warranty_end` (`DD/MM/YYYY`) by adding `max(1, int(warranty_months or 36))`
+    months to `sold_date` (`DD/MM/YYYY`), clamping the day to the target month's last day.
+    """
+    if not sold_date:
+        return None
+    m_dmy = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(sold_date).strip())
+    if not m_dmy:
+        return None
+    day, month, year = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+    try:
+        date(year, month, day)
+    except ValueError:
+        return None
+    try:
+        months = max(1, int(warranty_months or 36))
+    except (TypeError, ValueError):
+        months = 36
+    total_m = (month - 1) + months
+    end_year = year + (total_m // 12)
+    end_month = (total_m % 12) + 1
+    end_day = min(day, calendar.monthrange(end_year, end_month)[1])
+    return f"{end_day:02d}/{end_month:02d}/{end_year}"
+
+
+def derive_serial_warranty_dates(
+    order_id: Optional[str],
+    order_date_label: Optional[str],
+    order_created_at=None,
+    warranty_months: Optional[int] = 36,
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Derive `(sold_date, warranty_end)` for a serial from its order and product warranty
+    duration (in months). Unsold serials (`order_id` empty/None) yield `(None, None)`.
+    """
+    if not str(order_id or "").strip():
+        return None, None
+    sold_date = extract_sold_date(order_date_label, order_created_at)
+    if not sold_date:
+        return None, None
+    return sold_date, compute_warranty_end(sold_date, warranty_months)
 
 GLOBAL_TABLES_SQL = """
 CREATE TABLE IF NOT EXISTS branches (
@@ -39,19 +133,35 @@ CREATE TABLE IF NOT EXISTS suppliers (
 );
 
 CREATE TABLE IF NOT EXISTS customers (
-    customer_id VARCHAR(20) PRIMARY KEY,
+    customer_id      VARCHAR(20) PRIMARY KEY,
+    name             TEXT NOT NULL,
+    phone            TEXT NOT NULL,
+    email            TEXT,
+    province         TEXT,
+    address          TEXT,
+    password_hash    TEXT,
+    tier             TEXT NOT NULL DEFAULT 'Thành viên',
+    current_revision INT NOT NULL DEFAULT 1 CHECK (current_revision > 0),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS province TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS current_revision INT NOT NULL DEFAULT 1;
+
+CREATE TABLE IF NOT EXISTS customer_history (
+    customer_id VARCHAR(20) NOT NULL,
+    revision    INT NOT NULL CHECK (revision > 0),
     name        TEXT NOT NULL,
     phone       TEXT NOT NULL,
     email       TEXT,
     province    TEXT,
     address     TEXT,
-    password_hash TEXT,
     tier        TEXT NOT NULL DEFAULT 'Thành viên',
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (customer_id, revision)
 );
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS address TEXT;
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS province TEXT;
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS password_hash TEXT;
+CREATE INDEX IF NOT EXISTS idx_customer_history_phone ON customer_history (phone);
 
 CREATE TABLE IF NOT EXISTS products (
     sku             VARCHAR(40) PRIMARY KEY,
@@ -111,17 +221,27 @@ CREATE TABLE IF NOT EXISTS media_links (
     sha256      VARCHAR(64) NOT NULL REFERENCES media_registry(sha256) ON DELETE CASCADE,
     entity_type VARCHAR(30) NOT NULL,
     entity_id   VARCHAR(60) NOT NULL,
-    branch_id   INT NOT NULL DEFAULT 1,
-    branch_code VARCHAR(15) NOT NULL DEFAULT 'HCM01',
+    branch_id   INT NOT NULL DEFAULT 1 REFERENCES branches(branch_id),
     filename    TEXT NOT NULL DEFAULT '',
     caption     TEXT NOT NULL DEFAULT '',
-    tags        JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (sha256, entity_type, entity_id)
 );
 CREATE INDEX IF NOT EXISTS idx_media_links_entity ON media_links (entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_media_links_branch ON media_links (branch_id);
+
+CREATE TABLE IF NOT EXISTS media_link_tags (
+    sha256      VARCHAR(64) NOT NULL,
+    entity_type VARCHAR(30) NOT NULL,
+    entity_id   VARCHAR(60) NOT NULL,
+    tag         TEXT NOT NULL CHECK (BTRIM(tag) <> '' AND tag = BTRIM(tag)),
+    PRIMARY KEY (sha256, entity_type, entity_id, tag),
+    FOREIGN KEY (sha256, entity_type, entity_id)
+        REFERENCES media_links (sha256, entity_type, entity_id)
+        ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_media_link_tags_tag ON media_link_tags (tag);
 
 -- Transactional Outbox for reliable, idempotent PostgreSQL -> MongoDB / MinIO synchronization
 CREATE TABLE IF NOT EXISTS media_sync_outbox (
@@ -138,15 +258,38 @@ CREATE TABLE IF NOT EXISTS media_sync_outbox (
 CREATE INDEX IF NOT EXISTS idx_media_outbox_status ON media_sync_outbox (status, event_id);
 
 CREATE TABLE IF NOT EXISTS transfers (
-    transfer_id     VARCHAR(30) PRIMARY KEY,
-    from_branch_id  INT NOT NULL,
-    to_branch_id    INT NOT NULL,
-    sku             VARCHAR(40) NOT NULL,
-    qty             INT NOT NULL CHECK (qty > 0),
-    time_label      TEXT,
-    status          TEXT NOT NULL,
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    transfer_id        VARCHAR(30) PRIMARY KEY,
+    from_branch_id     INT NOT NULL,
+    to_branch_id       INT NOT NULL,
+    sku                VARCHAR(40) NOT NULL,
+    qty                INT NOT NULL CHECK (qty > 0),
+    time_label         TEXT,
+    status             TEXT NOT NULL,
+    note               TEXT,
+    client_request_id  VARCHAR(80),
+    dispatched_serials JSONB NOT NULL DEFAULT '[]'::jsonb,
+    source_debited     BOOLEAN NOT NULL DEFAULT FALSE,
+    dest_credited      BOOLEAN NOT NULL DEFAULT FALSE,
+    source_cleaned     BOOLEAN NOT NULL DEFAULT FALSE,
+    last_error         TEXT,
+    stuck_since        TIMESTAMPTZ,
+    retry_count        INT NOT NULL DEFAULT 0,
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS note TEXT;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS dispatched_serials JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS source_debited BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS dest_credited BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS source_cleaned BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS last_error TEXT;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS stuck_since TIMESTAMPTZ;
+ALTER TABLE transfers ADD COLUMN IF NOT EXISTS retry_count INT NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_client_req_id
+    ON transfers (client_request_id)
+    WHERE client_request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_transfers_status_updated
+    ON transfers (status, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS cluster_meta (
     meta_key   TEXT PRIMARY KEY,
@@ -161,9 +304,65 @@ CREATE TABLE IF NOT EXISTS staff_accounts (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Exactly-once receipt log for branch-to-HQ deferred synchronization (orders & warranty photos)
+CREATE TABLE IF NOT EXISTS hq_branch_sync_receipts (
+    idempotency_key VARCHAR(128) PRIMARY KEY,
+    branch_id       INT NOT NULL,
+    event_type      VARCHAR(40) NOT NULL,
+    entity_id       VARCHAR(80) NOT NULL,
+    payload         JSONB NOT NULL DEFAULT '{}'::jsonb,
+    received_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_hq_branch_sync_branch
+    ON hq_branch_sync_receipts (branch_id, received_at DESC);
+
+-- HQ read-only replica of branch warranty tickets so other branches can still look up
+-- tickets (and their photos) via GET /api/warranty-lookup while the originating branch is offline.
+CREATE TABLE IF NOT EXISTS hq_warranties (
+    warranty_id   VARCHAR(30) PRIMARY KEY,
+    branch_id     INT NOT NULL,
+    branch_code   VARCHAR(15) NOT NULL,
+    serial_number VARCHAR(60),
+    sku           VARCHAR(40),
+    order_id      VARCHAR(30),
+    sold_date     TEXT,
+    warranty_end  TEXT,
+    customer_id   VARCHAR(20),
+    issue         TEXT,
+    received_date TEXT,
+    status        TEXT,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_hq_warranties_serial ON hq_warranties (UPPER(serial_number));
+CREATE INDEX IF NOT EXISTS idx_hq_warranties_customer ON hq_warranties (customer_id);
+CREATE INDEX IF NOT EXISTS idx_hq_warranties_branch ON hq_warranties (branch_id);
+
+-- HQ read-only replica of branch warranty service history (mirrors shard warranty_history)
+CREATE TABLE IF NOT EXISTS hq_warranty_history (
+    warranty_id        VARCHAR(30) NOT NULL,
+    entry_seq          INT NOT NULL CHECK (entry_seq > 0),
+    branch_id          INT NOT NULL,
+    service_id         VARCHAR(60),
+    received_branch_id INT,
+    status             TEXT NOT NULL,
+    action             TEXT NOT NULL DEFAULT '',
+    actor              TEXT NOT NULL DEFAULT '',
+    note               TEXT NOT NULL DEFAULT '',
+    diagnosis          TEXT NOT NULL DEFAULT '',
+    cost_charged       NUMERIC(14,0) NOT NULL DEFAULT 0 CHECK (cost_charged >= 0),
+    logged_at          TEXT NOT NULL DEFAULT '',
+    return_date        TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (warranty_id, entry_seq),
+    FOREIGN KEY (warranty_id) REFERENCES hq_warranties (warranty_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_hq_warranty_history_branch
+    ON hq_warranty_history (branch_id, warranty_id, entry_seq DESC);
+
 CREATE SEQUENCE IF NOT EXISTS seq_transfer_id START WITH 100 INCREMENT BY 1;
 CREATE SEQUENCE IF NOT EXISTS seq_customer_id START WITH 100 INCREMENT BY 1;
 CREATE SEQUENCE IF NOT EXISTS seq_pc_sku_id START WITH 1000 INCREMENT BY 1;
+CREATE SEQUENCE IF NOT EXISTS seq_warranty_id START WITH 100 INCREMENT BY 1;
 """
 
 
@@ -193,9 +392,8 @@ CREATE TABLE IF NOT EXISTS orders (
     branch_id         INT NOT NULL CHECK (branch_id = {branch_id}),
     order_id          VARCHAR(30) NOT NULL,
     customer_id       VARCHAR(20),
-    customer_name     TEXT,
-    phone             TEXT,
-    address           TEXT,
+    customer_revision INT,
+    delivery_address  TEXT,
     staff_id          VARCHAR(20),
     order_type        TEXT,
     payment_method    TEXT,
@@ -204,12 +402,34 @@ CREATE TABLE IF NOT EXISTS orders (
     total             NUMERIC(15,0) NOT NULL DEFAULT 0,
     source            TEXT NOT NULL DEFAULT 'pos',
     order_metadata    JSONB NOT NULL DEFAULT '{{}}'::jsonb,
-    build_photos      JSONB NOT NULL DEFAULT '[]'::jsonb,
     client_request_id VARCHAR(80),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (branch_id, order_id)
+    PRIMARY KEY (branch_id, order_id),
+    CONSTRAINT chk_orders_customer_rev CHECK (
+        (customer_id IS NULL AND customer_revision IS NULL)
+        OR (customer_id IS NOT NULL AND customer_revision IS NOT NULL AND customer_revision > 0)
+    )
 );
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_revision INT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_address TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);
+UPDATE orders SET customer_revision = 1 WHERE customer_id IS NOT NULL AND customer_revision IS NULL;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'chk_orders_customer_rev' AND conrelid = 'orders'::regclass
+    ) THEN
+        ALTER TABLE orders ADD CONSTRAINT chk_orders_customer_rev CHECK (
+            (customer_id IS NULL AND customer_revision IS NULL)
+            OR (customer_id IS NOT NULL AND customer_revision IS NOT NULL AND customer_revision > 0)
+        );
+    END IF;
+END $$;
+ALTER TABLE orders DROP COLUMN IF EXISTS customer_name;
+ALTER TABLE orders DROP COLUMN IF EXISTS phone;
+ALTER TABLE orders DROP COLUMN IF EXISTS address;
+ALTER TABLE orders DROP COLUMN IF EXISTS build_photos;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shard_orders_client_req_id
     ON orders (branch_id, client_request_id)
     WHERE client_request_id IS NOT NULL;
@@ -229,6 +449,16 @@ CREATE TABLE IF NOT EXISTS order_items (
     FOREIGN KEY (branch_id, order_id) REFERENCES orders (branch_id, order_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS order_build_photos (
+    branch_id   INT NOT NULL CHECK (branch_id = {branch_id}),
+    order_id    VARCHAR(30) NOT NULL,
+    photo_seq   INT NOT NULL CHECK (photo_seq > 0),
+    photo_url   TEXT NOT NULL CHECK (BTRIM(photo_url) <> ''),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, order_id, photo_seq),
+    FOREIGN KEY (branch_id, order_id) REFERENCES orders (branch_id, order_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS purchase_orders (
     branch_id     INT NOT NULL CHECK (branch_id = {branch_id}),
     po_id         VARCHAR(30) NOT NULL,
@@ -236,8 +466,17 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     staff_id      VARCHAR(20),
     po_date_label TEXT,
     note          TEXT,
-    items         JSONB NOT NULL DEFAULT '[]'::jsonb,
     PRIMARY KEY (branch_id, po_id)
+);
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+    branch_id     INT NOT NULL CHECK (branch_id = {branch_id}),
+    po_id         VARCHAR(30) NOT NULL,
+    sku           VARCHAR(40) NOT NULL,
+    qty           INT NOT NULL CHECK (qty > 0),
+    unit_cost     NUMERIC(14,0) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+    PRIMARY KEY (branch_id, po_id, sku),
+    FOREIGN KEY (branch_id, po_id) REFERENCES purchase_orders (branch_id, po_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS serials (
@@ -247,10 +486,10 @@ CREATE TABLE IF NOT EXISTS serials (
     status        VARCHAR(30) NOT NULL,
     purchase_id   VARCHAR(30),
     order_id      VARCHAR(30),
-    sold_date     TEXT,
-    warranty_end  TEXT,
     PRIMARY KEY (branch_id, serial_number)
 );
+ALTER TABLE serials DROP COLUMN IF EXISTS sold_date;
+ALTER TABLE serials DROP COLUMN IF EXISTS warranty_end;
 
 CREATE TABLE IF NOT EXISTS warranties (
     branch_id     INT NOT NULL CHECK (branch_id = {branch_id}),
@@ -260,14 +499,67 @@ CREATE TABLE IF NOT EXISTS warranties (
     issue         TEXT,
     received_date TEXT,
     status        TEXT,
-    service_log   JSONB NOT NULL DEFAULT '[]'::jsonb,
     PRIMARY KEY (branch_id, warranty_id)
 );
 
+CREATE TABLE IF NOT EXISTS warranty_history (
+    branch_id          INT NOT NULL CHECK (branch_id = {branch_id}),
+    warranty_id        VARCHAR(30) NOT NULL,
+    entry_seq          INT NOT NULL CHECK (entry_seq > 0),
+    service_id         VARCHAR(60),
+    received_branch_id INT,
+    status             TEXT NOT NULL,
+    action             TEXT NOT NULL DEFAULT '',
+    actor              TEXT NOT NULL DEFAULT '',
+    note               TEXT NOT NULL DEFAULT '',
+    diagnosis          TEXT NOT NULL DEFAULT '',
+    cost_charged       NUMERIC(14,0) NOT NULL DEFAULT 0 CHECK (cost_charged >= 0),
+    logged_at          TEXT NOT NULL DEFAULT '',
+    return_date        TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, warranty_id, entry_seq),
+    FOREIGN KEY (branch_id, warranty_id) REFERENCES warranties (branch_id, warranty_id) ON DELETE CASCADE
+);
+
+-- Durable branch-side outbox for forwarding sales & warranty photos to HQ when HQ is unreachable
+CREATE TABLE IF NOT EXISTS branch_hq_outbox (
+    event_id        BIGSERIAL PRIMARY KEY,
+    branch_id       INT NOT NULL CHECK (branch_id = {branch_id}),
+    idempotency_key VARCHAR(128) NOT NULL UNIQUE,
+    event_type      VARCHAR(40) NOT NULL,
+    entity_id       VARCHAR(80) NOT NULL,
+    payload         JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+    media_blob      BYTEA,
+    status          VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts        INT NOT NULL DEFAULT 0,
+    last_error      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    synced_at       TIMESTAMPTZ
+);
+
+-- Exactly-once idempotency ledger for two-step stock transfers on this branch shard
+CREATE TABLE IF NOT EXISTS branch_transfer_ops (
+    branch_id      INT NOT NULL CHECK (branch_id = {branch_id}),
+    transfer_id    VARCHAR(30) NOT NULL,
+    op_type        VARCHAR(20) NOT NULL CHECK (op_type IN ('DISPATCH', 'RECEIVE', 'CANCEL_REFUND', 'DETACH_SERIALS')),
+    sku            VARCHAR(40) NOT NULL,
+    qty            INT NOT NULL CHECK (qty > 0),
+    serials_json   JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, transfer_id, op_type)
+);
+
 CREATE INDEX IF NOT EXISTS idx_shard_orders_status ON orders (branch_id, status);
+CREATE INDEX IF NOT EXISTS idx_shard_orders_customer ON orders (customer_id, customer_revision);
+CREATE INDEX IF NOT EXISTS idx_shard_order_build_photos_order ON order_build_photos (branch_id, order_id, photo_seq);
 CREATE INDEX IF NOT EXISTS idx_shard_inv_qty ON branch_inventory (branch_id, qty);
+CREATE INDEX IF NOT EXISTS idx_shard_po_items_sku ON purchase_order_items (branch_id, sku);
 CREATE INDEX IF NOT EXISTS idx_shard_serials_sku ON serials (sku, status);
+CREATE INDEX IF NOT EXISTS idx_shard_serials_order ON serials (branch_id, order_id) WHERE order_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_shard_warranties_sn ON warranties (serial_number);
+CREATE INDEX IF NOT EXISTS idx_shard_warranty_history_status ON warranty_history (branch_id, status);
+CREATE INDEX IF NOT EXISTS idx_branch_hq_outbox_status ON branch_hq_outbox (status, event_id);
+CREATE INDEX IF NOT EXISTS idx_branch_transfer_ops_tid ON branch_transfer_ops (transfer_id);
 """
 
 
@@ -296,9 +588,8 @@ CREATE TABLE IF NOT EXISTS orders (
     branch_id         INT NOT NULL,
     order_id          VARCHAR(30) NOT NULL,
     customer_id       VARCHAR(20),
-    customer_name     TEXT,
-    phone             TEXT,
-    address           TEXT,
+    customer_revision INT,
+    delivery_address  TEXT,
     staff_id          VARCHAR(20),
     order_type        TEXT,
     payment_method    TEXT,
@@ -307,7 +598,6 @@ CREATE TABLE IF NOT EXISTS orders (
     total             NUMERIC(15,0) NOT NULL DEFAULT 0,
     source            TEXT NOT NULL DEFAULT 'pos',
     order_metadata    JSONB NOT NULL DEFAULT '{}'::jsonb,
-    build_photos      JSONB NOT NULL DEFAULT '[]'::jsonb,
     client_request_id VARCHAR(80),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 ) PARTITION BY LIST (branch_id);
@@ -321,14 +611,29 @@ CREATE TABLE IF NOT EXISTS order_items (
     item_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb
 ) PARTITION BY LIST (branch_id);
 
+CREATE TABLE IF NOT EXISTS order_build_photos (
+    branch_id   INT NOT NULL,
+    order_id    VARCHAR(30) NOT NULL,
+    photo_seq   INT NOT NULL,
+    photo_url   TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+) PARTITION BY LIST (branch_id);
+
 CREATE TABLE IF NOT EXISTS purchase_orders (
     branch_id     INT NOT NULL,
     po_id         VARCHAR(30) NOT NULL,
     supplier_id   VARCHAR(20),
     staff_id      VARCHAR(20),
     po_date_label TEXT,
-    note          TEXT,
-    items         JSONB NOT NULL DEFAULT '[]'::jsonb
+    note          TEXT
+) PARTITION BY LIST (branch_id);
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+    branch_id     INT NOT NULL,
+    po_id         VARCHAR(30) NOT NULL,
+    sku           VARCHAR(40) NOT NULL,
+    qty           INT NOT NULL,
+    unit_cost     NUMERIC(14,0) NOT NULL DEFAULT 0
 ) PARTITION BY LIST (branch_id);
 
 CREATE TABLE IF NOT EXISTS serials (
@@ -337,9 +642,7 @@ CREATE TABLE IF NOT EXISTS serials (
     sku           VARCHAR(40) NOT NULL,
     status        VARCHAR(30) NOT NULL,
     purchase_id   VARCHAR(30),
-    order_id      VARCHAR(30),
-    sold_date     TEXT,
-    warranty_end  TEXT
+    order_id      VARCHAR(30)
 ) PARTITION BY LIST (branch_id);
 
 CREATE TABLE IF NOT EXISTS warranties (
@@ -349,17 +652,33 @@ CREATE TABLE IF NOT EXISTS warranties (
     customer_id   VARCHAR(20),
     issue         TEXT,
     received_date TEXT,
-    status        TEXT,
-    service_log   JSONB NOT NULL DEFAULT '[]'::jsonb
+    status        TEXT
+) PARTITION BY LIST (branch_id);
+
+CREATE TABLE IF NOT EXISTS warranty_history (
+    branch_id          INT NOT NULL,
+    warranty_id        VARCHAR(30) NOT NULL,
+    entry_seq          INT NOT NULL,
+    service_id         VARCHAR(60),
+    received_branch_id INT,
+    status             TEXT NOT NULL,
+    action             TEXT NOT NULL DEFAULT '',
+    actor              TEXT NOT NULL DEFAULT '',
+    note               TEXT NOT NULL DEFAULT '',
+    diagnosis          TEXT NOT NULL DEFAULT '',
+    cost_charged       NUMERIC(14,0) NOT NULL DEFAULT 0,
+    logged_at          TEXT NOT NULL DEFAULT '',
+    return_date        TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 ) PARTITION BY LIST (branch_id);
 """
 
 
 def wait_for_nodes(timeout_sec: int = 12, allow_partial: bool = True):
-    """Wait until pg-hq and branch shards are reachable.
+    """Wait until pg-hq and branch shards are reachable using admin credentials.
     When allow_partial=True, unreachable remote shards (e.g. Machine B not started yet)
     are skipped after a short probe instead of blocking startup for 45 seconds."""
-    dsns = [("pg-hq", get_hq_dsn())] + [(n.service, get_branch_dsn(n.branch_id)) for n in BRANCH_NODES]
+    dsns = [("pg-hq", get_hq_admin_dsn())] + [(n.service, get_branch_admin_dsn(n.branch_id)) for n in BRANCH_NODES]
     online = set()
     for name, dsn in dsns:
         per_node_deadline = time.time() + (timeout_sec if name == "pg-hq" else min(4, timeout_sec))
@@ -380,6 +699,224 @@ def wait_for_nodes(timeout_sec: int = 12, allow_partial: bool = True):
     return online
 
 
+def _hash_demo_password(password: str) -> str:
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, 100_000)
+    return f"pbkdf2${salt.hex()}${dk.hex()}"
+
+
+def ensure_app_role(conn) -> None:
+    """Idempotently create the least-privilege application role without changing existing passwords."""
+    if not PG_APP_USER or PG_APP_USER == PG_ADMIN_USER:
+        return
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (PG_APP_USER,))
+        if not cur.fetchone():
+            cur.execute(
+                sql.SQL(
+                    "CREATE ROLE {} LOGIN PASSWORD %s "
+                    "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                ).format(sql.Identifier(PG_APP_USER)),
+                (PG_APP_PASS,),
+            )
+        else:
+            # Ensure least-privilege flags without touching the existing password
+            cur.execute(
+                sql.SQL(
+                    "ALTER ROLE {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                ).format(sql.Identifier(PG_APP_USER))
+            )
+
+
+def grant_hq_app_privileges(conn) -> None:
+    """Idempotently apply least-privilege GRANTs on pg-hq for PG_APP_USER."""
+    if not PG_APP_USER or PG_APP_USER == PG_ADMIN_USER:
+        return
+    role_id = sql.Identifier(PG_APP_USER)
+    db_id = sql.Identifier(PG_DB)
+    with conn.cursor() as cur:
+        cur.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        cur.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_id, role_id))
+        cur.execute(sql.SQL("REVOKE CREATE ON SCHEMA public FROM {}").format(role_id))
+        cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role_id))
+
+        # Reset table grants so any over-broad previous grants are tightened cleanly
+        cur.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(role_id))
+        cur.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(role_id))
+
+        table_grants = {
+            "branches": "SELECT, INSERT, UPDATE",
+            "suppliers": "SELECT, INSERT, UPDATE, DELETE",
+            "customers": "SELECT, INSERT, UPDATE, DELETE",
+            "customer_history": "SELECT, INSERT",
+            "products": "SELECT, INSERT, UPDATE",
+            "rbac_perms": "SELECT, UPDATE",
+            "transfers": "SELECT, INSERT, UPDATE",
+            "staff_accounts": "SELECT, INSERT, UPDATE",
+            "media_registry": "SELECT, INSERT, UPDATE, DELETE",
+            "media_links": "SELECT, INSERT, UPDATE, DELETE",
+            "media_link_tags": "SELECT, INSERT, DELETE",
+            "media_sync_outbox": "SELECT, INSERT, UPDATE",
+            "hq_branch_sync_receipts": "SELECT, INSERT",
+            "hq_warranties": "SELECT, INSERT, UPDATE, DELETE",
+            "hq_warranty_history": "SELECT, INSERT",
+            "hq_audit_logs": "SELECT, INSERT",
+            "cluster_meta": "SELECT",
+            # Partitioned FDW parent tables (read-only analytics & EXPLAIN from pg-hq)
+            "branch_inventory": "SELECT",
+            "staff": "SELECT",
+            "orders": "SELECT",
+            "order_items": "SELECT",
+            "order_build_photos": "SELECT",
+            "purchase_orders": "SELECT",
+            "purchase_order_items": "SELECT",
+            "serials": "SELECT",
+            "warranties": "SELECT",
+            "warranty_history": "SELECT",
+        }
+        for tbl, privs in table_grants.items():
+            cur.execute(
+                sql.SQL(f"GRANT {privs} ON TABLE {{}} TO {{}}").format(
+                    sql.Identifier(tbl), role_id
+                )
+            )
+
+        for node in BRANCH_NODES:
+            srv_name = f"srv_cn{node.branch_id}"
+            cur.execute(
+                sql.SQL("GRANT USAGE ON FOREIGN SERVER {} TO {}").format(
+                    sql.Identifier(srv_name), role_id
+                )
+            )
+            for tbl in (
+                "branch_inventory",
+                "staff",
+                "orders",
+                "order_items",
+                "order_build_photos",
+                "purchase_orders",
+                "purchase_order_items",
+                "serials",
+                "warranties",
+                "warranty_history",
+            ):
+                part_name = f"{tbl}_cn{node.branch_id}"
+                cur.execute(
+                    sql.SQL("GRANT SELECT ON TABLE {} TO {}").format(
+                        sql.Identifier(part_name), role_id
+                    )
+                )
+
+        cur.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(role_id))
+        cur.execute(sql.SQL("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA public TO {}").format(role_id))
+        cur.execute(sql.SQL("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO {}").format(role_id))
+
+
+def grant_shard_app_privileges(conn) -> None:
+    """Idempotently apply least-privilege GRANTs on a branch shard for PG_APP_USER."""
+    if not PG_APP_USER or PG_APP_USER == PG_ADMIN_USER:
+        return
+    role_id = sql.Identifier(PG_APP_USER)
+    db_id = sql.Identifier(PG_DB)
+    with conn.cursor() as cur:
+        cur.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        cur.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_id, role_id))
+        cur.execute(sql.SQL("REVOKE CREATE ON SCHEMA public FROM {}").format(role_id))
+        cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role_id))
+
+        cur.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(role_id))
+        cur.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(role_id))
+
+        table_grants = {
+            # Replicated global catalogs are read-only on shards
+            "branches": "SELECT",
+            "suppliers": "SELECT",
+            "customers": "SELECT",
+            "customer_history": "SELECT",
+            "products": "SELECT",
+            "rbac_perms": "SELECT",
+            # Branch-local operational tables
+            "branch_inventory": "SELECT, INSERT, UPDATE, DELETE",
+            "staff": "SELECT, INSERT, UPDATE, DELETE",
+            "orders": "SELECT, INSERT, UPDATE",
+            "order_items": "SELECT, INSERT, UPDATE",
+            "order_build_photos": "SELECT, INSERT, DELETE",
+            "purchase_orders": "SELECT, INSERT",
+            "purchase_order_items": "SELECT, INSERT",
+            "serials": "SELECT, INSERT, UPDATE, DELETE",
+            "warranties": "SELECT, INSERT, UPDATE, DELETE",
+            "warranty_history": "SELECT, INSERT",
+            "branch_hq_outbox": "SELECT, INSERT, UPDATE",
+            "branch_transfer_ops": "SELECT, INSERT, UPDATE",
+            "shard_audit_logs": "SELECT, INSERT",
+        }
+        for tbl, privs in table_grants.items():
+            cur.execute(
+                sql.SQL(f"GRANT {privs} ON TABLE {{}} TO {{}}").format(
+                    sql.Identifier(tbl), role_id
+                )
+            )
+
+        cur.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(role_id))
+        cur.execute(sql.SQL("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA public TO {}").format(role_id))
+        cur.execute(sql.SQL("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO {}").format(role_id))
+
+
+def seed_demo_pos_accounts(conn, force: bool = False):
+    """Idempotently seed demo admin & POS staff accounts without overwriting existing passwords."""
+    if force:
+        execute(conn, "TRUNCATE TABLE staff_accounts")
+
+    accounts_to_seed = [
+        (
+            str(seed_data.DEMO_ADMIN_ACCOUNT["staffId"]).strip(),
+            str(seed_data.DEMO_ADMIN_ACCOUNT["email"]).strip().lower(),
+            seed_data.DEMO_ADMIN_PASSWORD,
+        ),
+        *[
+            (
+                str(acc["staffId"]).strip(),
+                str(acc["email"]).strip().lower(),
+                seed_data.DEMO_POS_STAFF_PASSWORD,
+            )
+            for acc in seed_data.DEMO_POS_STAFF_ACCOUNTS
+        ],
+    ]
+    for staff_id, email, pw in accounts_to_seed:
+        existing = fetch_one(conn, "SELECT 1 AS ok FROM staff_accounts WHERE staff_id = %s", (staff_id,))
+        if existing:
+            continue
+        pw_hash = _hash_demo_password(pw)
+        execute(
+            conn,
+            """
+            INSERT INTO staff_accounts (staff_id, email, password_hash, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (staff_id) DO NOTHING
+            """,
+            (staff_id, email, pw_hash),
+        )
+
+
+def seed_demo_customer_passwords(conn):
+    """Idempotently seed a demo password hash for seeded customers that have no password_hash yet."""
+    seeded_ids = [c["id"] for c in seed_data.CUSTOMERS]
+    pw = seed_data.DEMO_CUSTOMER_PASSWORD
+    for cid in seeded_ids:
+        row = fetch_one(conn, "SELECT password_hash FROM customers WHERE customer_id = %s", (cid,))
+        if not row or (row.get("password_hash") or "").strip():
+            continue
+        execute(
+            conn,
+            """
+            UPDATE customers
+            SET password_hash = %s
+            WHERE customer_id = %s AND COALESCE(TRIM(password_hash), '') = ''
+            """,
+            (_hash_demo_password(pw), cid),
+        )
+
+
 def _backfill_product_specs_jsonb(conn):
     for sku, attrs in seed_data.PRODUCT_SPECS_JSONB.items():
         execute(
@@ -389,10 +926,134 @@ def _backfill_product_specs_jsonb(conn):
         )
 
 
+def _seed_hq_warranties(conn):
+    serial_meta = {
+        str(s.get("serial") or "").strip().upper(): s
+        for s in seed_data.SERIALS
+        if s.get("serial")
+    }
+    orders_meta = {
+        str(o.get("id") or "").strip(): o
+        for o in seed_data.ORDERS
+        if o.get("id")
+    }
+    prod_warranty_meta = {
+        str(p.get("sku") or "").strip(): int(p.get("warranty") or 36)
+        for p in seed_data.PRODUCTS
+        if p.get("sku")
+    }
+    for w in seed_data.WARRANTIES:
+        bcode = str(w.get("branch") or "HCM01").strip().upper()
+        bid = CODE_TO_BRANCH_ID.get(bcode, 1)
+        sn = str(w.get("serial") or "").strip()
+        sinfo = serial_meta.get(sn.upper()) or {}
+        oid = sinfo.get("orderId")
+        oinfo = orders_meta.get(str(oid).strip()) or {} if oid else {}
+        sku = sinfo.get("sku")
+        w_months = prod_warranty_meta.get(str(sku or "").strip(), 36)
+        sold_date, warranty_end = derive_serial_warranty_dates(
+            oid,
+            oinfo.get("date"),
+            None,
+            w_months,
+        )
+        execute(
+            conn,
+            """
+            INSERT INTO hq_warranties (
+                warranty_id, branch_id, branch_code, serial_number, sku, order_id,
+                sold_date, warranty_end, customer_id, issue, received_date, status, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (warranty_id) DO UPDATE SET
+              sku = EXCLUDED.sku,
+              order_id = EXCLUDED.order_id,
+              sold_date = EXCLUDED.sold_date,
+              warranty_end = EXCLUDED.warranty_end,
+              updated_at = NOW()
+            """,
+            (
+                w["id"],
+                bid,
+                bcode,
+                sn,
+                sku,
+                oid,
+                sold_date,
+                warranty_end,
+                w.get("customerId"),
+                w.get("issue") or "",
+                w.get("receivedDate") or "",
+                w.get("status") or "Đang kiểm tra",
+            ),
+        )
+    seeded_wids = {w["id"] for w in seed_data.WARRANTIES}
+    for wid in seeded_wids:
+        has_hist = fetch_one(conn, "SELECT 1 AS ok FROM hq_warranty_history WHERE warranty_id = %s LIMIT 1", (wid,))
+        if has_hist:
+            continue
+        for h in seed_data.WARRANTY_HISTORY:
+            if h["warrantyId"] != wid:
+                continue
+            bcode = str(h.get("branch") or "HCM01").strip().upper()
+            bid = CODE_TO_BRANCH_ID.get(bcode, 1)
+            execute(
+                conn,
+                """
+                INSERT INTO hq_warranty_history (
+                    warranty_id, entry_seq, branch_id, service_id, received_branch_id,
+                    status, action, actor, note, diagnosis, cost_charged, logged_at, return_date
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (warranty_id, entry_seq) DO NOTHING
+                """,
+                (
+                    wid,
+                    int(h["entrySeq"]),
+                    bid,
+                    h.get("serviceId"),
+                    bid,
+                    h.get("status") or "Đang kiểm tra",
+                    h.get("action") or "",
+                    h.get("actor") or "",
+                    h.get("note") or "",
+                    h.get("diagnosis") or "",
+                    int(h.get("costCharged") or 0),
+                    h.get("loggedAt") or "",
+                    h.get("returnDate"),
+                ),
+            )
+
+
+def _ensure_customer_history_seeded(conn):
+    """Idempotently ensure every row in `customers` has a matching snapshot in `customer_history`."""
+    execute(
+        conn,
+        """
+        INSERT INTO customer_history (
+            customer_id, revision, name, phone, email, province, address, tier, recorded_at
+        )
+        SELECT
+            c.customer_id,
+            GREATEST(1, COALESCE(c.current_revision, 1)),
+            c.name,
+            c.phone,
+            COALESCE(c.email, ''),
+            COALESCE(c.province, ''),
+            COALESCE(c.address, ''),
+            COALESCE(c.tier, 'Thành viên'),
+            COALESCE(c.created_at, NOW())
+        FROM customers c
+        ON CONFLICT (customer_id, revision) DO NOTHING
+        """,
+    )
+
+
 def seed_global_hq(conn, force: bool = False):
     meta = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v1'")
     if meta and not force:
         _backfill_product_specs_jsonb(conn)
+        _seed_hq_warranties(conn)
         meta_v2 = fetch_one(conn, "SELECT meta_val FROM cluster_meta WHERE meta_key = 'seeded_v2_demo'")
         if not meta_v2:
             for c in seed_data.CUSTOMERS:
@@ -419,10 +1080,24 @@ def seed_global_hq(conn, force: bool = False):
                 conn,
                 "INSERT INTO cluster_meta (meta_key, meta_val) VALUES ('seeded_v2_demo', '1') ON CONFLICT (meta_key) DO UPDATE SET meta_val = '1', updated_at = NOW()",
             )
+        _ensure_customer_history_seeded(conn)
+        execute(
+            conn,
+            "UPDATE transfers SET source_debited = TRUE WHERE status IN ('Đang vận chuyển', 'Đã nhập kho') AND NOT source_debited",
+        )
+        execute(
+            conn,
+            "UPDATE transfers SET dest_credited = TRUE, source_cleaned = TRUE WHERE status = 'Đã nhập kho' AND (NOT dest_credited OR NOT source_cleaned)",
+        )
         return
 
     if force:
-        execute(conn, "TRUNCATE TABLE transfers, rbac_perms, products, customers, suppliers, branches")
+        execute(
+            conn,
+            "TRUNCATE TABLE media_sync_outbox, media_link_tags, media_links, media_registry, "
+            "hq_warranty_history, hq_warranties, hq_branch_sync_receipts, transfers, rbac_perms, products, customer_history, customers, suppliers, branches "
+            "RESTART IDENTITY",
+        )
 
     for idx, b in enumerate(seed_data.BRANCHES, start=1):
         execute(
@@ -504,15 +1179,30 @@ def seed_global_hq(conn, force: bool = False):
         )
 
     for t in seed_data.TRANSFERS:
+        src_debited = t["status"] in ("Đang vận chuyển", "Đã nhập kho")
+        dst_credited = t["status"] == "Đã nhập kho"
         execute(
             conn,
             """
-            INSERT INTO transfers (transfer_id, from_branch_id, to_branch_id, sku, qty, time_label, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (transfer_id) DO UPDATE SET status = EXCLUDED.status
+            INSERT INTO transfers (
+                transfer_id, from_branch_id, to_branch_id, sku, qty, time_label, status,
+                source_debited, dest_credited, source_cleaned
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (transfer_id) DO UPDATE SET
+              status = EXCLUDED.status,
+              source_debited = EXCLUDED.source_debited,
+              dest_credited = EXCLUDED.dest_credited,
+              source_cleaned = EXCLUDED.source_cleaned
             """,
-            (t["id"], CODE_TO_BRANCH_ID[t["from"]], CODE_TO_BRANCH_ID[t["to"]], t["sku"], t["qty"], t["time"], t["status"]),
+            (
+                t["id"], CODE_TO_BRANCH_ID[t["from"]], CODE_TO_BRANCH_ID[t["to"]],
+                t["sku"], t["qty"], t["time"], t["status"],
+                src_debited, dst_credited, dst_credited,
+            ),
         )
+
+    _seed_hq_warranties(conn)
 
     execute(
         conn,
@@ -520,15 +1210,809 @@ def seed_global_hq(conn, force: bool = False):
     )
 
 
+def _ensure_media_links_branch_fk(conn) -> bool:
+    """Idempotently attach FK media_links(branch_id) -> branches(branch_id) when all rows reference valid branches."""
+    has_fk = fetch_one(
+        conn,
+        """
+        SELECT 1 AS ok
+        FROM pg_constraint c
+        JOIN pg_class rel ON rel.oid = c.conrelid
+        JOIN pg_class frel ON frel.oid = c.confrelid
+        WHERE c.contype = 'f'
+          AND rel.relname = 'media_links'
+          AND frel.relname = 'branches'
+        """,
+    )
+    if has_fk:
+        return True
+
+    orphan_row = fetch_one(
+        conn,
+        """
+        SELECT COUNT(*) AS cnt
+        FROM media_links ml
+        LEFT JOIN branches b ON b.branch_id = ml.branch_id
+        WHERE b.branch_id IS NULL
+        """,
+    )
+    if int((orphan_row or {}).get("cnt") or 0) > 0:
+        return False
+
+    execute(
+        conn,
+        """
+        ALTER TABLE media_links
+        ADD CONSTRAINT fk_media_links_branch
+        FOREIGN KEY (branch_id) REFERENCES branches (branch_id)
+        """,
+    )
+    return True
+
+
+def migrate_media_links_hq(conn) -> dict:
+    """
+    Idempotently normalize `media_links` on pg-hq:
+    1. Remove redundant `media_links.branch_code` (derived from `branch_id` -> `branches.code_id`),
+       backfilling `branch_id` from `branch_code` where possible and only dropping `branch_code`
+       after verifying every row maps cleanly to `branches`.
+    2. Copy legacy `media_links.tags` (JSONB array) into `media_link_tags` and only drop `tags`
+       after verifying every tag copied accurately with zero mismatches or unparseable rows.
+    """
+    col_rows = fetch_one(
+        conn,
+        """
+        SELECT
+            EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'media_links' AND column_name = 'branch_code'
+            ) AS has_branch_code,
+            EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'media_links' AND column_name = 'tags'
+            ) AS has_tags
+        """,
+    ) or {}
+    has_branch_code = bool(col_rows.get("has_branch_code"))
+    has_tags = bool(col_rows.get("has_tags"))
+
+    if not has_branch_code and not has_tags:
+        _ensure_media_links_branch_fk(conn)
+        return {
+            "alreadyMigrated": True,
+            "branchRepaired": 0,
+            "branchMismatched": 0,
+            "branchVerified": True,
+            "droppedBranchCode": False,
+            "copiedTags": 0,
+            "expectedTags": 0,
+            "tagMismatched": 0,
+            "tagUnparseable": 0,
+            "tagsVerified": True,
+            "droppedTags": False,
+            "verified": True,
+            "dropped": False,
+        }
+
+    branch_repaired = 0
+    branch_mismatched = 0
+    branch_verified = True
+    dropped_branch_code = False
+
+    if has_branch_code:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE media_links ml
+                SET branch_id = b.branch_id
+                FROM branches b
+                WHERE (
+                    UPPER(BTRIM(COALESCE(ml.branch_code, ''))) = UPPER(b.code_id)
+                    OR UPPER(BTRIM(COALESCE(ml.branch_code, ''))) = UPPER(b.branch_code)
+                )
+                  AND ml.branch_id IS DISTINCT FROM b.branch_id
+                """
+            )
+            branch_repaired = max(0, int(cur.rowcount or 0))
+
+        b_verify = fetch_one(
+            conn,
+            """
+            SELECT COUNT(*) AS mismatched
+            FROM media_links ml
+            LEFT JOIN branches b ON b.branch_id = ml.branch_id
+            WHERE b.branch_id IS NULL
+               OR (
+                   BTRIM(COALESCE(ml.branch_code, '')) <> ''
+                   AND UPPER(BTRIM(ml.branch_code)) <> UPPER(b.code_id)
+                   AND UPPER(BTRIM(ml.branch_code)) <> UPPER(b.branch_code)
+               )
+            """,
+        )
+        branch_mismatched = int((b_verify or {}).get("mismatched") or 0)
+        branch_verified = branch_mismatched == 0
+        if branch_verified:
+            _ensure_media_links_branch_fk(conn)
+            execute(conn, "ALTER TABLE media_links DROP COLUMN branch_code")
+            dropped_branch_code = True
+        else:
+            print(
+                f"[TechCore Migration Warning] Keeping media_links.branch_code on pg-hq: "
+                f"verification failed (branch_mismatched={branch_mismatched})"
+            )
+    else:
+        _ensure_media_links_branch_fk(conn)
+
+    copied_tags = 0
+    expected_tags = 0
+    tag_mismatched = 0
+    tag_unparseable = 0
+    tags_verified = True
+    dropped_tags = False
+
+    if has_tags:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO media_link_tags (sha256, entity_type, entity_id, tag)
+                SELECT DISTINCT
+                    ml.sha256,
+                    ml.entity_type,
+                    ml.entity_id,
+                    LOWER(BTRIM(elem #>> '{}')) AS tag
+                FROM media_links ml
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(ml.tags) = 'array' THEN ml.tags ELSE '[]'::jsonb END
+                ) AS elem
+                WHERE jsonb_typeof(elem) = 'string'
+                  AND BTRIM(elem #>> '{}') <> ''
+                ON CONFLICT (sha256, entity_type, entity_id, tag) DO NOTHING
+                """
+            )
+            copied_tags = max(0, int(cur.rowcount or 0))
+
+        unparseable_row = fetch_one(
+            conn,
+            """
+            SELECT COUNT(*) AS unparseable
+            FROM media_links ml
+            WHERE ml.tags IS NOT NULL
+              AND ml.tags <> '[]'::jsonb
+              AND (
+                  jsonb_typeof(ml.tags) <> 'array'
+                  OR EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(ml.tags) AS elem
+                      WHERE jsonb_typeof(elem) <> 'string'
+                  )
+              )
+            """,
+        )
+        tag_unparseable = int((unparseable_row or {}).get("unparseable") or 0)
+
+        t_verify = fetch_one(
+            conn,
+            """
+            WITH expected AS (
+                SELECT DISTINCT
+                    ml.sha256,
+                    ml.entity_type,
+                    ml.entity_id,
+                    LOWER(BTRIM(elem #>> '{}')) AS tag
+                FROM media_links ml
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(ml.tags) = 'array' THEN ml.tags ELSE '[]'::jsonb END
+                ) AS elem
+                WHERE jsonb_typeof(elem) = 'string'
+                  AND BTRIM(elem #>> '{}') <> ''
+            )
+            SELECT
+                (SELECT COUNT(*) FROM expected) AS expected_rows,
+                COUNT(*) AS mismatched
+            FROM expected e
+            FULL OUTER JOIN media_link_tags mlt
+              ON mlt.sha256 = e.sha256
+             AND mlt.entity_type = e.entity_type
+             AND mlt.entity_id = e.entity_id
+             AND mlt.tag = e.tag
+            WHERE e.tag IS NULL OR mlt.tag IS NULL
+            """,
+        )
+        expected_tags = int((t_verify or {}).get("expected_rows") or 0)
+        tag_mismatched = int((t_verify or {}).get("mismatched") or 0)
+        tags_verified = (tag_mismatched == 0) and (tag_unparseable == 0)
+
+        if tags_verified:
+            execute(conn, "ALTER TABLE media_links DROP COLUMN tags")
+            dropped_tags = True
+        else:
+            print(
+                f"[TechCore Migration Warning] Keeping media_links.tags on pg-hq: "
+                f"verification failed (tag_mismatched={tag_mismatched}, tag_unparseable={tag_unparseable})"
+            )
+
+    return {
+        "alreadyMigrated": False,
+        "branchRepaired": branch_repaired,
+        "branchMismatched": branch_mismatched,
+        "branchVerified": branch_verified,
+        "droppedBranchCode": dropped_branch_code,
+        "copiedTags": copied_tags,
+        "expectedTags": expected_tags,
+        "tagMismatched": tag_mismatched,
+        "tagUnparseable": tag_unparseable,
+        "tagsVerified": tags_verified,
+        "droppedTags": dropped_tags,
+        "verified": branch_verified and tags_verified,
+        "dropped": (dropped_branch_code or not has_branch_code) and (dropped_tags or not has_tags),
+    }
+
+
+def migrate_purchase_order_items_shard(conn, branch_id: int) -> dict:
+    """
+    Idempotently migrate legacy `purchase_orders.items` (JSONB) into normalized
+    `purchase_order_items` on a branch shard. Only drops the old `items` column
+    after verifying every legacy item copied accurately with zero unparseable rows.
+    """
+    has_old_col = fetch_one(
+        conn,
+        """
+        SELECT 1 AS ok
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'purchase_orders'
+          AND column_name = 'items'
+        """,
+    )
+    if not has_old_col:
+        return {
+            "alreadyMigrated": True,
+            "copiedRows": 0,
+            "expectedRows": 0,
+            "mismatched": 0,
+            "unparseable": 0,
+            "verified": True,
+            "dropped": False,
+        }
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO purchase_order_items (branch_id, po_id, sku, qty, unit_cost)
+            SELECT
+                po.branch_id,
+                po.po_id,
+                TRIM(elem->>'sku') AS sku,
+                SUM((TRIM(elem->>'qty'))::INT) AS qty,
+                MAX(ROUND(COALESCE(
+                    NULLIF(TRIM(COALESCE(elem->>'cost', elem->>'unit_cost')), ''),
+                    '0'
+                )::NUMERIC))::NUMERIC(14,0) AS unit_cost
+            FROM purchase_orders po
+            CROSS JOIN LATERAL jsonb_array_elements(
+                CASE WHEN jsonb_typeof(po.items) = 'array' THEN po.items ELSE '[]'::jsonb END
+            ) AS elem
+            WHERE po.branch_id = %s
+              AND jsonb_typeof(elem) = 'object'
+              AND COALESCE(TRIM(elem->>'sku'), '') <> ''
+              AND COALESCE(TRIM(elem->>'qty'), '') ~ '^[1-9][0-9]*$'
+              AND COALESCE(NULLIF(TRIM(COALESCE(elem->>'cost', elem->>'unit_cost')), ''), '0') ~ '^[0-9]+(\\.[0-9]+)?$'
+            GROUP BY po.branch_id, po.po_id, TRIM(elem->>'sku')
+            ON CONFLICT (branch_id, po_id, sku) DO NOTHING
+            """,
+            (branch_id,),
+        )
+        copied_rows = max(0, int(cur.rowcount or 0))
+
+    unparseable_row = fetch_one(
+        conn,
+        """
+        SELECT COUNT(*) AS unparseable
+        FROM purchase_orders po
+        WHERE po.branch_id = %s
+          AND po.items IS NOT NULL
+          AND po.items <> '[]'::jsonb
+          AND (
+              jsonb_typeof(po.items) <> 'array'
+              OR EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(po.items) AS elem
+                  WHERE jsonb_typeof(elem) <> 'object'
+                     OR COALESCE(TRIM(elem->>'sku'), '') = ''
+                     OR NOT (COALESCE(TRIM(elem->>'qty'), '') ~ '^[1-9][0-9]*$')
+                     OR NOT (
+                         COALESCE(NULLIF(TRIM(COALESCE(elem->>'cost', elem->>'unit_cost')), ''), '0')
+                         ~ '^[0-9]+(\\.[0-9]+)?$'
+                     )
+              )
+          )
+        """,
+        (branch_id,),
+    )
+    unparseable = int((unparseable_row or {}).get("unparseable") or 0)
+
+    verify_row = fetch_one(
+        conn,
+        """
+        WITH expected AS (
+            SELECT
+                po.branch_id,
+                po.po_id,
+                TRIM(elem->>'sku') AS sku,
+                SUM((TRIM(elem->>'qty'))::INT) AS qty,
+                MAX(ROUND(COALESCE(
+                    NULLIF(TRIM(COALESCE(elem->>'cost', elem->>'unit_cost')), ''),
+                    '0'
+                )::NUMERIC))::NUMERIC(14,0) AS unit_cost
+            FROM purchase_orders po
+            CROSS JOIN LATERAL jsonb_array_elements(
+                CASE WHEN jsonb_typeof(po.items) = 'array' THEN po.items ELSE '[]'::jsonb END
+            ) AS elem
+            WHERE po.branch_id = %s
+              AND jsonb_typeof(elem) = 'object'
+              AND COALESCE(TRIM(elem->>'sku'), '') <> ''
+              AND COALESCE(TRIM(elem->>'qty'), '') ~ '^[1-9][0-9]*$'
+              AND COALESCE(NULLIF(TRIM(COALESCE(elem->>'cost', elem->>'unit_cost')), ''), '0') ~ '^[0-9]+(\\.[0-9]+)?$'
+            GROUP BY po.branch_id, po.po_id, TRIM(elem->>'sku')
+        )
+        SELECT
+            (SELECT COUNT(*) FROM expected) AS expected_rows,
+            COUNT(*) AS mismatched
+        FROM expected e
+        LEFT JOIN purchase_order_items poi
+          ON poi.branch_id = e.branch_id
+         AND poi.po_id = e.po_id
+         AND poi.sku = e.sku
+        WHERE poi.sku IS NULL
+           OR poi.qty <> e.qty
+           OR poi.unit_cost <> e.unit_cost
+        """,
+        (branch_id,),
+    )
+    expected_rows = int((verify_row or {}).get("expected_rows") or 0)
+    mismatched = int((verify_row or {}).get("mismatched") or 0)
+    verified = (mismatched == 0) and (unparseable == 0)
+    dropped = False
+
+    if verified:
+        execute(conn, "ALTER TABLE purchase_orders DROP COLUMN items")
+        dropped = True
+    else:
+        print(
+            f"[TechCore Migration Warning] Keeping purchase_orders.items on branch {branch_id}: "
+            f"verification failed (mismatched={mismatched}, unparseable={unparseable})"
+        )
+
+    return {
+        "alreadyMigrated": False,
+        "copiedRows": copied_rows,
+        "expectedRows": expected_rows,
+        "mismatched": mismatched,
+        "unparseable": unparseable,
+        "verified": verified,
+        "dropped": dropped,
+    }
+
+
+def _warranty_log_elem_valid_sql(alias: str) -> str:
+    return f"""
+(
+    jsonb_typeof({alias}) = 'object'
+    AND (
+        COALESCE(BTRIM({alias}->>'status'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'note'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'customer_complaint'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'diagnosis'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'action'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'service_id'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'serviceId'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'technician'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'actor'), '') <> ''
+        OR COALESCE(BTRIM({alias}->>'message'), '') <> ''
+        OR (
+            CASE
+                WHEN jsonb_typeof({alias}->'actions_taken') = 'array'
+                    THEN jsonb_array_length({alias}->'actions_taken')
+                ELSE 0
+            END > 0
+        )
+    )
+    AND COALESCE(NULLIF(BTRIM({alias}->>'received_branch_id'), ''), '1') ~ '^[1-9][0-9]*$'
+    AND COALESCE(NULLIF(BTRIM(COALESCE({alias}->>'cost_charged', {alias}->>'cost')), ''), '0') ~ '^[0-9]+(\\.[0-9]+)?$'
+    AND (
+        {alias}->'actions_taken' IS NULL
+        OR {alias}->'actions_taken' = 'null'::jsonb
+        OR (
+            jsonb_typeof({alias}->'actions_taken') = 'array'
+            AND NOT EXISTS (
+                SELECT 1
+                FROM jsonb_array_elements(
+                    CASE WHEN jsonb_typeof({alias}->'actions_taken') = 'array' THEN {alias}->'actions_taken' ELSE '[]'::jsonb END
+                ) AS act_el
+                WHERE jsonb_typeof(act_el) <> 'object'
+                   OR NOT (COALESCE(NULLIF(BTRIM(act_el->>'cost_charged'), ''), '0') ~ '^[0-9]+(\\.[0-9]+)?$')
+            )
+        )
+    )
+)
+"""
+
+
+_WARRANTY_HISTORY_EXPECTED_CTE_SQL = f"""
+expected AS (
+    SELECT
+        w.branch_id,
+        w.warranty_id,
+        arr.ord::INT AS entry_seq,
+        NULLIF(BTRIM(COALESCE(arr.elem->>'service_id', arr.elem->>'serviceId', '')), '') AS service_id,
+        CASE
+            WHEN COALESCE(BTRIM(arr.elem->>'received_branch_id'), '') ~ '^[1-9][0-9]*$'
+                THEN (BTRIM(arr.elem->>'received_branch_id'))::INT
+            ELSE NULL
+        END AS received_branch_id,
+        COALESCE(
+            NULLIF(BTRIM(arr.elem->>'status'), ''),
+            NULLIF(BTRIM(w.status), ''),
+            'Đang kiểm tra'
+        ) AS status,
+        COALESCE(
+            NULLIF(BTRIM(arr.elem->>'action'), ''),
+            (
+                SELECT NULLIF(
+                    string_agg(
+                        BTRIM(
+                            CONCAT_WS(
+                                ': ',
+                                NULLIF(BTRIM(act_el->>'action'), ''),
+                                NULLIF(
+                                    BTRIM(
+                                        CONCAT_WS(
+                                            ' ',
+                                            NULLIF(BTRIM(act_el->>'part_name'), ''),
+                                            CASE
+                                                WHEN NULLIF(BTRIM(act_el->>'part_sku'), '') IS NOT NULL
+                                                    THEN '(' || BTRIM(act_el->>'part_sku') || ')'
+                                                ELSE NULL
+                                            END
+                                        )
+                                    ),
+                                    ''
+                                )
+                            )
+                        ),
+                        '; '
+                    ),
+                    ''
+                )
+                FROM jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(arr.elem->'actions_taken') = 'array' THEN arr.elem->'actions_taken' ELSE '[]'::jsonb END
+                ) AS act_el
+                WHERE jsonb_typeof(act_el) = 'object'
+            ),
+            'SERVICE_LOG'
+        ) AS action,
+        COALESCE(
+            NULLIF(BTRIM(arr.elem->>'actor'), ''),
+            NULLIF(BTRIM(arr.elem->>'technician'), ''),
+            NULLIF(BTRIM(arr.elem->>'staff_id'), ''),
+            NULLIF(BTRIM(arr.elem->>'staffId'), ''),
+            ''
+        ) AS actor,
+        COALESCE(
+            NULLIF(BTRIM(arr.elem->>'note'), ''),
+            NULLIF(BTRIM(arr.elem->>'customer_complaint'), ''),
+            NULLIF(BTRIM(arr.elem->>'message'), ''),
+            NULLIF(BTRIM(arr.elem->>'issue'), ''),
+            ''
+        ) AS note,
+        COALESCE(NULLIF(BTRIM(arr.elem->>'diagnosis'), ''), '') AS diagnosis,
+        CASE
+            WHEN COALESCE(BTRIM(COALESCE(arr.elem->>'cost_charged', arr.elem->>'cost')), '') ~ '^[0-9]+(\\.[0-9]+)?$'
+                THEN ROUND(BTRIM(COALESCE(arr.elem->>'cost_charged', arr.elem->>'cost'))::NUMERIC)::NUMERIC(14,0)
+            WHEN jsonb_typeof(arr.elem->'actions_taken') = 'array'
+                THEN COALESCE(
+                    (
+                        SELECT ROUND(
+                            SUM(
+                                CASE
+                                    WHEN COALESCE(BTRIM(act_el->>'cost_charged'), '') ~ '^[0-9]+(\\.[0-9]+)?$'
+                                        THEN BTRIM(act_el->>'cost_charged')::NUMERIC
+                                    ELSE 0::NUMERIC
+                                END
+                            )
+                        )::NUMERIC(14,0)
+                        FROM jsonb_array_elements(
+                            CASE WHEN jsonb_typeof(arr.elem->'actions_taken') = 'array' THEN arr.elem->'actions_taken' ELSE '[]'::jsonb END
+                        ) AS act_el
+                        WHERE jsonb_typeof(act_el) = 'object'
+                    ),
+                    0::NUMERIC(14,0)
+                )
+            ELSE 0::NUMERIC(14,0)
+        END AS cost_charged,
+        COALESCE(
+            NULLIF(BTRIM(arr.elem->>'logged_at'), ''),
+            NULLIF(BTRIM(arr.elem->>'loggedAt'), ''),
+            NULLIF(BTRIM(arr.elem->>'received_date'), ''),
+            NULLIF(BTRIM(arr.elem->>'receivedDate'), ''),
+            NULLIF(BTRIM(arr.elem->>'date'), ''),
+            NULLIF(BTRIM(w.received_date), ''),
+            ''
+        ) AS logged_at,
+        NULLIF(BTRIM(COALESCE(arr.elem->>'return_date', arr.elem->>'returnDate', '')), '') AS return_date
+    FROM warranties w
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(w.service_log) = 'array' THEN w.service_log ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS arr(elem, ord)
+    WHERE w.branch_id = %s
+      AND {_warranty_log_elem_valid_sql("arr.elem")}
+)
+"""
+
+
+def migrate_warranty_history_shard(conn, branch_id: int) -> dict:
+    """
+    Idempotently migrate legacy `warranties.service_log` (JSONB array) into normalized
+    `warranty_history` on a branch shard. Only drops the old `service_log` column after
+    verifying every legacy entry copied accurately with zero mismatches or unparseable rows.
+    """
+    has_old_col = fetch_one(
+        conn,
+        """
+        SELECT 1 AS ok
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'warranties'
+          AND column_name = 'service_log'
+        """,
+    )
+    if not has_old_col:
+        return {
+            "alreadyMigrated": True,
+            "copiedRows": 0,
+            "expectedRows": 0,
+            "mismatched": 0,
+            "unparseable": 0,
+            "verified": True,
+            "dropped": False,
+        }
+
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            WITH {_WARRANTY_HISTORY_EXPECTED_CTE_SQL}
+            INSERT INTO warranty_history (
+                branch_id, warranty_id, entry_seq, service_id, received_branch_id,
+                status, action, actor, note, diagnosis, cost_charged, logged_at, return_date
+            )
+            SELECT
+                branch_id, warranty_id, entry_seq, service_id, received_branch_id,
+                status, action, actor, note, diagnosis, cost_charged, logged_at, return_date
+            FROM expected
+            ON CONFLICT (branch_id, warranty_id, entry_seq) DO NOTHING
+            """,
+            (branch_id,),
+        )
+        copied_rows = max(0, int(cur.rowcount or 0))
+
+    unparseable_row = fetch_one(
+        conn,
+        f"""
+        SELECT COUNT(*) AS unparseable
+        FROM warranties w
+        WHERE w.branch_id = %s
+          AND w.service_log IS NOT NULL
+          AND w.service_log <> '[]'::jsonb
+          AND (
+              jsonb_typeof(w.service_log) <> 'array'
+              OR EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(
+                      CASE WHEN jsonb_typeof(w.service_log) = 'array' THEN w.service_log ELSE '[]'::jsonb END
+                  ) AS elem
+                  WHERE NOT {_warranty_log_elem_valid_sql("elem")}
+              )
+          )
+        """,
+        (branch_id,),
+    )
+    unparseable = int((unparseable_row or {}).get("unparseable") or 0)
+
+    verify_row = fetch_one(
+        conn,
+        f"""
+        WITH {_WARRANTY_HISTORY_EXPECTED_CTE_SQL}
+        SELECT
+            (SELECT COUNT(*) FROM expected) AS expected_rows,
+            COUNT(*) AS mismatched
+        FROM expected e
+        LEFT JOIN warranty_history wh
+          ON wh.branch_id = e.branch_id
+         AND wh.warranty_id = e.warranty_id
+         AND wh.entry_seq = e.entry_seq
+        WHERE wh.entry_seq IS NULL
+           OR wh.service_id IS DISTINCT FROM e.service_id
+           OR wh.received_branch_id IS DISTINCT FROM e.received_branch_id
+           OR wh.status IS DISTINCT FROM e.status
+           OR wh.action IS DISTINCT FROM e.action
+           OR wh.actor IS DISTINCT FROM e.actor
+           OR wh.note IS DISTINCT FROM e.note
+           OR wh.diagnosis IS DISTINCT FROM e.diagnosis
+           OR wh.cost_charged IS DISTINCT FROM e.cost_charged
+           OR wh.logged_at IS DISTINCT FROM e.logged_at
+           OR wh.return_date IS DISTINCT FROM e.return_date
+        """,
+        (branch_id,),
+    )
+    expected_rows = int((verify_row or {}).get("expected_rows") or 0)
+    mismatched = int((verify_row or {}).get("mismatched") or 0)
+    verified = (mismatched == 0) and (unparseable == 0)
+    dropped = False
+
+    if verified:
+        execute(conn, "ALTER TABLE warranties DROP COLUMN service_log")
+        dropped = True
+    else:
+        print(
+            f"[TechCore Migration Warning] Keeping warranties.service_log on branch {branch_id}: "
+            f"verification failed (mismatched={mismatched}, unparseable={unparseable})"
+        )
+
+    return {
+        "alreadyMigrated": False,
+        "copiedRows": copied_rows,
+        "expectedRows": expected_rows,
+        "mismatched": mismatched,
+        "unparseable": unparseable,
+        "verified": verified,
+        "dropped": dropped,
+    }
+
+
+def _seed_shard_warranty_history(conn, branch_id: int, code_id: str) -> None:
+    """Idempotently seed initial warranty_history rows for seeded warranties that have no history yet."""
+    branch_wids = [w["id"] for w in seed_data.WARRANTIES if w["branch"] == code_id]
+    for wid in branch_wids:
+        exists_w = fetch_one(
+            conn,
+            "SELECT 1 AS ok FROM warranties WHERE branch_id = %s AND warranty_id = %s LIMIT 1",
+            (branch_id, wid),
+        )
+        if not exists_w:
+            continue
+        has_hist = fetch_one(
+            conn,
+            "SELECT 1 AS ok FROM warranty_history WHERE branch_id = %s AND warranty_id = %s LIMIT 1",
+            (branch_id, wid),
+        )
+        if has_hist:
+            continue
+        for h in seed_data.WARRANTY_HISTORY:
+            if h["warrantyId"] != wid or h["branch"] != code_id:
+                continue
+            execute(
+                conn,
+                """
+                INSERT INTO warranty_history (
+                    branch_id, warranty_id, entry_seq, service_id, received_branch_id,
+                    status, action, actor, note, diagnosis, cost_charged, logged_at, return_date
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (branch_id, warranty_id, entry_seq) DO NOTHING
+                """,
+                (
+                    branch_id,
+                    wid,
+                    int(h["entrySeq"]),
+                    h.get("serviceId"),
+                    branch_id,
+                    h.get("status") or "Đang kiểm tra",
+                    h.get("action") or "",
+                    h.get("actor") or "",
+                    h.get("note") or "",
+                    h.get("diagnosis") or "",
+                    int(h.get("costCharged") or 0),
+                    h.get("loggedAt") or "",
+                    h.get("returnDate"),
+                ),
+            )
+
+
+def _sync_shard_warranty_history_to_hq(shard_conn, hq_conn, branch_id: int) -> None:
+    """Mirror migrated/seeded branch warranty_history rows into HQ `hq_warranty_history` (best-effort)."""
+    rows = fetch_all(
+        shard_conn,
+        """
+        SELECT branch_id, warranty_id, entry_seq, service_id, received_branch_id,
+               status, action, actor, note, diagnosis, cost_charged, logged_at, return_date, created_at
+        FROM warranty_history
+        WHERE branch_id = %s
+        ORDER BY warranty_id, entry_seq
+        """,
+        (branch_id,),
+    )
+    for r in rows:
+        parent_ok = fetch_one(
+            hq_conn,
+            "SELECT 1 AS ok FROM hq_warranties WHERE warranty_id = %s LIMIT 1",
+            (r["warranty_id"],),
+        )
+        if not parent_ok:
+            continue
+        execute(
+            hq_conn,
+            """
+            INSERT INTO hq_warranty_history (
+                warranty_id, entry_seq, branch_id, service_id, received_branch_id,
+                status, action, actor, note, diagnosis, cost_charged, logged_at, return_date, created_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, COALESCE(%s, NOW()))
+            ON CONFLICT (warranty_id, entry_seq) DO NOTHING
+            """,
+            (
+                r["warranty_id"],
+                int(r["entry_seq"]),
+                int(r["branch_id"]),
+                r.get("service_id"),
+                r.get("received_branch_id"),
+                r.get("status") or "Đang kiểm tra",
+                r.get("action") or "",
+                r.get("actor") or "",
+                r.get("note") or "",
+                r.get("diagnosis") or "",
+                int(float(r.get("cost_charged") or 0)),
+                r.get("logged_at") or "",
+                r.get("return_date"),
+                r.get("created_at"),
+            ),
+        )
+
+
+def _seed_shard_order_build_photos(conn, branch_id: int, code_id: str) -> None:
+    """Idempotently seed initial order_build_photos rows for seeded orders that have no photos yet."""
+    branch_oids = sorted({p["orderId"] for p in seed_data.ORDER_BUILD_PHOTOS if p["branch"] == code_id})
+    for oid in branch_oids:
+        exists_o = fetch_one(
+            conn,
+            "SELECT 1 AS ok FROM orders WHERE branch_id = %s AND order_id = %s LIMIT 1",
+            (branch_id, oid),
+        )
+        if not exists_o:
+            continue
+        has_photos = fetch_one(
+            conn,
+            "SELECT 1 AS ok FROM order_build_photos WHERE branch_id = %s AND order_id = %s LIMIT 1",
+            (branch_id, oid),
+        )
+        if has_photos:
+            continue
+        for p in seed_data.ORDER_BUILD_PHOTOS:
+            if p["orderId"] != oid or p["branch"] != code_id:
+                continue
+            execute(
+                conn,
+                """
+                INSERT INTO order_build_photos (branch_id, order_id, photo_seq, photo_url)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (branch_id, order_id, photo_seq) DO NOTHING
+                """,
+                (branch_id, oid, int(p["photoSeq"]), p["photoUrl"]),
+            )
+
+
 def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
     has_inv = fetch_one(conn, "SELECT 1 AS ok FROM branch_inventory LIMIT 1")
     sentinel_order = "DH-2611-085" if code_id == "HCM01" else "DH-2611-086"
     has_v2 = fetch_one(conn, "SELECT 1 AS ok FROM orders WHERE order_id = %s LIMIT 1", (sentinel_order,))
-    if has_inv and has_v2 and not force:
+    sentinel_warranty_order = "DH-2603-001" if code_id == "HCM01" else "DH-2608-002"
+    has_v3 = fetch_one(conn, "SELECT 1 AS ok FROM orders WHERE order_id = %s LIMIT 1", (sentinel_warranty_order,))
+    if has_inv and has_v2 and has_v3 and not force:
+        _seed_shard_order_build_photos(conn, branch_id, code_id)
+        _seed_shard_warranty_history(conn, branch_id, code_id)
         return
 
     if force:
-        execute(conn, "TRUNCATE TABLE warranties, serials, purchase_orders, order_items, orders, staff, branch_inventory")
+        execute(conn, "TRUNCATE TABLE branch_transfer_ops, branch_hq_outbox, warranty_history, warranties, serials, purchase_order_items, purchase_orders, order_build_photos, order_items, orders, staff, branch_inventory")
 
     if not has_inv or force:
         for sku, row in seed_data.INVENTORY.items():
@@ -556,14 +2040,17 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
         if o["branch"] == code_id:
             total = sum(it["qty"] * it["price"] for it in o["items"])
             meta = {"channel": o.get("channel") or "POS"}
+            cid = o.get("customerId")
+            crev = int(o.get("customerRevision") or 1) if cid else None
+            deliv = o.get("deliveryAddress") or None
             execute(
                 conn,
                 """
-                INSERT INTO orders (branch_id, order_id, customer_id, staff_id, order_type, payment_method, order_date_label, status, total, source, order_metadata, build_photos)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'pos', %s::jsonb, '[]'::jsonb)
+                INSERT INTO orders (branch_id, order_id, customer_id, customer_revision, delivery_address, staff_id, order_type, payment_method, order_date_label, status, total, source, order_metadata)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pos', %s::jsonb)
                 ON CONFLICT (branch_id, order_id) DO NOTHING
                 """,
-                (branch_id, o["id"], o["customerId"], o.get("staffId"), o["orderType"], o["paymentMethod"], o["date"], o["status"], total, json.dumps(meta)),
+                (branch_id, o["id"], cid, crev, deliv, o.get("staffId"), o["orderType"], o["paymentMethod"], o["date"], o["status"], total, json.dumps(meta)),
             )
             for it in o["items"]:
                 execute(
@@ -575,29 +2062,42 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
                     """,
                     (branch_id, o["id"], it["sku"], it["qty"], it["price"], json.dumps({"sku": it["sku"], "unit_price": it["price"]})),
                 )
+    _seed_shard_order_build_photos(conn, branch_id, code_id)
 
     for po in seed_data.PURCHASE_ORDERS:
         if po["branch"] == code_id:
             execute(
                 conn,
                 """
-                INSERT INTO purchase_orders (branch_id, po_id, supplier_id, staff_id, po_date_label, note, items)
-                VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
+                INSERT INTO purchase_orders (branch_id, po_id, supplier_id, staff_id, po_date_label, note)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 ON CONFLICT (branch_id, po_id) DO NOTHING
                 """,
-                (branch_id, po["id"], po["supplierId"], po.get("staffId"), po["date"], po.get("note", ""), json.dumps(po["items"])),
+                (branch_id, po["id"], po["supplierId"], po.get("staffId"), po["date"], po.get("note", "")),
             )
+            for it in po["items"]:
+                execute(
+                    conn,
+                    """
+                    INSERT INTO purchase_order_items (branch_id, po_id, sku, qty, unit_cost)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (branch_id, po_id, sku) DO NOTHING
+                    """,
+                    (branch_id, po["id"], it["sku"], int(it["qty"]), int(it["cost"])),
+                )
 
     for sr in seed_data.SERIALS:
         if sr["branch"] == code_id:
             execute(
                 conn,
                 """
-                INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id, sold_date, warranty_end)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (branch_id, serial_number) DO NOTHING
+                INSERT INTO serials (branch_id, serial_number, sku, status, purchase_id, order_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (branch_id, serial_number) DO UPDATE SET
+                  order_id = EXCLUDED.order_id
+                WHERE serials.status = 'BaoHanh' AND EXCLUDED.status = 'BaoHanh'
                 """,
-                (branch_id, sr["serial"], sr["sku"], sr["status"], sr.get("purchaseId"), sr.get("orderId"), sr.get("soldDate"), sr.get("warrantyEnd")),
+                (branch_id, sr["serial"], sr["sku"], sr["status"], sr.get("purchaseId"), sr.get("orderId")),
             )
 
     for w in seed_data.WARRANTIES:
@@ -605,24 +2105,39 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
             execute(
                 conn,
                 """
-                INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status, service_log)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, '[]'::jsonb)
+                INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (branch_id, warranty_id) DO NOTHING
                 """,
                 (branch_id, w["id"], w["serial"], w["customerId"], w["issue"], w["receivedDate"], w["status"]),
             )
+    _seed_shard_warranty_history(conn, branch_id, code_id)
 
 
 def setup_fdw_on_hq(conn):
     execute(conn, FDW_PARENT_TABLES_SQL)
+    execute(conn, "ALTER TABLE purchase_orders DROP COLUMN IF EXISTS items;")
+    execute(conn, "ALTER TABLE warranties DROP COLUMN IF EXISTS service_log;")
+    execute(conn, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_revision INT;")
+    execute(conn, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_address TEXT;")
+    execute(conn, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);")
+    execute(conn, "ALTER TABLE orders DROP COLUMN IF EXISTS customer_name;")
+    execute(conn, "ALTER TABLE orders DROP COLUMN IF EXISTS phone;")
+    execute(conn, "ALTER TABLE orders DROP COLUMN IF EXISTS address;")
+    execute(conn, "ALTER TABLE orders DROP COLUMN IF EXISTS build_photos;")
+    execute(conn, "ALTER TABLE serials DROP COLUMN IF EXISTS sold_date;")
+    execute(conn, "ALTER TABLE serials DROP COLUMN IF EXISTS warranty_end;")
     partition_targets = [
         "branch_inventory",
         "staff",
         "orders",
         "order_items",
+        "order_build_photos",
         "purchase_orders",
+        "purchase_order_items",
         "serials",
         "warranties",
+        "warranty_history",
     ]
     for node in BRANCH_NODES:
         srv_name = f"srv_cn{node.branch_id}"
@@ -641,10 +2156,28 @@ def setup_fdw_on_hq(conn):
             END $$;
             """,
         )
-        execute(
-            conn,
-            f"CREATE USER MAPPING IF NOT EXISTS FOR {PG_USER} SERVER {srv_name} OPTIONS (user '{PG_USER}', password '{PG_PASS}');",
-        )
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL(
+                    "CREATE USER MAPPING IF NOT EXISTS FOR {} SERVER {} OPTIONS (user {}, password {})"
+                ).format(
+                    sql.Identifier(PG_ADMIN_USER),
+                    sql.Identifier(srv_name),
+                    sql.Literal(PG_ADMIN_USER),
+                    sql.Literal(PG_ADMIN_PASS),
+                )
+            )
+            if PG_APP_USER and PG_APP_USER != PG_ADMIN_USER:
+                cur.execute(
+                    sql.SQL(
+                        "CREATE USER MAPPING IF NOT EXISTS FOR {} SERVER {} OPTIONS (user {}, password {})"
+                    ).format(
+                        sql.Identifier(PG_APP_USER),
+                        sql.Identifier(srv_name),
+                        sql.Literal(PG_APP_USER),
+                        sql.Literal(PG_APP_PASS),
+                    )
+                )
         for tbl in partition_targets:
             part_name = f"{tbl}_cn{node.branch_id}"
             exists = fetch_one(conn, "SELECT 1 AS ok FROM pg_class WHERE relname = %s", (part_name,))
@@ -653,11 +2186,14 @@ def setup_fdw_on_hq(conn):
                 cols_sql = {
                     "branch_inventory": "branch_id INT NOT NULL, sku VARCHAR(40) NOT NULL, qty INT NOT NULL, updated_at TIMESTAMPTZ NOT NULL",
                     "staff": "branch_id INT NOT NULL, staff_id VARCHAR(20) NOT NULL, name TEXT NOT NULL, email TEXT, role_title TEXT, rbac_role VARCHAR(20) NOT NULL, shift TEXT, performance TEXT",
-                    "orders": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, customer_id VARCHAR(20), customer_name TEXT, phone TEXT, address TEXT, staff_id VARCHAR(20), order_type TEXT, payment_method TEXT, order_date_label TEXT, status TEXT NOT NULL, total NUMERIC(15,0) NOT NULL, source TEXT NOT NULL, order_metadata JSONB NOT NULL, build_photos JSONB NOT NULL, client_request_id VARCHAR(80), created_at TIMESTAMPTZ NOT NULL",
+                    "orders": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, customer_id VARCHAR(20), customer_revision INT, delivery_address TEXT, staff_id VARCHAR(20), order_type TEXT, payment_method TEXT, order_date_label TEXT, status TEXT NOT NULL, total NUMERIC(15,0) NOT NULL, source TEXT NOT NULL, order_metadata JSONB NOT NULL, client_request_id VARCHAR(80), created_at TIMESTAMPTZ NOT NULL",
                     "order_items": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, sku VARCHAR(40) NOT NULL, qty INT NOT NULL, unit_price NUMERIC(14,0) NOT NULL, item_snapshot JSONB NOT NULL",
-                    "purchase_orders": "branch_id INT NOT NULL, po_id VARCHAR(30) NOT NULL, supplier_id VARCHAR(20), staff_id VARCHAR(20), po_date_label TEXT, note TEXT, items JSONB NOT NULL",
-                    "serials": "branch_id INT NOT NULL, serial_number VARCHAR(60) NOT NULL, sku VARCHAR(40) NOT NULL, status VARCHAR(30) NOT NULL, purchase_id VARCHAR(30), order_id VARCHAR(30), sold_date TEXT, warranty_end TEXT",
-                    "warranties": "branch_id INT NOT NULL, warranty_id VARCHAR(30) NOT NULL, serial_number VARCHAR(60), customer_id VARCHAR(20), issue TEXT, received_date TEXT, status TEXT, service_log JSONB NOT NULL",
+                    "order_build_photos": "branch_id INT NOT NULL, order_id VARCHAR(30) NOT NULL, photo_seq INT NOT NULL, photo_url TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL",
+                    "purchase_orders": "branch_id INT NOT NULL, po_id VARCHAR(30) NOT NULL, supplier_id VARCHAR(20), staff_id VARCHAR(20), po_date_label TEXT, note TEXT",
+                    "purchase_order_items": "branch_id INT NOT NULL, po_id VARCHAR(30) NOT NULL, sku VARCHAR(40) NOT NULL, qty INT NOT NULL, unit_cost NUMERIC(14,0) NOT NULL",
+                    "serials": "branch_id INT NOT NULL, serial_number VARCHAR(60) NOT NULL, sku VARCHAR(40) NOT NULL, status VARCHAR(30) NOT NULL, purchase_id VARCHAR(30), order_id VARCHAR(30)",
+                    "warranties": "branch_id INT NOT NULL, warranty_id VARCHAR(30) NOT NULL, serial_number VARCHAR(60), customer_id VARCHAR(20), issue TEXT, received_date TEXT, status TEXT",
+                    "warranty_history": "branch_id INT NOT NULL, warranty_id VARCHAR(30) NOT NULL, entry_seq INT NOT NULL, service_id VARCHAR(60), received_branch_id INT, status TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL, diagnosis TEXT NOT NULL, cost_charged NUMERIC(14,0) NOT NULL, logged_at TEXT NOT NULL, return_date TEXT, created_at TIMESTAMPTZ NOT NULL",
                 }[tbl]
                 execute(
                     conn,
@@ -679,6 +2215,66 @@ CREATE TABLE IF NOT EXISTS hq_audit_logs (
     detail       JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE OR REPLACE FUNCTION fn_hq_customer_history_before() RETURNS TRIGGER AS $$
+DECLARE
+    v_next_rev INT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT COALESCE(MAX(revision), 0) + 1 INTO v_next_rev
+        FROM customer_history
+        WHERE customer_id = NEW.customer_id;
+        NEW.current_revision := GREATEST(1, v_next_rev);
+        RETURN NEW;
+    END IF;
+
+    IF NEW.name IS DISTINCT FROM OLD.name
+       OR NEW.phone IS DISTINCT FROM OLD.phone
+       OR COALESCE(NEW.email, '') IS DISTINCT FROM COALESCE(OLD.email, '')
+       OR COALESCE(NEW.province, '') IS DISTINCT FROM COALESCE(OLD.province, '')
+       OR COALESCE(NEW.address, '') IS DISTINCT FROM COALESCE(OLD.address, '')
+       OR COALESCE(NEW.tier, 'Thành viên') IS DISTINCT FROM COALESCE(OLD.tier, 'Thành viên')
+    THEN
+        NEW.current_revision := COALESCE(OLD.current_revision, 1) + 1;
+    ELSE
+        NEW.current_revision := COALESCE(OLD.current_revision, 1);
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_hq_customer_history_before ON customers;
+CREATE TRIGGER trg_hq_customer_history_before
+BEFORE INSERT OR UPDATE ON customers
+FOR EACH ROW EXECUTE FUNCTION fn_hq_customer_history_before();
+
+CREATE OR REPLACE FUNCTION fn_hq_customer_history_after() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.current_revision IS DISTINCT FROM OLD.current_revision THEN
+        INSERT INTO customer_history (
+            customer_id, revision, name, phone, email, province, address, tier, recorded_at
+        )
+        VALUES (
+            NEW.customer_id,
+            NEW.current_revision,
+            NEW.name,
+            NEW.phone,
+            COALESCE(NEW.email, ''),
+            COALESCE(NEW.province, ''),
+            COALESCE(NEW.address, ''),
+            COALESCE(NEW.tier, 'Thành viên'),
+            NOW()
+        )
+        ON CONFLICT (customer_id, revision) DO NOTHING;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_hq_customer_history_after ON customers;
+CREATE TRIGGER trg_hq_customer_history_after
+AFTER INSERT OR UPDATE ON customers
+FOR EACH ROW EXECUTE FUNCTION fn_hq_customer_history_after();
 
 CREATE OR REPLACE FUNCTION fn_hq_audit_customer_tier() RETURNS TRIGGER AS $$
 BEGIN
@@ -940,7 +2536,7 @@ BEGIN
     END LOOP;
 
     UPDATE serials
-    SET status = 'TrongKho', order_id = NULL, sold_date = NULL, warranty_end = NULL
+    SET status = 'TrongKho', order_id = NULL
     WHERE branch_id = p_branch_id AND order_id = p_order_id AND status = 'DaBan';
 
     UPDATE orders SET status = 'Đã hủy' WHERE branch_id = p_branch_id AND order_id = p_order_id;
@@ -993,10 +2589,32 @@ CREATE OR REPLACE PROCEDURE sp_tiep_nhan_bao_hanh(
     p_issue TEXT,
     p_received_date TEXT
 ) LANGUAGE plpgsql AS $$
+DECLARE
+    v_next_seq INT;
 BEGIN
-    INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status, service_log)
-    VALUES (p_branch_id, p_warranty_id, p_serial_number, p_customer_id, p_issue, p_received_date, 'Đang kiểm tra', '[]'::jsonb)
+    INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status)
+    VALUES (p_branch_id, p_warranty_id, p_serial_number, p_customer_id, p_issue, p_received_date, 'Đang kiểm tra')
     ON CONFLICT (branch_id, warranty_id) DO UPDATE SET issue = EXCLUDED.issue, status = EXCLUDED.status;
+
+    SELECT COALESCE(MAX(entry_seq), 0) + 1
+    INTO v_next_seq
+    FROM warranty_history
+    WHERE branch_id = p_branch_id AND warranty_id = p_warranty_id;
+
+    INSERT INTO warranty_history (
+        branch_id, warranty_id, entry_seq, received_branch_id, status, action, actor, note, logged_at
+    )
+    VALUES (
+        p_branch_id,
+        p_warranty_id,
+        v_next_seq,
+        p_branch_id,
+        'Đang kiểm tra',
+        CASE WHEN v_next_seq = 1 THEN 'RECEIVED' ELSE 'UPDATED' END,
+        'SYSTEM',
+        COALESCE(p_issue, ''),
+        COALESCE(p_received_date, '')
+    );
 
     UPDATE serials SET status = 'BaoHanh' WHERE branch_id = p_branch_id AND serial_number = p_serial_number;
 
@@ -1023,45 +2641,104 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
     if not online:
         raise RuntimeError("No PostgreSQL nodes are reachable (pg-hq and all branch shards offline)")
 
-    # 1. Initialize pg-hq global schema, routines, seed, and Logical Replication Publication
+    # 1. Initialize pg-hq global schema, routines, app role, seed, and Logical Replication Publication
     if "pg-hq" in online and (force_reseed or "pg-hq" not in _bootstrapped_nodes):
-        with connect_hq() as hq:
+        with connect_hq_admin() as hq:
             execute(hq, GLOBAL_TABLES_SQL)
             execute(hq, HQ_COORDINATOR_SQL)
             execute(hq, HQ_ROUTINES_SQL)
+            ensure_app_role(hq)
             seed_global_hq(hq, force=force_reseed)
-            execute(
-                hq,
-                """
-                DO $$
-                BEGIN
-                  IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'pub_global_catalog') THEN
-                    CREATE PUBLICATION pub_global_catalog FOR TABLE branches, suppliers, customers, products, rbac_perms;
-                  END IF;
-                END $$;
-                """,
-            )
+            migrate_media_links_hq(hq)
+            seed_demo_pos_accounts(hq, force=force_reseed)
+            seed_demo_customer_passwords(hq)
+
+            # Publication excludes customers.password_hash via column list (idempotent, no rows deleted)
+            pub = fetch_one(hq, "SELECT 1 AS ok FROM pg_publication WHERE pubname = 'pub_global_catalog'")
+            if not pub:
+                execute(
+                    hq,
+                    """
+                    CREATE PUBLICATION pub_global_catalog FOR TABLE
+                        branches,
+                        suppliers,
+                        customers (customer_id, name, phone, email, province, address, tier, current_revision, created_at),
+                        customer_history,
+                        products,
+                        rbac_perms;
+                    """,
+                )
+            else:
+                pub_cust = fetch_one(
+                    hq,
+                    """
+                    SELECT attnames FROM pg_publication_tables
+                    WHERE pubname = 'pub_global_catalog' AND tablename = 'customers'
+                    """,
+                )
+                pub_ch = fetch_one(
+                    hq,
+                    """
+                    SELECT 1 AS ok FROM pg_publication_tables
+                    WHERE pubname = 'pub_global_catalog' AND tablename = 'customer_history'
+                    """,
+                )
+                attnames = list(pub_cust["attnames"]) if (pub_cust and pub_cust.get("attnames")) else []
+                if (
+                    not pub_cust
+                    or not pub_ch
+                    or "password_hash" in attnames
+                    or "current_revision" not in attnames
+                    or not attnames
+                ):
+                    execute(
+                        hq,
+                        """
+                        ALTER PUBLICATION pub_global_catalog SET TABLE
+                            branches,
+                            suppliers,
+                            customers (customer_id, name, phone, email, province, address, tier, current_revision, created_at),
+                            customer_history,
+                            products,
+                            rbac_perms;
+                        """,
+                    )
+
             setup_fdw_on_hq(hq)
+            grant_hq_app_privileges(hq)
         _bootstrapped_nodes.add("pg-hq")
 
-    # 2. Initialize each online branch shard (pg-cn1..2), routines, Logical Replication Subscription, and seed local shards
+    # 2. Initialize each online branch shard (pg-cn1..2), routines, app role, Logical Replication Subscription, and seed local shards
     for node in BRANCH_NODES:
         if node.service not in online:
             continue
         if not force_reseed and node.service in _bootstrapped_nodes:
             continue
         try:
-            with connect_branch(node.branch_id) as cn:
+            with connect_branch_admin(node.branch_id) as cn:
                 execute(cn, GLOBAL_TABLES_SQL)
                 execute(cn, shard_tables_sql(node.branch_id))
+                migrate_purchase_order_items_shard(cn, node.branch_id)
+                migrate_warranty_history_shard(cn, node.branch_id)
                 execute(cn, SHARD_ROUTINES_SQL)
+                ensure_app_role(cn)
                 seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
+                grant_shard_app_privileges(cn)
+                if "pg-hq" in online:
+                    try:
+                        with connect_hq_admin() as hq_hist:
+                            _sync_shard_warranty_history_to_hq(cn, hq_hist, node.branch_id)
+                    except Exception:
+                        pass
 
             if "pg-hq" in online:
                 # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
                 hq_repl_host, hq_repl_port = get_hq_replication_target()
-                sub_conninfo = f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} user={PG_USER} password={PG_PASS}"
-                with connect_branch(node.branch_id, autocommit=True) as cn_auto:
+                sub_conninfo = (
+                    f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} "
+                    f"user={PG_ADMIN_USER} password={PG_ADMIN_PASS}"
+                )
+                with connect_branch_admin(node.branch_id, autocommit=True) as cn_auto:
                     sub = fetch_one(cn_auto, "SELECT subconninfo FROM pg_subscription WHERE subname = 'sub_global_catalog'")
                     if not sub:
                         for attempt in range(4):
@@ -1080,14 +2757,40 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                                 if attempt == 3:
                                     raise
                                 time.sleep(1.2)
-                    elif sub.get("subconninfo") != sub_conninfo:
+                    else:
+                        if sub.get("subconninfo") != sub_conninfo:
+                            try:
+                                execute(
+                                    cn_auto,
+                                    f"ALTER SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}';",
+                                )
+                            except Exception:
+                                pass
+                        # Refresh publication metadata; copy_data=true only when customer_history is newly added to the subscription
                         try:
+                            has_ch_rel = fetch_one(
+                                cn_auto,
+                                """
+                                SELECT 1 AS ok
+                                FROM pg_subscription s
+                                JOIN pg_subscription_rel sr ON sr.srsubid = s.oid
+                                JOIN pg_class c ON c.oid = sr.srrelid
+                                WHERE s.subname = 'sub_global_catalog'
+                                  AND c.relname = 'customer_history'
+                                """,
+                            )
+                            copy_flag = "false" if has_ch_rel else "true"
                             execute(
                                 cn_auto,
-                                f"ALTER SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}';",
+                                f"ALTER SUBSCRIPTION sub_global_catalog REFRESH PUBLICATION WITH (copy_data = {copy_flag});",
                             )
                         except Exception:
                             pass
+
+            # Idempotently clear any previously replicated customer password hashes on the shard without deleting rows
+            with connect_branch_admin(node.branch_id) as cn_scrub:
+                execute(cn_scrub, "UPDATE customers SET password_hash = NULL WHERE password_hash IS NOT NULL")
+
             _bootstrapped_nodes.add(node.service)
         except Exception as exc:
             print(f"[TechCore Bootstrap Warning] Shard {node.service} init skipped: {exc}")
