@@ -1,151 +1,48 @@
 // =============================================================================
-// TechToYou Admin & CSDL ERP (chuẩn 3NF, đồng bộ 2 chi nhánh & Storefront)
+// TechToYou Admin — Quản lý hệ thống & CSDL (yêu cầu đăng nhập nhân viên)
 // =============================================================================
 
+// Immediately remove any sensitive data stored by older versions in localStorage
+(function scrubLegacySensitiveLocalStorage() {
+  try {
+    localStorage.removeItem('techcore_staff_accounts');
+    localStorage.removeItem('techtoyou_accounts');
+    const raw = localStorage.getItem('techcore_web_bridge_v1');
+    if (raw) {
+      const br = JSON.parse(raw);
+      if (br && typeof br === 'object') {
+        const sensitiveKeys = [
+          'customers', 'staff', 'staffRoles', 'orders', 'webOrders',
+          'suppliers', 'transfers', 'purchaseOrders', 'serials',
+          'warranties', 'orderBuildPhotos', 'rbacPerms', 'activeRole'
+        ];
+        let changed = false;
+        sensitiveKeys.forEach(k => {
+          if (k in br) { delete br[k]; changed = true; }
+        });
+        if (changed) localStorage.setItem('techcore_web_bridge_v1', JSON.stringify(br));
+      }
+    }
+  } catch (_) {}
+})();
+
+const ADMIN_TOKEN_KEY = 'techtoyou_admin_token_v1';
+
 const BRANCHES = [
-  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: 'Trần Minh Khôi', staffCount: 18, target: 4200, status: 'Hoạt động' },
-  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: 'Phạm Thu Hà', staffCount: 16, target: 3600, status: 'Hoạt động' }
+  { id: 'HCM01', code: 'CN-HCM01', name: 'Quận 1, TP.HCM', address: '128 Nguyễn Thị Minh Khai, Q.1, TP.HCM', manager: '', staffCount: 0, target: 4200, status: 'Hoạt động' },
+  { id: 'HN01',  code: 'CN-HN01',  name: 'Cầu Giấy, Hà Nội', address: '215 Xuân Thủy, Cầu Giấy, Hà Nội', manager: '', staffCount: 0, target: 3600, status: 'Hoạt động' }
 ];
 
-const STAFF = [
-  { id: 'NV-01', name: 'Trần Minh Khôi', email: 'khoi.tran@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'admin', branch: 'HCM01', shift: 'Full-time', performance: '112% KPI' },
-  { id: 'NV-02', name: 'Nguyễn Gia Bảo', email: 'bao.nguyen@techtoyou.vn', role: 'Tư vấn Build PC', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca sáng', performance: '98% KPI' },
-  { id: 'NV-04', name: 'Trần Hữu Lộc', email: 'loc.tran@techtoyou.vn', role: 'Kỹ thuật viên lắp ráp', rbacRole: 'tech', branch: 'HCM01', shift: 'Ca chiều', performance: '108% KPI' },
-  { id: 'NV-05', name: 'Phạm Thu Hà', email: 'ha.pham@techtoyou.vn', role: 'Quản lý chi nhánh', rbacRole: 'sales', branch: 'HN01', shift: 'Full-time', performance: '118% KPI' },
-  { id: 'NV-06', name: 'Vũ Ngọc Ánh', email: 'anh.vu@techtoyou.vn', role: 'Tư vấn bán hàng', rbacRole: 'sales', branch: 'HN01', shift: 'Ca sáng', performance: '101% KPI' }
-];
-
-const CUSTOMERS = [
-  { id: 'KH-001', name: 'Lê Minh Quân', phone: '0908 412 889', email: 'quan.le@gmail.com', tier: 'Vàng' },
-  { id: 'KH-002', name: 'Phạm Đức Mạnh', phone: '0912 773 204', email: 'manh.pham@outlook.com', tier: 'Bạc' },
-  { id: 'KH-003', name: 'Công ty TNHH Studio Pixel', phone: '028 3899 5511', email: 'procurement@studiopixel.vn', tier: 'VIP / Doanh nghiệp' },
-  { id: 'KH-004', name: 'Hoàng Thảo Vy', phone: '0987 601 334', email: 'thaovy.hoang@gmail.com', tier: 'Thành viên' },
-  { id: 'KH-005', name: 'Ngô Tấn Phát', phone: '0905 332 198', email: 'phat.ngo@gmail.com', tier: 'Bạc' },
-  { id: 'KH-006', name: 'Nguyễn Văn Hùng', phone: '0909 112 345', email: 'hung.nv@gmail.com', tier: 'Vàng' },
-  { id: 'KH-007', name: 'Đinh Tuấn Anh', phone: '0918 445 920', email: 'tuananh.dinh@gmail.com', tier: 'Bạc' }
-];
-
-const SUPPLIERS = [
-  { id: 'NCC-FPT', name: 'Công ty Phân phối Synnex FPT', taxCode: '0101234567', phone: '028 7300 6688', email: 'b2b@synnexfpt.com', address: 'Khu chế xuất Tân Thuận, Q.7, TP.HCM' },
-  { id: 'NCC-VSP', name: 'Công ty TNHH Viễn Sơn', taxCode: '0302345678', phone: '028 3832 6085', email: 'sales@vienson.vn', address: '175 Nguyễn Thị Minh Khai, Q.1, TP.HCM' },
-  { id: 'NCC-TLC', name: 'Công ty CP TM Tin học Thủy Linh', taxCode: '0103456789', phone: '024 3537 1525', email: 'kinhdoanh@thuylinh.vn', address: '33 Thái Hà, Đống Đa, Hà Nội' }
-];
-
-const PRODUCTS = [
-  { sku: 'TTY-PC-7800X3D', name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB GDDR7', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'ryzen', brand: 'TechToYou', price: 48680000, oldPrice: 53990000, warranty: 36, minStock: 3, image: 'assets/products/PC-WHITE.jpg', chipSpecs: ['R7 7800X3D', 'RTX 5070', '32GB DDR5', '1TB Gen4'] },
-  { sku: 'TTY-PC-14400F',  name: 'PC TechToYou Intel i5-14400F / RTX 3050 6GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'i5', brand: 'TechToYou', price: 18290000, oldPrice: 19380000, warranty: 36, minStock: 4, image: 'assets/products/PC-BLACK.jpg', chipSpecs: ['i5-14400F', 'RTX 3050', '16GB DDR4', '512GB SSD'] },
-  { sku: 'TTY-PC-W14400F', name: 'PC TechToYou White i5-14400F / RTX 4060 8GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'i5', brand: 'TechToYou', price: 21590000, oldPrice: 23490000, warranty: 36, minStock: 3, image: 'assets/products/PC-WHITE.jpg', chipSpecs: ['i5-14400F', 'RTX 4060', '16GB DDR5', '1TB NVMe'] },
-  { sku: 'TTY-PC-14700K',  name: 'PC TechToYou Intel i7-14700K / RTX 5070 Ti 16GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'i7', brand: 'TechToYou', price: 51680000, oldPrice: 55990000, warranty: 36, minStock: 2, image: 'assets/products/PC-BLACK.jpg', chipSpecs: ['i7-14700K', 'RTX 5070 Ti', '32GB DDR5', '1TB Gen4'] },
-  { sku: 'TTY-PC-9800X3D', name: 'PC TechToYou Ryzen 7 9800X3D / RTX 5080 16GB', category: 'PC Gaming', segment: 'PC Gaming', section: 'pc', pcCat: 'ryzen', brand: 'TechToYou', price: 67680000, oldPrice: 72990000, warranty: 36, minStock: 2, image: 'assets/products/PC-BLACK.jpg', chipSpecs: ['R7 9800X3D', 'RTX 5080', '64GB DDR5', '2TB Gen5'] },
-  { sku: 'LAP-ROG16G',     name: 'ASUS ROG Zephyrus G16 OLED Ultra 9 / RTX 4070', category: 'Laptop', brand: 'ASUS', price: 52990000, oldPrice: 56990000, warranty: 24, minStock: 4, image: 'assets/products/LAP-ROG16G.webp' },
-  { sku: 'LAP-AC-ANV15',   name: 'Laptop Gaming Acer Nitro V 15 ANV15-51-58AN', category: 'Laptop', brand: 'ACER', price: 20990000, oldPrice: 23990000, warranty: 24, minStock: 5, image: 'assets/products/LAP-ROG16G.webp' },
-  { sku: 'LAP-LN-LOQ15',   name: 'Laptop Lenovo LOQ 15ARP9 Ryzen 7 7435HS / RTX 4060', category: 'Laptop', brand: 'LENOVO', price: 26490000, oldPrice: 29490000, warranty: 24, minStock: 4, image: 'assets/products/LAP-ROG16G.webp' },
-  { sku: 'LAP-AS-TUFA15',  name: 'Laptop ASUS TUF Gaming A15 FA507NVR', category: 'Laptop', brand: 'ASUS', price: 25290000, oldPrice: 27990000, warranty: 24, minStock: 4, image: 'assets/products/LAP-ROG16G.webp' },
-  { sku: 'LAP-MS-KATANA15',name: 'Laptop Gaming MSI Katana 15 B13VFK i7 / RTX 4060', category: 'Laptop', brand: 'MSI', price: 28790000, oldPrice: 31990000, warranty: 24, minStock: 4, image: 'assets/products/LAP-ROG16G.webp' },
-  { sku: 'GPU-NV4070S',    name: 'ASUS Dual GeForce RTX 4070 SUPER OC 12GB', category: 'VGA', brand: 'ASUS', price: 17990000, oldPrice: 19490000, warranty: 36, minStock: 5, image: 'assets/products/GPU-NV4070S.webp' },
-  { sku: 'CPU-AMD7800X3D', name: 'AMD Ryzen 7 7800X3D (8C/16T, 5.0GHz, 3D V-Cache)', category: 'CPU', brand: 'AMD', price: 10490000, oldPrice: 11500000, warranty: 36, minStock: 6, image: 'assets/products/CPU-AMD7800X3D.webp' },
-  { sku: 'CPU-INT14700K',  name: 'Intel Core i7-14700K (20C/28T, 5.6GHz)', category: 'CPU', brand: 'Intel', price: 10890000, oldPrice: 11890000, warranty: 36, minStock: 5, image: 'assets/products/CPU-INT14700K.jpg' },
-  { sku: 'MB-B650TOMA',    name: 'MSI MAG B650 TOMAHAWK WIFI DDR5', category: 'Mainboard', brand: 'MSI', price: 5490000, oldPrice: 5990000, warranty: 36, minStock: 9, image: 'assets/products/MB-B650TOMA.webp' },
-  { sku: 'RAM-COR32D5',    name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000MHz', category: 'RAM', brand: 'Corsair', price: 3290000, oldPrice: 3690000, warranty: 36, minStock: 8, image: 'assets/products/RAM-COR32D5.webp' },
-  { sku: 'SSD-SAM990P1T',  name: 'Samsung 990 PRO 1TB PCIe 4.0 NVMe M.2', category: 'SSD', brand: 'Samsung', price: 2890000, oldPrice: 3390000, warranty: 60, minStock: 10, image: 'assets/products/SSD-SAM990P1T.webp' },
-  { sku: 'MON-LG27GP850',  name: 'LG UltraGear 27GP850-B 27" 2K Nano IPS 180Hz', category: 'Màn hình', brand: 'LG', price: 7990000, oldPrice: 9290000, warranty: 24, minStock: 8, image: 'assets/products/MON-LG27GP850.jpg' },
-  { sku: 'PSU-RM850E',     name: 'Corsair RM850e 850W 80 Plus Gold ATX 3.0', category: 'Nguồn PSU', brand: 'Corsair', price: 3190000, oldPrice: 3590000, warranty: 84, minStock: 6, image: 'assets/products/PSU-RM850E.webp' },
-  { sku: 'CPU-IN-14400F',  name: 'Intel Core i5-14400F (10 Nhân 16 Luồng, 4.7GHz)', category: 'CPU', brand: 'Intel', price: 4890000, oldPrice: 5490000, warranty: 36, minStock: 5, image: 'assets/products/CPU-INT14700K.jpg' },
-  { sku: 'MB-MSI-B760MA',  name: 'MSI PRO B760M-A WIFI DDR5', category: 'Mainboard', brand: 'MSI', price: 3790000, oldPrice: 4190000, warranty: 36, minStock: 5, image: 'assets/products/MB-B650TOMA.webp' },
-  { sku: 'MB-GB-Z790AE',   name: 'GIGABYTE Z790 AORUS ELITE AX DDR5', category: 'Mainboard', brand: 'GIGABYTE', price: 6990000, oldPrice: 7690000, warranty: 36, minStock: 3, image: 'assets/products/MB-B650TOMA.webp' },
-  { sku: 'VGA-AS-4060',    name: 'ASUS Dual GeForce RTX 4060 OC 8GB GDDR6', category: 'VGA', brand: 'ASUS', price: 7890000, oldPrice: 8590000, warranty: 36, minStock: 5, image: 'assets/products/GPU-NV4070S.webp' },
-  { sku: 'VGA-MSI-5080',   name: 'MSI GeForce RTX 5080 Gaming Trio 16GB GDDR7', category: 'VGA', brand: 'MSI', price: 32990000, oldPrice: 35490000, warranty: 36, minStock: 2, image: 'assets/products/GPU-NV4070S.webp' },
-  { sku: 'RAM-KF-16D5',    name: 'Kingston FURY Beast 16GB (2x8GB) DDR5 5600MHz', category: 'RAM', brand: 'Kingston', price: 1690000, oldPrice: 1990000, warranty: 36, minStock: 8, image: 'assets/products/RAM-COR32D5.webp' },
-  { sku: 'RAM-KF-64D5',    name: 'Kingston FURY Beast RGB 64GB (2x32GB) DDR5 6000MHz', category: 'RAM', brand: 'Kingston', price: 7490000, oldPrice: 8190000, warranty: 36, minStock: 3, image: 'assets/products/RAM-COR32D5.webp' },
-  { sku: 'SSD-SS-500G',    name: 'SSD Samsung 980 500GB M.2 NVMe PCIe Gen3', category: 'SSD', brand: 'Samsung', price: 1290000, oldPrice: 1590000, warranty: 60, minStock: 8, image: 'assets/products/SSD-SAM990P1T.webp' },
-  { sku: 'SSD-SS-2TB',     name: 'SSD Samsung 990 PRO 2TB M.2 NVMe PCIe Gen4', category: 'SSD', brand: 'Samsung', price: 4890000, oldPrice: 5490000, warranty: 60, minStock: 4, image: 'assets/products/SSD-SAM990P1T.webp' },
-  { sku: 'PSU-CM-650W',    name: 'Nguồn Cooler Master MWE 650 Bronze V2 650W', category: 'Nguồn PSU', brand: 'Cooler Master', price: 1490000, oldPrice: 1750000, warranty: 60, minStock: 6, image: 'assets/products/PSU-RM850E.webp' },
-  { sku: 'PSU-AS-1000W',   name: 'Nguồn ASUS ROG Strix 1000W Gold Aura Edition', category: 'Nguồn PSU', brand: 'ASUS', price: 5490000, oldPrice: 5990000, warranty: 120, minStock: 3, image: 'assets/products/PSU-RM850E.webp' },
-  { sku: 'CASE-XM-AQM',    name: 'Vỏ Case Xigmatek Aqua M Black (Kính cường lực)', category: 'Vỏ Case', brand: 'Xigmatek', price: 1190000, oldPrice: 1390000, warranty: 12, minStock: 5, image: 'assets/products/PC-BLACK.jpg' },
-  { sku: 'CASE-NZ-H6W',    name: 'Vỏ Case NZXT H6 Flow White Panoramic', category: 'Vỏ Case', brand: 'NZXT', price: 2890000, oldPrice: 3190000, warranty: 24, minStock: 4, image: 'assets/products/PC-WHITE.jpg' },
-  { sku: 'COOL-TR-PA120',  name: 'Tản nhiệt khí Thermalright Peerless Assassin 120 SE', category: 'Tản nhiệt', brand: 'Thermalright', price: 890000, oldPrice: 1090000, warranty: 24, minStock: 6, image: 'assets/products/PC-BLACK.jpg' },
-  { sku: 'COOL-DC-LS720',  name: 'Tản nhiệt nước AIO DeepCool LS720 360mm ARGB', category: 'Tản nhiệt', brand: 'DeepCool', price: 2990000, oldPrice: 3390000, warranty: 60, minStock: 4, image: 'assets/products/PC-WHITE.jpg' }
-];
-
-// Bảng TonKhoChiNhanh (MaCN, MaSKU, SoLuongTon)
-const INVENTORY = {
-  'TTY-PC-7800X3D': { HCM01: 9,  HN01: 6 },
-  'TTY-PC-14400F':  { HCM01: 12, HN01: 10 },
-  'TTY-PC-W14400F': { HCM01: 7,  HN01: 6 },
-  'TTY-PC-14700K':  { HCM01: 4,  HN01: 5 },
-  'TTY-PC-9800X3D': { HCM01: 3,  HN01: 2 },
-  'LAP-ROG16G':     { HCM01: 4,  HN01: 3 },
-  'LAP-AC-ANV15':   { HCM01: 18, HN01: 12 },
-  'LAP-LN-LOQ15':   { HCM01: 11, HN01: 9 },
-  'LAP-AS-TUFA15':  { HCM01: 9,  HN01: 8 },
-  'LAP-MS-KATANA15':{ HCM01: 6,  HN01: 7 },
-  'GPU-NV4070S':    { HCM01: 12, HN01: 9 },
-  'CPU-AMD7800X3D': { HCM01: 15, HN01: 11 },
-  'CPU-INT14700K':  { HCM01: 9,  HN01: 7 },
-  'MB-B650TOMA':    { HCM01: 8,  HN01: 4 },
-  'RAM-COR32D5':    { HCM01: 22, HN01: 18 },
-  'SSD-SAM990P1T':  { HCM01: 26, HN01: 14 },
-  'MON-LG27GP850':  { HCM01: 7,  HN01: 6 },
-  'PSU-RM850E':     { HCM01: 14, HN01: 10 },
-  'CPU-IN-14400F':  { HCM01: 14, HN01: 11 },
-  'MB-MSI-B760MA':  { HCM01: 10, HN01: 8 },
-  'MB-GB-Z790AE':   { HCM01: 6,  HN01: 5 },
-  'VGA-AS-4060':    { HCM01: 16, HN01: 12 },
-  'VGA-MSI-5080':   { HCM01: 4,  HN01: 3 },
-  'RAM-KF-16D5':    { HCM01: 24, HN01: 19 },
-  'RAM-KF-64D5':    { HCM01: 8,  HN01: 6 },
-  'SSD-SS-500G':    { HCM01: 28, HN01: 20 },
-  'SSD-SS-2TB':     { HCM01: 9,  HN01: 7 },
-  'PSU-CM-650W':    { HCM01: 20, HN01: 15 },
-  'PSU-AS-1000W':   { HCM01: 6,  HN01: 5 },
-  'CASE-XM-AQM':    { HCM01: 18, HN01: 14 },
-  'CASE-NZ-H6W':    { HCM01: 9,  HN01: 7 },
-  'COOL-TR-PA120':  { HCM01: 21, HN01: 16 },
-  'COOL-DC-LS720':  { HCM01: 10, HN01: 8 }
-};
-
-const PURCHASE_ORDERS = [
-  { id: 'PN-2611-01', branch: 'HCM01', supplierId: 'NCC-FPT', staffId: 'NV-01', date: '20/11/2026 10:00', note: 'Nhập lô RTX 4070 SUPER', items: [{ sku: 'GPU-NV4070S', qty: 12, cost: 16200000 }] },
-  { id: 'PN-2611-02', branch: 'HN01',  supplierId: 'NCC-TLC', staffId: 'NV-05', date: '22/11/2026 14:15', note: 'Nhập bổ sung Ryzen 7 7800X3D', items: [{ sku: 'CPU-AMD7800X3D', qty: 10, cost: 9500000 }] }
-];
-
-const ORDERS = [
-  { id: 'DH-2611-084', branch: 'HCM01', customerId: 'KH-001', staffId: 'NV-02', orderType: 'Bán lẻ', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:42', status: 'Hoàn thành', items: [{ sku: 'GPU-NV4070S', qty: 1, price: 17990000 }, { sku: 'PSU-RM850E', qty: 1, price: 3190000 }] },
-  { id: 'DH-2611-083', branch: 'HN01',  customerId: 'KH-002', staffId: 'NV-06', orderType: 'Build PC', paymentMethod: 'Chuyển khoản', date: '28/11/2026 09:15', status: 'Đang lắp ráp', items: [{ sku: 'CPU-AMD7800X3D', qty: 1, price: 10490000 }, { sku: 'MB-B650TOMA', qty: 1, price: 5490000 }, { sku: 'RAM-COR32D5', qty: 1, price: 3290000 }] },
-  { id: 'DH-2611-082', branch: 'HCM01', customerId: 'KH-003', staffId: 'NV-04', orderType: 'Doanh nghiệp', paymentMethod: 'Chuyển khoản', date: '27/11/2026 17:30', status: 'Hoàn thành', items: [{ sku: 'LAP-ROG16G', qty: 2, price: 52990000 }] },
-  { id: 'DH-2611-081', branch: 'HN01',  customerId: 'KH-004', staffId: 'NV-05', orderType: 'Bán lẻ', paymentMethod: 'Tiền mặt', date: '27/11/2026 15:10', status: 'Đang giao 2h', items: [{ sku: 'MON-LG27GP850', qty: 1, price: 7990000 }, { sku: 'SSD-SAM990P1T', qty: 2, price: 2890000 }] },
-  { id: 'DH-2611-080', branch: 'HN01',  customerId: 'KH-005', staffId: 'NV-06', orderType: 'Bán lẻ', paymentMethod: 'Thẻ / Trả góp', date: '27/11/2026 11:05', status: 'Chờ xác nhận', items: [{ sku: 'CPU-INT14700K', qty: 1, price: 10890000 }] }
-];
-
-const SERIALS = [
-  { serial: 'SN-NV4070S-8821', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'DaBan',    purchaseId: 'PN-2611-01', orderId: 'DH-2611-084', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
-  { serial: 'SN-RM850E-4102',  sku: 'PSU-RM850E',     branch: 'HCM01', status: 'DaBan',    purchaseId: 'PN-2611-01', orderId: 'DH-2611-084', soldDate: '28/11/2026', warrantyEnd: '28/11/2033' },
-  { serial: 'SN-7800X3D-1190', sku: 'CPU-AMD7800X3D', branch: 'HN01',  status: 'DaBan',    purchaseId: 'PN-2611-02', orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
-  { serial: 'SN-B650-9033',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
-  { serial: 'SN-DDR5-7741',    sku: 'RAM-COR32D5',    branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-083', soldDate: '28/11/2026', warrantyEnd: '28/11/2029' },
-  { serial: 'SN-ROG16-0041',   sku: 'LAP-ROG16G',     branch: 'HCM01', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-ROG16-0042',   sku: 'LAP-ROG16G',     branch: 'HCM01', status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-082', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-LG27-5529',    sku: 'MON-LG27GP850',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2028' },
-  { serial: 'SN-990P-2281',    sku: 'SSD-SAM990P1T',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
-  { serial: 'SN-990P-2282',    sku: 'SSD-SAM990P1T',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-081', soldDate: '27/11/2026', warrantyEnd: '27/11/2031' },
-  { serial: 'SN-14700K-6712',  sku: 'CPU-INT14700K',  branch: 'HN01',  status: 'DaBan',    purchaseId: null,         orderId: 'DH-2611-080', soldDate: '27/11/2026', warrantyEnd: '27/11/2029' },
-  { serial: 'SN-NV4070S-7120', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-084', soldDate: '14/03/2026', warrantyEnd: '14/03/2029' },
-  { serial: 'SN-B650-4418',    sku: 'MB-B650TOMA',    branch: 'HN01',  status: 'BaoHanh',  purchaseId: null,         orderId: 'DH-2611-083', soldDate: '02/08/2026', warrantyEnd: '02/08/2029' },
-  { serial: 'SN-NV4070S-9001', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'TrongKho', purchaseId: 'PN-2611-01', orderId: null, soldDate: null, warrantyEnd: null },
-  { serial: 'SN-NV4070S-9002', sku: 'GPU-NV4070S',    branch: 'HCM01', status: 'TrongKho', purchaseId: 'PN-2611-01', orderId: null, soldDate: null, warrantyEnd: null },
-  { serial: 'SN-7800X3D-2001', sku: 'CPU-AMD7800X3D', branch: 'HN01',  status: 'TrongKho', purchaseId: 'PN-2611-02', orderId: null, soldDate: null, warrantyEnd: null },
-  { serial: 'SN-DDR5-8001',    sku: 'RAM-COR32D5',    branch: 'HCM01', status: 'TrongKho', purchaseId: null,         orderId: null, soldDate: null, warrantyEnd: null }
-];
-
-const TRANSFERS = [
-  { id: 'DC-1128-01', from: 'HCM01', to: 'HN01',  sku: 'GPU-NV4070S', qty: 3, time: 'Hôm nay, 08:30', status: 'Đang vận chuyển' },
-  { id: 'DC-1127-04', from: 'HN01',  to: 'HCM01', sku: 'MB-B650TOMA', qty: 2, time: '27/11/2026', status: 'Đã nhập kho' }
-];
-
-const WARRANTIES = [
-  { id: 'RMA-2611-12', serial: 'SN-NV4070S-7120', branch: 'HCM01', customerId: 'KH-006', issue: 'Quạt kêu rè ở tải >75%', receivedDate: '25/11/2026', status: 'Gửi hãng' },
-  { id: 'RMA-2611-11', serial: 'SN-B650-4418',    branch: 'HN01',  customerId: 'KH-007', issue: 'Không nhận khe RAM B2', receivedDate: '24/11/2026', status: 'Đang kiểm tra' }
-];
+const STAFF = [];
+const CUSTOMERS = [];
+const SUPPLIERS = [];
+const PRODUCTS = [];
+const INVENTORY = {};
+const PURCHASE_ORDERS = [];
+const ORDERS = [];
+const SERIALS = [];
+const TRANSFERS = [];
+const WARRANTIES = [];
 
 const REVENUE_SERIES = {
   ALL:   [600, 720, 685, 840, 790, 1000, 1135],
@@ -188,15 +85,20 @@ const RBAC_PERMS = [
   { id: 'pc-templates', tab: 'pc-templates', title: 'Dựng & Đăng cấu hình PC mẫu', desc: 'Lắp sẵn bộ PC mẫu và xuất bản lên Trang chủ bán hàng', admin: true, sales: false, tech: true },
   { id: 'partners', tab: 'partners', title: 'Quản lý Khách hàng & Nhà cung cấp', desc: 'Tra cứu khách hàng, tạo phiếu nhập kho từ NCC', admin: true, sales: true, tech: false },
   { id: 'branches', tab: 'branches', title: 'Quản lý Chi nhánh & Nhân sự', desc: 'Theo dõi hiệu suất 2 Showroom và danh sách nhân sự', admin: true, sales: false, tech: false },
-  { id: 'warranty', tab: 'warranty', title: 'Bảo hành, Serial & Tra cứu triệu chứng RMA', desc: 'Tra cứu Serial, triệu chứng lỗi (MongoDB) & ảnh đính kèm (MinIO)', admin: true, sales: true, tech: true },
+  { id: 'warranty', tab: 'warranty', title: 'Bảo hành, Serial & Tra cứu triệu chứng RMA', desc: 'Tra cứu Serial, triệu chứng lỗi & ảnh đính kèm', admin: true, sales: true, tech: true },
   { id: 'rbac', tab: 'rbac', title: 'Quản lý nhân sự & Phân quyền', desc: 'Chỉnh sửa ma trận quyền hạn và gán vai trò tài khoản', admin: true, sales: false, tech: false },
   { id: 'cluster', tab: 'cluster', title: 'Giám sát Cụm CSDL Phân tán (3 Nodes)', desc: 'Theo dõi PostgreSQL 19, MongoDB Replica Set rs0, Outbox & Reconcile', admin: true, sales: false, tech: false }
 ];
 
 const state = {
+  signedIn: false,
+  loginBusy: false,
+  adminToken: '',
+  sessionStaff: null,
+  serverPermissions: {},
   tab: 'overview',
   branch: 'ALL',
-  activeRole: 'admin',
+  activeRole: 'sales',
   searchProduct: '',
   categoryFilter: 'ALL',
   stockStatusFilter: 'ALL',
@@ -208,6 +110,10 @@ const state = {
   warrantyLogQuery: '',
   warrantyLogResults: null,
   warrantyLogLoading: false,
+  queuedWarrantyPhotos: [],
+  warrantyPhotoSyncBusy: false,
+  warrantyPhotoModalId: null,
+  warrantyPhotoBlobUrls: [],
   orderLogQuery: '',
   orderLogResults: null,
   orderLogLoading: false,
@@ -313,14 +219,340 @@ function openModal(title, html) {
   document.getElementById('modal-root').classList.remove('hidden');
 }
 
+function revokeAdminPhotoBlobUrls() {
+  if (!Array.isArray(state.warrantyPhotoBlobUrls) || !state.warrantyPhotoBlobUrls.length) return;
+  state.warrantyPhotoBlobUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
+  state.warrantyPhotoBlobUrls = [];
+}
+
+function makeAdminPhotoBlobUrl(blob) {
+  if (!blob || !(blob instanceof Blob)) return '';
+  try {
+    const u = URL.createObjectURL(blob);
+    state.warrantyPhotoBlobUrls.push(u);
+    return u;
+  } catch (_) {
+    return '';
+  }
+}
+
+async function refreshAdminWarrantyPhotoQueue() {
+  const oq = window.TechToYouOfflineQueue;
+  if (!oq || !state.signedIn) {
+    state.queuedWarrantyPhotos = [];
+    return [];
+  }
+  const branchScope = state.branch === 'ALL' ? '' : state.branch;
+  try {
+    let items = await oq.listWarrantyPhotos({ branch: branchScope, order: 'desc' });
+    if (!state.warrantyPhotoSyncBusy) {
+      let recovered = false;
+      for (const it of (items || [])) {
+        if (it.status === 'syncing') {
+          await oq.updateWarrantyPhoto(it.id, { status: 'pending' });
+          recovered = true;
+        }
+      }
+      if (recovered) {
+        items = await oq.listWarrantyPhotos({ branch: branchScope, order: 'desc' });
+      }
+    }
+    state.queuedWarrantyPhotos = Array.isArray(items) ? items : [];
+  } catch (_) {
+    state.queuedWarrantyPhotos = [];
+  }
+  return state.queuedWarrantyPhotos;
+}
+
+async function uploadQueuedWarrantyPhotoAdmin(item) {
+  if (!item || !(item.blob instanceof Blob)) {
+    return { ok: false, status: 400, error: 'Không tìm thấy tệp ảnh lưu trên máy.' };
+  }
+  const fd = new FormData();
+  fd.append('file', item.blob, item.filename || 'anh-bao-hanh.jpg');
+  fd.append('entityType', 'warranty');
+  fd.append('entityId', item.warrantyId);
+  fd.append('branch', item.branch);
+  fd.append('caption', item.caption || '');
+  fd.append('tags', Array.isArray(item.tags) ? item.tags.join(',') : 'bao-hanh');
+  if (item.contentHash) fd.append('contentHash', item.contentHash);
+
+  try {
+    const res = await fetch('/api/media/upload-file', {
+      method: 'POST',
+      headers: adminAuthHeaders(),
+      body: fd
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      handleAdminUnauthorized(data.detail || '');
+      return { ok: false, status: 401, unauthorized: true, error: 'Phiên đăng nhập đã hết hạn.' };
+    }
+    if (res.status >= 502 && res.status <= 504) {
+      state.backendOnline = false;
+      return { ok: false, status: res.status, networkError: true, error: 'Mất kết nối máy chủ.' };
+    }
+    state.backendOnline = true;
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: sanitizeAdminError(data.detail || data.message, 'Kho lưu trữ ảnh hiện không khả dụng. Ảnh bảo hành chưa được lưu.')
+      };
+    }
+    return { ok: true, data };
+  } catch (_) {
+    state.backendOnline = false;
+    return { ok: false, status: 0, networkError: true, error: 'Mất kết nối máy chủ.' };
+  }
+}
+
+async function syncAdminWarrantyPhotoQueue(options = {}) {
+  const manual = Boolean(options.manual);
+  const oq = window.TechToYouOfflineQueue;
+  if (!oq || state.warrantyPhotoSyncBusy || !state.signedIn || !canPerform('manage-warranty')) return;
+
+  state.warrantyPhotoSyncBusy = true;
+  let synced = 0;
+  let rejected = 0;
+  let networkFailed = false;
+  const branchScope = state.branch === 'ALL' ? '' : state.branch;
+
+  try {
+    const allAsc = await oq.listWarrantyPhotos({ branch: branchScope, order: 'asc' });
+    const pending = allAsc.filter(it => it.status === 'pending');
+
+    for (const item of pending) {
+      await oq.updateWarrantyPhoto(item.id, { status: 'syncing' });
+      await refreshAdminWarrantyPhotoQueue();
+      if (state.tab === 'warranty') render();
+
+      const res = await uploadQueuedWarrantyPhotoAdmin(item);
+      if (res.unauthorized) {
+        await oq.updateWarrantyPhoto(item.id, { status: 'pending' });
+        return;
+      }
+      if (res.networkError) {
+        await oq.updateWarrantyPhoto(item.id, { status: 'pending' });
+        networkFailed = true;
+        break;
+      }
+      if (res.ok) {
+        await oq.updateWarrantyPhoto(item.id, {
+          status: 'synced',
+          attempts: (Number(item.attempts) || 0) + 1,
+          lastError: '',
+          serverUrl: res.data.url || '',
+          hqSynced: res.data.hqSynced !== false,
+          blob: null
+        });
+        synced += 1;
+      } else {
+        await oq.updateWarrantyPhoto(item.id, {
+          status: 'rejected',
+          attempts: (Number(item.attempts) || 0) + 1,
+          lastError: res.error || 'Ảnh bảo hành bị từ chối khi gửi.'
+        });
+        rejected += 1;
+      }
+    }
+
+    await refreshAdminWarrantyPhotoQueue();
+    if (synced > 0) {
+      state.warrantyLogResults = null;
+      await refreshAdminStateFromBackend();
+    }
+    if (state.tab === 'warranty') render();
+    if (state.warrantyPhotoModalId && !document.getElementById('modal-root')?.classList.contains('hidden')) {
+      openWarrantyPhotosModal(state.warrantyPhotoModalId);
+    }
+
+    if (rejected > 0) {
+      showToast(`Có ${rejected} ảnh bảo hành bị từ chối — vui lòng kiểm tra danh sách ảnh chờ.`, 'warning');
+    } else if (synced > 0) {
+      showToast(`Đã gửi thành công ${synced} ảnh bảo hành.`);
+    } else if (manual && networkFailed) {
+      showToast('Đang mất kết nối — ảnh vẫn được giữ an toàn trên máy để gửi lại sau.', 'warning');
+    } else if (manual) {
+      showToast('Tất cả ảnh bảo hành đều đã đồng bộ.');
+    }
+  } finally {
+    state.warrantyPhotoSyncBusy = false;
+  }
+}
+
+function adminQueueStatusBadge(status, hqSynced) {
+  if (status === 'syncing') return '<span class="badge badge-info">Đang gửi...</span>';
+  if (status === 'rejected') return '<span class="badge badge-crimson">Bị từ chối</span>';
+  if (status === 'synced') {
+    return hqSynced === false
+      ? '<span class="badge badge-warning">Lưu tại chi nhánh</span>'
+      : '<span class="badge badge-success">Đã gửi xong</span>';
+  }
+  return '<span class="badge badge-warning">Chờ gửi</span>';
+}
+
 function closeModal() {
+  state.warrantyPhotoModalId = null;
   document.getElementById('modal-root').classList.add('hidden');
 }
 
+function getStoredAdminToken() {
+  try { return sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch (_) { return ''; }
+}
+
+function setStoredAdminToken(tok) {
+  state.adminToken = String(tok || '');
+  try {
+    if (state.adminToken) sessionStorage.setItem(ADMIN_TOKEN_KEY, state.adminToken);
+    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) {}
+}
+
+function adminAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (state.adminToken) headers['X-Admin-Token'] = state.adminToken;
+  return headers;
+}
+
+function isSystemAdmin() {
+  return Boolean(
+    state.sessionStaff &&
+    String(state.sessionStaff.rbacRole || '').toLowerCase() === 'admin' &&
+    String(state.sessionStaff.branch || '').toUpperCase() === 'ALL'
+  );
+}
+
+function sanitizeAdminError(raw, fallback) {
+  const s = String(raw || '').trim();
+  if (!s) return fallback;
+  if (/(postgres|pg-hq|pg-cn|mongo|minio|sql|traceback|http\s*5\d\d|failed to fetch|networkerror|\/api\/|token)/i.test(s)) {
+    return fallback;
+  }
+  return s;
+}
+
+function setAdminLoginError(msg) {
+  const box = document.getElementById('admin-login-error-box');
+  const txt = document.getElementById('admin-login-error-text');
+  if (!box || !txt) return;
+  if (!msg) { box.classList.add('hidden'); txt.textContent = ''; }
+  else { txt.textContent = msg; box.classList.remove('hidden'); }
+}
+
+function setAdminLoginNotice(msg) {
+  const box = document.getElementById('admin-login-notice-banner');
+  const txt = document.getElementById('admin-login-notice-text');
+  if (!box || !txt) return;
+  if (!msg) { box.classList.add('hidden'); txt.textContent = ''; }
+  else { txt.textContent = msg; box.classList.remove('hidden'); }
+}
+
+function setAdminLoginChecking(isChecking) {
+  const box = document.getElementById('admin-login-checking-banner');
+  if (box) box.classList.toggle('hidden', !isChecking);
+  const disabled = Boolean(isChecking || state.loginBusy);
+  ['admin-login-identifier', 'admin-login-password', 'toggle-admin-login-password', 'admin-login-submit-btn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = disabled;
+  });
+}
+
+function setAdminLoginLoading(isLoading) {
+  state.loginBusy = Boolean(isLoading);
+  ['admin-login-identifier', 'admin-login-password', 'toggle-admin-login-password', 'admin-login-submit-btn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = state.loginBusy;
+  });
+  const spinner = document.getElementById('admin-login-spinner');
+  const icon = document.getElementById('admin-login-submit-icon');
+  const label = document.getElementById('admin-login-submit-label');
+  if (spinner) spinner.classList.toggle('hidden', !state.loginBusy);
+  if (icon) icon.classList.toggle('hidden', state.loginBusy);
+  if (label) label.textContent = state.loginBusy ? 'Đang đăng nhập...' : 'Đăng nhập';
+}
+
+function setAdminLoginConn(online) {
+  const pill = document.getElementById('admin-login-conn-pill');
+  const lbl = document.getElementById('admin-login-conn-label');
+  const off = document.getElementById('admin-login-offline-banner');
+  if (pill && lbl) {
+    pill.className = 'admin-conn-pill ' + (online ? 'online' : 'offline');
+    lbl.textContent = online ? 'Đang kết nối' : 'Mất kết nối';
+  }
+  if (off) off.classList.toggle('hidden', online);
+}
+
+function resetAdminRuntimeData() {
+  state.signedIn = false;
+  state.sessionStaff = null;
+  state.serverPermissions = {};
+  state.activeRole = 'sales';
+  state.branch = 'ALL';
+  state.clusterStatus = null;
+  state.clusterRoutines = null;
+  state.clusterDemoResult = null;
+  state.clusterRoutineResult = null;
+  state.clusterReconcileResult = null;
+  state.unifiedResults = null;
+  state.warrantyLogResults = null;
+  state.orderLogResults = null;
+  replaceArray(STAFF, []);
+  replaceArray(CUSTOMERS, []);
+  replaceArray(SUPPLIERS, []);
+  replaceArray(PRODUCTS, []);
+  replaceArray(PURCHASE_ORDERS, []);
+  replaceArray(ORDERS, []);
+  replaceArray(SERIALS, []);
+  replaceArray(TRANSFERS, []);
+  replaceArray(WARRANTIES, []);
+  Object.keys(INVENTORY).forEach(k => { delete INVENTORY[k]; });
+  closeModal();
+}
+
+function showAdminLoginScreen(noticeMsg = '') {
+  resetAdminRuntimeData();
+  const appEl = document.getElementById('app');
+  const loginEl = document.getElementById('admin-login-screen');
+  if (appEl) appEl.classList.add('hidden');
+  if (loginEl) loginEl.classList.remove('hidden');
+  const pwInp = document.getElementById('admin-login-password');
+  if (pwInp) { pwInp.value = ''; pwInp.type = 'password'; }
+  const toggleIcon = document.getElementById('toggle-admin-login-password-icon');
+  if (toggleIcon) toggleIcon.textContent = 'visibility';
+  setAdminLoginChecking(false);
+  setAdminLoginLoading(false);
+  setAdminLoginError('');
+  setAdminLoginNotice(noticeMsg);
+  const idInp = document.getElementById('admin-login-identifier');
+  if (idInp) setTimeout(() => idInp.focus(), 40);
+}
+
+function showAdminWorkspace() {
+  const loginEl = document.getElementById('admin-login-screen');
+  const appEl = document.getElementById('app');
+  if (loginEl) loginEl.classList.add('hidden');
+  if (appEl) appEl.classList.remove('hidden');
+  setAdminLoginChecking(false);
+  setAdminLoginLoading(false);
+  setAdminLoginError('');
+  setAdminLoginNotice('');
+}
+
+function handleAdminUnauthorized(serverMsg) {
+  setStoredAdminToken('');
+  const msg = sanitizeAdminError(serverMsg, 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
+  showAdminLoginScreen(msg);
+}
+
 function isTabAllowed(tab, role) {
+  if (tab === 'cluster') return isSystemAdmin();
   if (role === 'admin') return true;
+  if (state.serverPermissions && Object.prototype.hasOwnProperty.call(state.serverPermissions, tab)) {
+    return !!state.serverPermissions[tab];
+  }
   const perm = RBAC_PERMS.find(p => p.tab === tab);
-  return perm ? !!perm[role] : true;
+  return perm ? !!perm[role] : false;
 }
 
 function canPerform(action, role = state.activeRole) {
@@ -358,9 +590,10 @@ function getSupplierRefs(sid) {
 }
 
 function applySidebarPermissions() {
+  const staff = state.sessionStaff || {};
   const tag = document.getElementById('sidebar-role-tag');
   if (tag) {
-    tag.textContent = state.activeRole === 'admin' ? 'ADMIN & CSDL' : ROLE_LABELS[state.activeRole].toUpperCase();
+    tag.textContent = state.activeRole === 'admin' ? 'ADMIN & CSDL' : (ROLE_LABELS[state.activeRole] || 'NHÂN VIÊN').toUpperCase();
   }
   document.querySelectorAll('.nav-btn').forEach(btn => {
     const allowed = isTabAllowed(btn.dataset.tab, state.activeRole);
@@ -368,12 +601,32 @@ function applySidebarPermissions() {
     const lock = btn.querySelector('.nav-lock');
     if (lock) lock.classList.toggle('hidden', allowed);
   });
+  const avatarEl = document.querySelector('.admin-profile .avatar');
   const roleDesc = document.querySelector('.admin-profile .user-name');
   const roleMail = document.querySelector('.admin-profile .user-role');
-  if (roleDesc && roleMail) {
-    roleDesc.textContent = ROLE_LABELS[state.activeRole];
-    roleMail.textContent = state.activeRole === 'admin' ? 'admin@techtoyou.vn' : (state.activeRole === 'sales' ? 'sales@techtoyou.vn · Phiên hạn chế' : 'tech@techtoyou.vn · Phiên hạn chế');
+  if (avatarEl && staff.name) {
+    const parts = String(staff.name).trim().split(/\s+/);
+    avatarEl.textContent = parts.slice(-2).map(w => w[0] || '').join('').toUpperCase() || 'NV';
   }
+  if (roleDesc && roleMail) {
+    roleDesc.textContent = staff.name || ROLE_LABELS[state.activeRole] || 'Nhân viên';
+    const brTag = staff.branch && staff.branch !== 'ALL' ? ` · ${branchCode(staff.branch)}` : '';
+    roleMail.textContent = `${staff.email || ''}${brTag}`;
+  }
+
+  // Lock branch selector for branch-scoped staff
+  const branchSel = document.getElementById('branch-select');
+  if (branchSel && staff.branch) {
+    if (staff.branch !== 'ALL') {
+      state.branch = staff.branch;
+      branchSel.value = staff.branch;
+      branchSel.disabled = true;
+    } else {
+      branchSel.disabled = false;
+      branchSel.value = state.branch;
+    }
+  }
+
   const setHidden = (id, hide) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', hide);
@@ -388,55 +641,160 @@ function applySidebarPermissions() {
   if (banner) {
     banner.classList.toggle('hidden', state.activeRole === 'admin');
     if (bannerTxt && state.activeRole !== 'admin') {
-      bannerTxt.textContent = `Đang xem giao diện vai trò: ${ROLE_LABELS[state.activeRole]} (các thao tác quản trị và phân quyền đã bị khóa)`;
+      const brLabel = staff.branch && staff.branch !== 'ALL' ? ` · ${branchCode(staff.branch)}` : '';
+      bannerTxt.textContent = `Đang đăng nhập: ${staff.name || ''} (${ROLE_LABELS[state.activeRole] || ''}${brLabel})`;
     }
   }
 }
 
-function advanceOrderStatus(oid, nextStatus) {
-  const o = ORDERS.find(x => x.id === oid);
-  if (!o) return;
-  o.items.forEach(it => {
-    const prod = findProduct(it.sku);
-    const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
-    const already = SERIALS.filter(s => s.orderId === o.id && s.sku === it.sku && s.status !== 'TrongKho').length;
-    let assigned = already;
-    for (const s of SERIALS) {
-      if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
-        s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
-      }
-    }
-    while (assigned < it.qty) {
-      SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
-      assigned++;
-    }
-  });
-  o.status = nextStatus;
-  if (!o.staffId) o.staffId = 'NV-02';
-  pushToBridge();
+function genClientRequestId(prefix = 'pos') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function cancelOrder(oid) {
+function trackPendingOp(promise) {
+  const prev = window.__techcorePendingSync || Promise.resolve();
+  window.__techcorePendingSync = Promise.allSettled([prev, promise]);
+  return promise;
+}
+
+async function refreshAdminStateFromBackend() {
+  if (!window.location || !window.location.protocol.startsWith('http')) return false;
+  try {
+    const res = await fetch('/api/bridge/state', {
+      cache: 'no-store',
+      headers: adminAuthHeaders()
+    });
+    if (res.status === 401) {
+      const errData = await res.json().catch(() => ({}));
+      handleAdminUnauthorized(errData.detail || '');
+      return false;
+    }
+    if (!res.ok) return false;
+    const remote = await res.json();
+    if (remote && remote.clusterMode === 'postgres_distributed') {
+      state.backendOnline = true;
+      applyBridgeObject(remote, { preserveActiveRole: false });
+      updateDbStatusPill();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function callBackendApi(url, options = {}) {
+  if (!window.location || !window.location.protocol.startsWith('http')) {
+    return { offline: true };
+  }
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: adminAuthHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) })
+    });
+    state.backendOnline = true;
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      handleAdminUnauthorized(data.detail || '');
+      return { ok: false, status: 401, error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: (Array.isArray(data.detail) ? 'Dữ liệu gửi lên không hợp lệ.' : data.detail) || data.message || `Lỗi máy chủ (HTTP ${res.status})`
+      };
+    }
+    return { ok: true, data };
+  } catch (_) {
+    if (!state.backendOnline) {
+      return { offline: true };
+    }
+    return { ok: false, status: 0, error: 'Không kết nối được tới máy chủ. Thao tác chưa được thực hiện!' };
+  }
+}
+
+async function advanceOrderStatus(oid, nextStatus) {
+  const o = ORDERS.find(x => x.id === oid);
+  if (!o) return false;
+  const run = async () => {
+    const res = await callBackendApi(`/api/orders/${encodeURIComponent(oid)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status: nextStatus, staffId: o.staffId || 'NV-02', branch: o.branch })
+    });
+    if (res.offline) {
+      o.items.forEach(it => {
+        const prod = findProduct(it.sku);
+        const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+        const already = SERIALS.filter(s => s.orderId === o.id && s.sku === it.sku && s.status !== 'TrongKho').length;
+        let assigned = already;
+        for (const s of SERIALS) {
+          if (s.sku === it.sku && s.branch === o.branch && s.status === 'TrongKho' && assigned < it.qty) {
+            s.status = 'DaBan'; s.orderId = o.id; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+          }
+        }
+        while (assigned < it.qty) {
+          SERIALS.unshift({ serial: 'SN-' + it.sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000), sku: it.sku, branch: o.branch, status: 'DaBan', purchaseId: null, orderId: o.id, soldDate: '29/11/2026', warrantyEnd });
+          assigned++;
+        }
+      });
+      o.status = nextStatus;
+      if (!o.staffId) o.staffId = 'NV-02';
+      pushToBridge();
+      return true;
+    }
+    if (!res.ok) {
+      showToast(res.error || 'Không thể cập nhật trạng thái đơn hàng!', 'error');
+      await refreshAdminStateFromBackend();
+      render();
+      return false;
+    }
+    await refreshAdminStateFromBackend();
+    return true;
+  };
+  return trackPendingOp(run());
+}
+
+async function cancelOrder(oid) {
   if (!canPerform('cancel-order')) {
     showToast('Vai trò hiện tại không có quyền hủy đơn hàng!', 'error');
-    return;
+    return false;
   }
   const o = ORDERS.find(x => x.id === oid);
-  if (!o || o.status === 'Đã hủy' || o.status === 'Hoàn thành') return;
-  o.items.forEach(it => {
-    if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HN01: 0 };
-    INVENTORY[it.sku][o.branch] = (INVENTORY[it.sku][o.branch] || 0) + it.qty;
-    SERIALS.forEach(s => {
-      if (s.orderId === o.id && s.sku === it.sku && s.status === 'DaBan') {
-        s.status = 'TrongKho';
-        s.orderId = null;
-        s.soldDate = null;
-        s.warrantyEnd = null;
-      }
+  if (!o || o.status === 'Đã hủy' || o.status === 'Hoàn thành') return false;
+  const run = async () => {
+    const res = await callBackendApi(`/api/orders/${encodeURIComponent(oid)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ branch: o.branch })
     });
-  });
-  o.status = 'Đã hủy';
-  pushToBridge();
+    if (res.offline) {
+      o.items.forEach(it => {
+        if (!INVENTORY[it.sku]) INVENTORY[it.sku] = { HCM01: 0, HN01: 0 };
+        INVENTORY[it.sku][o.branch] = (INVENTORY[it.sku][o.branch] || 0) + it.qty;
+        SERIALS.forEach(s => {
+          if (s.orderId === o.id && s.sku === it.sku && s.status === 'DaBan') {
+            s.status = 'TrongKho';
+            s.orderId = null;
+            s.soldDate = null;
+            s.warrantyEnd = null;
+          }
+        });
+      });
+      o.status = 'Đã hủy';
+      pushToBridge();
+      return true;
+    }
+    if (!res.ok) {
+      showToast(res.error || 'Không thể hủy đơn hàng!', 'error');
+      await refreshAdminStateFromBackend();
+      render();
+      return false;
+    }
+    await refreshAdminStateFromBackend();
+    return true;
+  };
+  return trackPendingOp(run());
 }
 
 function compressImageFiles(fileList, maxCount = 6) {
@@ -476,48 +834,69 @@ function compressImageFiles(fileList, maxCount = 6) {
 async function uploadMediaToMinio(fileList, meta = {}) {
   const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/')).slice(0, 6);
   const dataUrls = await compressImageFiles(files, 6);
-  if (!dataUrls.length) return { urls: [], items: [], dedupCount: 0 };
+  if (!dataUrls.length) return { urls: [], items: [], dedupCount: 0, failedCount: 0, storageUnavailable: false };
 
   if (!state.backendOnline || !window.location || !window.location.protocol.startsWith('http')) {
-    return { urls: dataUrls, items: [], dedupCount: 0 };
+    if (meta.entityType === 'warranty') {
+      if (!meta.silentToast) {
+        showToast('Kho lưu trữ ảnh hiện không khả dụng. Ảnh bảo hành chưa được lưu.', 'error');
+      }
+      return { urls: [], items: [], dedupCount: 0, failedCount: dataUrls.length, storageUnavailable: true };
+    }
+    return { urls: dataUrls, items: [], dedupCount: 0, failedCount: 0, storageUnavailable: false };
   }
 
   const urls = [];
   const items = [];
   let dedupCount = 0;
+  let failedCount = 0;
+  let storageUnavailable = false;
   for (let i = 0; i < dataUrls.length; i++) {
     const dataUrl = dataUrls[i];
     const fname = (files[i] && files[i].name) || `upload-${Date.now()}-${i}.jpg`;
     try {
       const res = await fetch('/api/media/upload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           dataUrl,
           filename: fname,
           entityType: meta.entityType || 'general',
           entityId: meta.entityId || 'UNASSIGNED',
-          branch: meta.branch || 'HCM01',
+          branch: meta.branch || (state.sessionStaff?.branch && state.sessionStaff.branch !== 'ALL' ? state.sessionStaff.branch : 'HCM01'),
           tags: Array.isArray(meta.tags) ? meta.tags : [],
           caption: meta.caption || fname
         })
       });
+      if (res.status === 401) {
+        handleAdminUnauthorized('');
+        return { urls: [], items: [], dedupCount: 0, failedCount: dataUrls.length, storageUnavailable: false };
+      }
       if (res.ok) {
         const d = await res.json();
         urls.push(d.url);
         items.push(d);
         if (d.deduplicated) dedupCount++;
       } else {
-        urls.push(dataUrl);
+        failedCount++;
+        if (res.status >= 500 || res.status === 503) storageUnavailable = true;
+        const errD = await res.json().catch(() => ({}));
+        if (!meta.silentToast) {
+          showToast(sanitizeAdminError(errD.detail, 'Kho lưu trữ ảnh hiện không khả dụng. Ảnh chưa được lưu.'), 'error');
+        }
       }
     } catch (_) {
-      urls.push(dataUrl);
+      failedCount++;
+      storageUnavailable = true;
+      if (!meta.silentToast) {
+        showToast('Không thể kết nối kho lưu trữ. Ảnh chưa được lưu.', 'error');
+      }
     }
   }
   state.unifiedResults = null;
   state.warrantyLogResults = null;
   state.orderLogResults = null;
-  return { urls, items, dedupCount };
+  return { urls, items, dedupCount, failedCount, storageUnavailable };
 }
 
 let _unifiedSearchAbort = null;
@@ -544,7 +923,7 @@ async function runScopedUnifiedSearch(scope) {
   if (inp && inp.value !== (state[queryKey] || '')) inp.value = state[queryKey] || '';
   const zone = document.getElementById(zoneId);
   if (zone) {
-    zone.innerHTML = renderFederatedCardsMarkup(state[resKey], true, state[queryKey], isWarranty ? 'hồ sơ bảo hành RMA' : 'nhật ký lắp ráp Build PC');
+    zone.innerHTML = renderFederatedCardsMarkup(state[resKey], true, state[queryKey], isWarranty ? 'hồ sơ bảo hành' : 'nhật ký lắp ráp Build PC');
   }
   try {
     const params = new URLSearchParams({
@@ -552,7 +931,12 @@ async function runScopedUnifiedSearch(scope) {
       branch: state.branch || 'ALL',
       entity_type: entityType
     });
-    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store', signal });
+    const res = await fetch('/api/unified/search?' + params.toString(), {
+      cache: 'no-store',
+      headers: adminAuthHeaders(),
+      signal
+    });
+    if (res.status === 401) { handleAdminUnauthorized(''); return; }
     if (res.ok) {
       state[resKey] = await res.json();
     }
@@ -562,7 +946,7 @@ async function runScopedUnifiedSearch(scope) {
   state[loadKey] = false;
   const zoneAfter = document.getElementById(zoneId);
   if (zoneAfter) {
-    zoneAfter.innerHTML = renderFederatedCardsMarkup(state[resKey], false, state[queryKey], isWarranty ? 'hồ sơ bảo hành RMA' : 'nhật ký lắp ráp Build PC');
+    zoneAfter.innerHTML = renderFederatedCardsMarkup(state[resKey], false, state[queryKey], isWarranty ? 'hồ sơ bảo hành' : 'nhật ký lắp ráp Build PC');
   }
 }
 
@@ -587,7 +971,12 @@ async function runUnifiedSearch() {
       branch: state.branch || 'ALL',
       entity_type: state.unifiedEntityType || 'ALL'
     });
-    const res = await fetch('/api/unified/search?' + params.toString(), { cache: 'no-store', signal });
+    const res = await fetch('/api/unified/search?' + params.toString(), {
+      cache: 'no-store',
+      headers: adminAuthHeaders(),
+      signal
+    });
+    if (res.status === 401) { handleAdminUnauthorized(''); return; }
     if (res.ok) {
       state.unifiedResults = await res.json();
     }
@@ -617,26 +1006,46 @@ function updateDbStatusPill() {
   if (state.backendOnline && state.clusterStatus) {
     const on = state.clusterStatus.onlineNodes || 0;
     const tot = state.clusterStatus.totalNodes || 3;
-    txt.textContent = `PostgreSQL 19 Phân tán · ${on}/${tot} Nodes`;
+    txt.textContent = `Hệ thống hoạt động · ${on}/${tot} máy chủ`;
     dot.style.background = on === tot ? '#22C55E' : '#F59E0B';
-    if (pill) pill.title = `Kết nối trực tiếp tới cụm PostgreSQL 19 (${on}/${tot} node đang hoạt động). Bấm để xem chi tiết phân mảnh & replication.`;
+    if (pill) pill.title = `Hệ thống đang hoạt động (${on}/${tot} máy chủ trực tuyến).`;
+  } else if (state.backendOnline) {
+    const brLabel = state.sessionStaff && state.sessionStaff.branch && state.sessionStaff.branch !== 'ALL'
+      ? `Chi nhánh ${branchCode(state.sessionStaff.branch)}`
+      : 'Đã kết nối máy chủ';
+    txt.textContent = `Đã kết nối · ${brLabel}`;
+    dot.style.background = '#22C55E';
+    if (pill) pill.title = 'Hệ thống đang đồng bộ trực tiếp với máy chủ.';
   } else {
-    txt.textContent = 'CSDL Trình duyệt (3NF)';
+    txt.textContent = 'Mất kết nối máy chủ';
     dot.style.background = '#94A3B8';
-    if (pill) pill.title = 'Chế độ trình duyệt (LocalStorage fallback)';
+    if (pill) pill.title = 'Không kết nối được tới máy chủ.';
   }
 }
 
-function syncAdminToBackend(br) {
+function syncAdminToBackend(payload) {
   if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
-    return Promise.resolve();
+    return Promise.resolve(null);
+  }
+  if (!state.signedIn) {
+    return Promise.resolve(null);
   }
   _erpSyncChain = _erpSyncChain.then(() =>
     fetch('/api/bridge/sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(br)
-    }).then(r => {
+      headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    }).then(async r => {
+      if (r.status === 401) {
+        const d = await r.json().catch(() => ({}));
+        handleAdminUnauthorized(d.detail || '');
+        return null;
+      }
+      if (r.status === 403) {
+        const d = await r.json().catch(() => ({}));
+        showToast(sanitizeAdminError(d.detail, 'Bạn không có quyền thực hiện thao tác này.'), 'error');
+        return null;
+      }
       if (r.ok) {
         state.backendOnline = true;
         return r.json();
@@ -648,107 +1057,129 @@ function syncAdminToBackend(br) {
   return _erpSyncChain;
 }
 
-function pushToBridge(customProduct, deletedSku, options = {}) {
-  try {
-    const raw = localStorage.getItem(BRIDGE_KEY);
-    const br = raw ? JSON.parse(raw) : {};
-    br.inventory = structuredClone(INVENTORY);
-    br.customers = CUSTOMERS.map(c => ({ ...c }));
-    br.suppliers = SUPPLIERS.map(s => ({ ...s }));
-    br.branches = BRANCHES.map(b => ({ ...b }));
-    br.staff = STAFF.map(s => ({ ...s }));
-    br.orders = ORDERS.map(o => ({ ...o, items: o.items.map(i => ({ ...i })), buildPhotos: Array.isArray(o.buildPhotos) ? [...o.buildPhotos] : [] }));
-    br.transfers = TRANSFERS.map(t => ({ ...t }));
-    br.purchaseOrders = PURCHASE_ORDERS.map(p => ({ ...p, items: p.items.map(i => ({ ...i })) }));
-    br.serials = SERIALS.map(s => ({ ...s }));
-    br.warranties = WARRANTIES.map(w => ({ ...w }));
-    br.customProducts = Array.isArray(br.customProducts) ? br.customProducts : [];
-    br.deletedSkus = Array.isArray(br.deletedSkus) ? br.deletedSkus : [];
-    br.productMedia = br.productMedia && typeof br.productMedia === 'object' ? br.productMedia : {};
-    br.productEdits = br.productEdits && typeof br.productEdits === 'object' ? br.productEdits : {};
-    br.orderBuildPhotos = br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object' ? br.orderBuildPhotos : {};
-    br.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
-    br.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
-    br.activeRole = state.activeRole;
-
-    PRODUCTS.forEach(p => {
-      if (Array.isArray(p.gallery) && p.gallery.length) {
-        br.productMedia[p.sku] = { image: p.image, gallery: p.gallery };
-      }
-      br.productEdits[p.sku] = {
-        name: p.name, category: p.category, brand: p.brand, price: p.price,
-        oldPrice: p.oldPrice || null, warranty: p.warranty, minStock: p.minStock || 4,
-        segment: p.segment || p.category, chipSpecs: Array.isArray(p.chipSpecs) ? [...p.chipSpecs] : undefined,
-        bom: Array.isArray(p.bom) ? p.bom : undefined,
-        assemblyBranch: p.assemblyBranch || undefined
+function buildProductSyncSnapshot(customProduct, deletedSku) {
+  const productMedia = {};
+  const productEdits = {};
+  const customProducts = [];
+  PRODUCTS.forEach(p => {
+    const hasGallery = Array.isArray(p.gallery) && p.gallery.length > 0;
+    const isMediaHash = typeof p.image === 'string' && p.image.startsWith('/api/media/hash/');
+    if (hasGallery || isMediaHash) {
+      productMedia[p.sku] = {
+        image: p.image,
+        gallery: hasGallery ? [...p.gallery] : []
       };
-      const ci = br.customProducts.findIndex(cp => cp.sku === p.sku);
-      if (ci !== -1) br.customProducts[ci] = { ...br.customProducts[ci], ...p };
-    });
-
-    if (Array.isArray(br.webOrders)) {
-      br.webOrders.forEach(wo => {
-        const match = ORDERS.find(o => o.id === wo.id);
-        if (match) {
-          wo.status = match.status;
-          if (Array.isArray(match.buildPhotos)) wo.buildPhotos = [...match.buildPhotos];
-        }
-      });
     }
-
-    ORDERS.forEach(o => {
-      if (Array.isArray(o.buildPhotos) && o.buildPhotos.length) {
-        br.orderBuildPhotos[o.id] = [...o.buildPhotos];
-      } else if (br.orderBuildPhotos[o.id]) {
-        delete br.orderBuildPhotos[o.id];
-      }
-    });
-
-    if (customProduct) {
-      br.deletedSkus = br.deletedSkus.filter(s => s !== customProduct.sku);
-      const idx = br.customProducts.findIndex(p => p.sku === customProduct.sku);
-      if (idx === -1) br.customProducts.unshift(customProduct);
-      else br.customProducts[idx] = customProduct;
-    }
-    if (deletedSku) {
-      delete br.inventory[deletedSku];
-      delete br.productMedia[deletedSku];
-      delete br.productEdits[deletedSku];
-      br.customProducts = br.customProducts.filter(p => p.sku !== deletedSku);
-      if (!br.deletedSkus.includes(deletedSku)) br.deletedSkus.push(deletedSku);
-    }
-    localStorage.setItem(BRIDGE_KEY, JSON.stringify(br));
-    if (!options.skipRemote) {
-      syncAdminToBackend(br);
-    }
-  } catch (_) {}
+    productEdits[p.sku] = {
+      name: p.name, category: p.category, brand: p.brand, price: p.price,
+      oldPrice: p.oldPrice || null, warranty: p.warranty, minStock: p.minStock || 4,
+      image: p.image,
+      segment: p.segment || p.category, chipSpecs: Array.isArray(p.chipSpecs) ? [...p.chipSpecs] : undefined,
+      bom: Array.isArray(p.bom) ? p.bom : undefined,
+      assemblyBranch: p.assemblyBranch || undefined
+    };
+  });
+  if (customProduct) {
+    customProducts.push({ ...customProduct });
+  }
+  const out = {
+    inventory: structuredClone(INVENTORY),
+    productMedia,
+    productEdits,
+    customProducts,
+    deletedSkus: deletedSku ? [deletedSku] : []
+  };
+  return out;
 }
 
-function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
+function pushToBridge(customProduct, deletedSku, options = {}) {
+  try {
+    if (options.skipRemote) return Promise.resolve(null);
+    const scope = options.scope || (customProduct || deletedSku ? 'products' : 'all');
+    const payload = {};
+
+    if (scope === 'customers') {
+      payload.customers = CUSTOMERS.map(c => ({ ...c }));
+      if (options.allowCustomerDelete) payload.allowCustomerDelete = true;
+    } else if (scope === 'suppliers') {
+      payload.suppliers = SUPPLIERS.map(s => ({ ...s }));
+    } else if (scope === 'branches') {
+      payload.branches = BRANCHES.map(b => ({ ...b }));
+    } else if (scope === 'staff') {
+      payload.staff = STAFF.map(s => ({ ...s }));
+      payload.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
+    } else if (scope === 'rbac') {
+      payload.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
+      payload.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
+    } else if (scope === 'warranties') {
+      payload.warranties = WARRANTIES.map(w => ({ ...w }));
+    } else if (scope === 'productMedia') {
+      const snap = buildProductSyncSnapshot(null, null);
+      payload.productMedia = snap.productMedia;
+    } else if (scope === 'products') {
+      Object.assign(payload, buildProductSyncSnapshot(customProduct, deletedSku));
+    } else {
+      Object.assign(payload, buildProductSyncSnapshot(customProduct, deletedSku));
+      if (state.activeRole === 'admin') {
+        payload.customers = CUSTOMERS.map(c => ({ ...c }));
+        payload.suppliers = SUPPLIERS.map(s => ({ ...s }));
+        payload.branches = BRANCHES.map(b => ({ ...b }));
+        payload.staff = STAFF.map(s => ({ ...s }));
+        payload.warranties = WARRANTIES.map(w => ({ ...w }));
+        payload.rbacPerms = RBAC_PERMS.map(p => ({ id: p.id, sales: p.sales, tech: p.tech }));
+        payload.staffRoles = STAFF.reduce((acc, s) => { acc[s.id] = s.rbacRole; return acc; }, {});
+      }
+    }
+    return syncAdminToBackend(payload);
+  } catch (_) {
+    return Promise.resolve(null);
+  }
+}
+
+function applyBranchSelectorScope() {
+  const sel = document.getElementById('branch-select');
+  if (!sel) return;
+  const staffBranch = String(state.sessionStaff?.branch || 'ALL').toUpperCase();
+  if (staffBranch && staffBranch !== 'ALL') {
+    state.branch = staffBranch;
+    sel.value = staffBranch;
+    sel.disabled = true;
+    sel.title = `Tài khoản của bạn làm việc tại chi nhánh ${branchCode(staffBranch)}`;
+  } else {
+    sel.disabled = false;
+    sel.title = 'Chọn chi nhánh xem dữ liệu';
+    if (sel.value !== state.branch) sel.value = state.branch;
+  }
+}
+
+function applyBridgeObject(br) {
   if (!br || typeof br !== 'object') return;
+  if (br.sessionStaff && typeof br.sessionStaff === 'object') {
+    state.sessionStaff = br.sessionStaff;
+    state.activeRole = br.sessionStaff.rbacRole || 'sales';
+    state.signedIn = true;
+  }
+  if (br.permissions && typeof br.permissions === 'object') {
+    state.serverPermissions = br.permissions;
+  }
+  if (Array.isArray(br.branches) && br.branches.length) {
+    replaceArray(BRANCHES, br.branches);
+  }
+  if (Array.isArray(br.products)) {
+    replaceArray(PRODUCTS, br.products.map(p => ({ ...p })));
+  } else if (Array.isArray(br.customProducts)) {
+    replaceArray(PRODUCTS, br.customProducts.map(p => ({ ...p })));
+  }
   const deletedSet = new Set(Array.isArray(br.deletedSkus) ? br.deletedSkus : []);
   if (deletedSet.size > 0) {
     for (let i = PRODUCTS.length - 1; i >= 0; i--) {
-      if (deletedSet.has(PRODUCTS[i].sku)) {
-        delete INVENTORY[PRODUCTS[i].sku];
-        PRODUCTS.splice(i, 1);
-      }
+      if (deletedSet.has(PRODUCTS[i].sku)) PRODUCTS.splice(i, 1);
     }
   }
-  if (br.inventory) {
+  if (br.inventory && typeof br.inventory === 'object') {
+    Object.keys(INVENTORY).forEach(k => { delete INVENTORY[k]; });
     Object.keys(br.inventory).forEach(sku => {
-      if (!deletedSet.has(sku)) {
-        INVENTORY[sku] = { ...(INVENTORY[sku] || {}), ...br.inventory[sku] };
-      }
-    });
-  }
-  if (Array.isArray(br.customProducts)) {
-    br.customProducts.forEach(p => {
-      if (!deletedSet.has(p.sku)) {
-        const exIdx = PRODUCTS.findIndex(x => x.sku === p.sku);
-        if (exIdx === -1) PRODUCTS.unshift(p);
-        else PRODUCTS[exIdx] = { ...PRODUCTS[exIdx], ...p };
-      }
+      if (!deletedSet.has(sku)) INVENTORY[sku] = { ...br.inventory[sku] };
     });
   }
   if (br.productEdits && typeof br.productEdits === 'object') {
@@ -768,7 +1199,6 @@ function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
   }
   if (Array.isArray(br.customers)) replaceArray(CUSTOMERS, br.customers);
   if (Array.isArray(br.suppliers)) replaceArray(SUPPLIERS, br.suppliers);
-  if (Array.isArray(br.branches)) replaceArray(BRANCHES, br.branches);
   if (Array.isArray(br.staff)) replaceArray(STAFF, br.staff);
   if (Array.isArray(br.orders)) replaceArray(ORDERS, br.orders);
   if (Array.isArray(br.transfers)) replaceArray(TRANSFERS, br.transfers);
@@ -776,22 +1206,6 @@ function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
   if (Array.isArray(br.serials)) replaceArray(SERIALS, br.serials);
   if (Array.isArray(br.warranties)) replaceArray(WARRANTIES, br.warranties);
 
-  if (Array.isArray(br.webOrders)) {
-    br.webOrders.forEach(wo => {
-      const ex = ORDERS.find(x => x.id === wo.id);
-      if (!ex) {
-        ORDERS.unshift({
-          id: wo.id, branch: wo.branch, customerId: wo.customerId, staffId: null,
-          channel: 'Website', orderType: 'Website', paymentMethod: wo.paymentMethod || 'COD',
-          address: wo.address, date: wo.date, status: wo.status,
-          buildPhotos: Array.isArray(wo.buildPhotos) ? wo.buildPhotos : [],
-          items: wo.items.map(i => ({ sku: i.sku, qty: i.qty, price: i.price }))
-        });
-      } else {
-        if (!Array.isArray(ex.buildPhotos) && Array.isArray(wo.buildPhotos)) ex.buildPhotos = wo.buildPhotos;
-      }
-    });
-  }
   if (br.orderBuildPhotos && typeof br.orderBuildPhotos === 'object') {
     ORDERS.forEach(o => {
       if (Array.isArray(br.orderBuildPhotos[o.id]) && br.orderBuildPhotos[o.id].length) {
@@ -808,26 +1222,18 @@ function applyBridgeObject(br, { preserveActiveRole = false } = {}) {
   if (br.staffRoles) {
     STAFF.forEach(s => { if (br.staffRoles[s.id]) s.rbacRole = br.staffRoles[s.id]; });
   }
-  if (!preserveActiveRole && br.activeRole && ROLE_LABELS[br.activeRole]) {
-    state.activeRole = br.activeRole;
-  }
-}
-
-function syncFromStorefront() {
-  try {
-    const raw = localStorage.getItem(BRIDGE_KEY);
-    if (!raw) return;
-    applyBridgeObject(JSON.parse(raw), { preserveActiveRole: false });
-  } catch (_) {}
+  applyBranchSelectorScope();
 }
 
 async function refreshClusterStatus() {
   if (!window.location || !window.location.protocol.startsWith('http')) return null;
+  if (!isSystemAdmin()) return null;
   try {
     const [res, rtRes] = await Promise.all([
-      fetch('/api/cluster/status', { cache: 'no-store' }),
-      fetch('/api/cluster/routines', { cache: 'no-store' }).catch(() => null)
+      fetch('/api/cluster/status', { cache: 'no-store', headers: adminAuthHeaders() }),
+      fetch('/api/cluster/routines', { cache: 'no-store', headers: adminAuthHeaders() }).catch(() => null)
     ]);
+    if (res.status === 401) { handleAdminUnauthorized(''); return null; }
     if (!res.ok) return null;
     state.clusterStatus = await res.json();
     if (rtRes && rtRes.ok) state.clusterRoutines = await rtRes.json();
@@ -841,28 +1247,40 @@ async function refreshClusterStatus() {
 }
 
 async function hydrateAdminFromBackend() {
-  if (!window.location || !window.location.protocol.startsWith('http')) return;
+  if (!window.location || !window.location.protocol.startsWith('http')) return false;
   try {
-    const [bridgeRes, clusterRes] = await Promise.all([
-      fetch('/api/bridge/state', { cache: 'no-store' }),
-      fetch('/api/cluster/status', { cache: 'no-store' })
-    ]);
-    if (clusterRes && clusterRes.ok) {
-      state.clusterStatus = await clusterRes.json();
-      state.backendOnline = true;
+    const bridgeRes = await fetch('/api/bridge/state', {
+      cache: 'no-store',
+      headers: adminAuthHeaders()
+    });
+    if (bridgeRes.status === 401) {
+      const d = await bridgeRes.json().catch(() => ({}));
+      handleAdminUnauthorized(d.detail || '');
+      return false;
     }
-    if (bridgeRes && bridgeRes.ok) {
-      const remote = await bridgeRes.json();
-      if (remote && remote.clusterMode === 'postgres_distributed') {
-        state.backendOnline = true;
-        applyBridgeObject(remote, { preserveActiveRole: true });
-        pushToBridge(null, null, { skipRemote: true });
-      }
+    if (!bridgeRes.ok) {
+      updateDbStatusPill();
+      return false;
+    }
+    const remote = await bridgeRes.json();
+    if (remote && remote.clusterMode === 'postgres_distributed') {
+      state.backendOnline = true;
+      applyBridgeObject(remote);
+    }
+    if (isSystemAdmin()) {
+      await refreshClusterStatus();
+    } else {
+      state.clusterStatus = null;
+      state.clusterRoutines = null;
     }
     updateDbStatusPill();
+    await refreshAdminWarrantyPhotoQueue();
     render();
+    syncAdminWarrantyPhotoQueue({ manual: false });
+    return true;
   } catch (_) {
     updateDbStatusPill();
+    return false;
   }
 }
 
@@ -882,15 +1300,15 @@ function render() {
   applySidebarPermissions();
 
   const titles = {
-    overview: ['Tổng quan & Thống kê hệ thống', `Đồng bộ dữ liệu thời gian thực chuẩn 3NF tại ${branchName(state.branch)} · 29/11/2026`],
-    inventory: ['Quản lý Sản phẩm & Tồn kho linh kiện', `Bảng SanPham, TonKhoChiNhanh & ThietBi_Serial tại ${branchName(state.branch)}`],
+    overview: ['Tổng quan & Thống kê hệ thống', `Đồng bộ dữ liệu thời gian thực tại ${branchName(state.branch)} · 29/11/2026`],
+    inventory: ['Quản lý Sản phẩm & Tồn kho linh kiện', `Danh mục sản phẩm, tồn kho và số Serial tại ${branchName(state.branch)}`],
     orders: ['Quản lý Đơn hàng & Tạo đơn trực tiếp', `Xác nhận đơn online, tạo đơn POS tại quầy & cấp Serial tại ${branchName(state.branch)}`],
     'pc-templates': ['Xây dựng Cấu hình PC Mẫu đăng trang bán hàng', 'Nhân viên kỹ thuật lắp sẵn cấu hình, định giá combo và xuất bản trực tiếp lên Trang Chủ TechToYou'],
-    partners: ['Khách hàng & Nhà cung cấp', 'Bảng KhachHang, NhaCungCap & PhieuNhapKho toàn chuỗi'],
-    branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 2 Showroom (ChiNhanh) và đội ngũ NhanVien'],
-    warranty: ['Bảo hành & Tra cứu Serial (RMA)', 'Tra cứu Serial tự động JOIN Sản phẩm, Khách hàng & Hạn bảo hành'],
-    unified: ['Tra cứu Hợp nhất (PostgreSQL + MongoDB + MinIO)', 'Tìm kiếm toàn văn phi cấu trúc ($text), tags & SHA-256 ảnh gộp với dữ liệu 3NF từ 3 node PostgreSQL'],
-    rbac: ['Phân quyền & Quản lý Vai trò (RBAC)', 'Thiết lập quyền truy cập theo vai trò và xem trước giao diện hiển thị của từng nhóm nhân sự'],
+    partners: ['Khách hàng & Nhà cung cấp', 'Danh sách khách hàng, nhà cung cấp và lịch sử nhập kho toàn chuỗi'],
+    branches: ['Quản lý Chi nhánh & Nhân sự', 'Hiệu suất 2 Showroom và đội ngũ nhân sự'],
+    warranty: ['Bảo hành & Tra cứu Serial', 'Tiếp nhận, tra cứu số Serial, hạn bảo hành và ảnh tình trạng thiết bị'],
+    unified: ['Tra cứu hồ sơ tổng hợp', 'Tìm kiếm đơn hàng, phiếu bảo hành, sản phẩm, ghi chú kỹ thuật và ảnh đính kèm'],
+    rbac: ['Phân quyền & Quản lý Vai trò', 'Thiết lập quyền truy cập theo vai trò và quản lý tài khoản nhân sự'],
     cluster: ['Giám sát Cụm CSDL Phân tán (3 Nodes + Mongo + MinIO)', 'Kiểm chứng PostgreSQL 19 Logical Replication, Horizontal Sharding, postgres_fdw, MongoDB & MinIO SHA-256']
   };
   document.getElementById('page-title').textContent = titles[state.tab][0];
@@ -1046,31 +1464,83 @@ function renderOverview() {
       </div>
 
       <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
           <h2 style="margin:0;font-size:16px;font-weight:600;">Phiếu điều chuyển kho gần đây</h2>
           ${canPerform('transfer-stock') ? `<button id="overview-transfer-btn" type="button" class="btn btn-outline btn-sm">+ Tạo phiếu mới</button>` : ''}
         </div>
-        <div class="list-divide">
-          ${TRANSFERS.map(t => {
+        ${(() => {
+          const isStuckTr = (t) => Boolean(t.isStuck) || ['Đang xuất kho', 'Đang nhập kho', 'Đang hủy'].includes(t.status);
+          const sortedTransfers = [...TRANSFERS].sort((a, b) => (isStuckTr(b) ? 1 : 0) - (isStuckTr(a) ? 1 : 0));
+          const stuckTransfers = sortedTransfers.filter(isStuckTr);
+          const stuckNotice = stuckTransfers.length > 0 ? `
+            <div class="admin-alert admin-alert-warning" role="status" style="margin-bottom:10px;">
+              <span class="material-symbols-outlined" aria-hidden="true">sync_problem</span>
+              <span><strong>Có ${stuckTransfers.length} phiếu điều chuyển đang bị gián đoạn giữa chừng.</strong> Bấm <strong>Thử lại</strong> khi chi nhánh có mạng để hoàn tất an toàn, không mất hay trùng hàng.</span>
+            </div>
+          ` : '';
+          const rowsHtml = sortedTransfers.map(t => {
             const prod = findProduct(t.sku);
-            const badgeCls = t.status === 'Đã nhập kho' ? 'badge-success' : (t.status === 'Đã hủy' ? 'badge-crimson' : 'badge-info');
+            const stuck = isStuckTr(t);
+            const badgeCls = t.status === 'Đã nhập kho'
+              ? 'badge-success'
+              : (t.status === 'Đã hủy'
+                  ? 'badge-crimson'
+                  : (t.status === 'Chờ duyệt'
+                      ? 'badge-warning'
+                      : (stuck ? 'badge-crimson' : 'badge-info')));
+            const statusLabel = t.status === 'Đang xuất kho'
+              ? 'Gián đoạn khi gửi'
+              : (t.status === 'Đang nhập kho'
+                  ? 'Gián đoạn khi nhận'
+                  : (t.status === 'Đang hủy' ? 'Gián đoạn khi hủy' : t.status));
+            const reasonTxt = stuck
+              ? (t.stuckReason || (t.status === 'Đang xuất kho'
+                  ? 'Chi nhánh gửi tạm mất kết nối khi xuất kho. Bấm thử lại khi có mạng.'
+                  : t.status === 'Đang nhập kho'
+                    ? (t.destCredited
+                        ? 'Kho nhận đã cộng hàng, đang chờ chi nhánh gửi kết nối lại để hoàn tất phiếu.'
+                        : 'Chi nhánh nhận tạm mất kết nối khi nhập kho. Bấm thử lại khi có mạng.')
+                    : 'Chi nhánh gửi tạm mất kết nối khi hủy phiếu. Bấm thử lại khi có mạng.'))
+              : '';
+            let btnsHtml = '';
+            if (canPerform('transfer-stock')) {
+              if (t.status === 'Chờ duyệt') {
+                btnsHtml = `
+                  <button type="button" data-tid="${t.id}" class="btn btn-primary btn-sm dispatch-transfer-btn">Xác nhận gửi</button>
+                  <button type="button" data-tid="${t.id}" class="btn btn-outline btn-sm cancel-transfer-btn" style="color:var(--primary);">Hủy</button>
+                `;
+              } else if (t.status === 'Đang vận chuyển') {
+                btnsHtml = `
+                  <button type="button" data-tid="${t.id}" class="btn btn-primary btn-sm complete-transfer-btn">Nhận hàng</button>
+                  <button type="button" data-tid="${t.id}" class="btn btn-outline btn-sm cancel-transfer-btn" style="color:var(--primary);">Hủy</button>
+                `;
+              } else if (t.status === 'Đang xuất kho') {
+                btnsHtml = `
+                  <button type="button" data-tid="${t.id}" class="btn btn-primary btn-sm retry-transfer-btn">Thử lại</button>
+                  <button type="button" data-tid="${t.id}" class="btn btn-outline btn-sm cancel-transfer-btn" style="color:var(--primary);">Hủy</button>
+                `;
+              } else if (t.status === 'Đang nhập kho') {
+                btnsHtml = `<button type="button" data-tid="${t.id}" class="btn btn-primary btn-sm retry-transfer-btn">${t.destCredited ? 'Hoàn tất phiếu' : 'Thử lại'}</button>`;
+              } else if (t.status === 'Đang hủy') {
+                btnsHtml = `<button type="button" data-tid="${t.id}" class="btn btn-outline btn-sm retry-transfer-btn" style="color:var(--primary);">Thử lại hủy</button>`;
+              }
+            }
             return `
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <div>
+              <div data-transfer-id="${escHtml(t.id)}" data-stuck="${stuck ? '1' : '0'}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;${stuck ? 'padding:10px;border-radius:8px;background:var(--warning-container);border-left:4px solid var(--warning);' : ''}">
+                <div style="min-width:0;flex:1;">
                   <div class="fw-600" style="font-size:13.5px;">${prod ? prod.name : t.sku} (SL: ${t.qty})</div>
                   <div class="muted">${t.id} · ${branchCode(t.from)} → ${branchCode(t.to)} · ${t.time}</div>
+                  ${reasonTxt ? `<div style="font-size:12px;color:var(--on-warning-container);margin-top:3px;">${escHtml(reasonTxt)}</div>` : ''}
                 </div>
                 <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span class="badge ${badgeCls}">${t.status}</span>
-                  ${(t.status === 'Đang vận chuyển' && canPerform('transfer-stock')) ? `
-                    <button type="button" data-tid="${t.id}" class="btn btn-primary btn-sm complete-transfer-btn">Nhận hàng</button>
-                    <button type="button" data-tid="${t.id}" class="btn btn-outline btn-sm cancel-transfer-btn" style="color:var(--primary);">Hủy</button>
-                  ` : ''}
+                  <span class="badge ${badgeCls}">${escHtml(statusLabel)}</span>
+                  ${btnsHtml}
                 </div>
               </div>
             `;
-          }).join('')}
-        </div>
+          }).join('');
+          return `${stuckNotice}<div class="list-divide">${rowsHtml}</div>`;
+        })()}
       </div>
     </div>
 
@@ -1213,6 +1683,60 @@ function renderInventory() {
 
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+function foldSearchText(s) {
+  return String(s ?? '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function isDigitGroupToken(tok) {
+  return /^[\d.\-]+$/.test(tok) && /\d/.test(tok);
+}
+
+function tokenizeSearchQuery(query) {
+  const rawTokens = String(query ?? '').trim().split(/\s+/).filter(Boolean);
+  const terms = [];
+  for (let i = 0; i < rawTokens.length; i++) {
+    const tok = rawTokens[i];
+    if (isDigitGroupToken(tok)) {
+      const digits = [tok.replace(/\D+/g, '')];
+      let j = i + 1;
+      while (j < rawTokens.length && isDigitGroupToken(rawTokens[j])) {
+        digits.push(rawTokens[j].replace(/\D+/g, ''));
+        j++;
+      }
+      const merged = digits.join('');
+      if (merged) terms.push({ kind: 'digits', folded: merged, compact: merged });
+      i = j - 1;
+      continue;
+    }
+    const clean = tok.replace(/^#+/, '');
+    const folded = foldSearchText(clean);
+    const compact = folded.replace(/[\s\-.]+/g, '');
+    if (folded || compact) terms.push({ kind: 'text', folded, compact });
+  }
+  return terms;
+}
+
+function matchesMultiWordQuery(query, fields) {
+  const trimmed = String(query ?? '').trim();
+  if (!trimmed) return true;
+  const terms = tokenizeSearchQuery(trimmed);
+  if (terms.length === 0) return false;
+  const foldedParts = fields
+    .filter(f => f !== null && f !== undefined && String(f).trim() !== '')
+    .map(foldSearchText);
+  const hayFolded = foldedParts.join('\n');
+  const hayCompact = foldedParts.map(p => p.replace(/[\s\-.]+/g, '')).join('\n');
+  return terms.every(t => {
+    if (t.kind === 'digits') return Boolean(t.compact) && hayCompact.includes(t.compact);
+    return (Boolean(t.folded) && hayFolded.includes(t.folded)) || (Boolean(t.compact) && hayCompact.includes(t.compact));
+  });
+}
+
 function renderOrders() {
   const statuses = ['ALL', 'Chờ xác nhận', 'Đang lắp ráp', 'Đang giao 2h', 'Hoàn thành', 'Đã hủy'];
   const scoped = state.branch === 'ALL' ? ORDERS : ORDERS.filter(o => o.branch === state.branch);
@@ -1226,8 +1750,21 @@ function renderOrders() {
     const cust = findCustomer(o.customerId);
     const matchBranch = state.branch === 'ALL' || o.branch === state.branch;
     const matchStatus = state.orderStatusFilter === 'ALL' || o.status === state.orderStatusFilter;
-    const q = state.searchOrder.trim().toLowerCase();
-    const matchSearch = !q || o.id.toLowerCase().includes(q) || (cust && (cust.name.toLowerCase().includes(q) || cust.phone.includes(q)));
+    const orderSerials = SERIALS.filter(s => s.orderId === o.id);
+    const fields = [
+      o.id, o.orderType, o.status, o.channel, o.paymentMethod, o.branch,
+      o.customerId, o.customerName, o.phone,
+      cust?.name, cust?.phone, cust?.email
+    ];
+    (o.items || []).forEach(it => {
+      const prod = findProduct(it.sku);
+      fields.push(it.sku, it.name, prod?.name, prod?.brand, prod?.category);
+    });
+    orderSerials.forEach(s => {
+      const prod = findProduct(s.sku);
+      fields.push(s.serial, s.sku, prod?.name);
+    });
+    const matchSearch = matchesMultiWordQuery(state.searchOrder, fields);
     return matchBranch && matchStatus && matchSearch;
   });
 
@@ -1277,7 +1814,7 @@ function renderOrders() {
           `).join('')}
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          <input id="order-search" type="search" class="text-input" style="max-width:240px;" value="${escHtml(state.searchOrder)}" placeholder="Tìm mã đơn, khách hàng, SĐT..." />
+          <input id="order-search" type="search" class="text-input" style="max-width:260px;" value="${escHtml(state.searchOrder)}" placeholder="Tìm mã đơn, khách, SĐT, Serial, SP..." />
           ${canPerform('create-pos') ? `<button id="orders-create-btn" type="button" class="btn btn-primary btn-sm">+ Tạo đơn hàng trực tiếp</button>` : ''}
         </div>
       </div>
@@ -1287,7 +1824,7 @@ function renderOrders() {
           <thead>
             <tr>
               <th>Mã đơn</th>
-              <th>Khách hàng (JOIN KH)</th>
+              <th>Khách hàng</th>
               <th>Kênh / Loại</th>
               <th>Chi nhánh</th>
               <th>Số lượng</th>
@@ -1337,17 +1874,17 @@ function renderOrders() {
 
     <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
+        <div style="min-width:0;">
           <h3 style="margin:0 0 4px;font-size:15.5px;">Tra cứu Nhật ký Kỹ thuật &amp; Lắp ráp Build PC</h3>
           <div class="muted" style="font-size:12.5px;">
-            Tìm theo ghi chú stress test, cấu hình lắp ráp hoặc tag kỹ thuật trên <strong>MongoDB (rs0)</strong> — tự động ghép thông tin đơn hàng <strong>PostgreSQL</strong> và <strong>ảnh bàn giao MinIO</strong> đính kèm.
+            Tìm theo mã đơn, khách hàng, sản phẩm, ghi chú lắp ráp hoặc thẻ kỹ thuật kèm ảnh bàn giao.
           </div>
         </div>
-        <span class="badge badge-navy">Đơn hàng · MongoDB + MinIO</span>
+        <span class="badge badge-navy">Hồ sơ đơn hàng</span>
       </div>
 
       <form id="order-unified-form" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="order-unified-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.orderLogQuery)}" placeholder="VD: FurMark, di-day-trang, RTX 5080, aio-360, DH-2611-083..." />
+        <input id="order-unified-input" type="search" class="text-input" style="flex:1 1 200px;min-width:0;" value="${escHtml(state.orderLogQuery)}" placeholder="VD: FurMark, di-day-trang, RTX 5080, aio-360, DH-2611-083..." />
         <button id="order-unified-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu nhật ký Build PC</button>
       </form>
 
@@ -1397,6 +1934,9 @@ function renderPCTemplates() {
             <div class="field">
               <label for="tpl-img">Mẫu vỏ Case mặc định</label>
               <select id="tpl-img" name="image" class="select-input">
+                ${(d.image && d.image !== 'assets/products/PC-WHITE.jpg' && d.image !== 'assets/products/PC-BLACK.jpg')
+                  ? `<option value="${escHtml(d.image)}" selected>Ảnh hiện tại của cấu hình</option>`
+                  : ''}
                 <option value="assets/products/PC-WHITE.jpg" ${d.image === 'assets/products/PC-WHITE.jpg' ? 'selected' : ''}>Case Trắng Full ARGB (PC-WHITE)</option>
                 <option value="assets/products/PC-BLACK.jpg" ${d.image === 'assets/products/PC-BLACK.jpg' ? 'selected' : ''}>Case Đen Gaming TUF (PC-BLACK)</option>
               </select>
@@ -1594,17 +2134,19 @@ function renderRBAC() {
     tech: { badge: 'badge-warning', tag: 'Kỹ thuật & Build PC', desc: 'Dựng cấu hình PC mẫu, xem tồn linh kiện và tiếp nhận kiểm tra RMA.' }
   };
 
+  const curStaff = state.sessionStaff || {};
+  const curBranchLabel = curStaff.branch && curStaff.branch !== 'ALL' ? branchCode(curStaff.branch) : 'Toàn hệ thống';
+
   return `
     <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
       <div>
-        <div class="fw-600" style="font-size:15px;">Chuyển phiên xem trước theo vai trò (Role Switcher)</div>
-        <div class="muted" style="font-size:12.5px;">Chọn vai trò để kiểm thử các nút &amp; tab bị khóa. Khi sang vai trò khác cần mật khẩu Admin (demo: <span class="mono fw-600">admin123</span>) để quay lại Admin.</div>
+        <div class="fw-600" style="font-size:15px;">Phiên làm việc hiện tại</div>
+        <div class="muted" style="font-size:12.5px;">Đang đăng nhập: <strong>${escHtml(curStaff.name || ROLE_LABELS[state.activeRole])}</strong> · Vai trò: <strong>${escHtml(ROLE_LABELS[state.activeRole] || state.activeRole)}</strong> · Phạm vi: <strong>${escHtml(curBranchLabel)}</strong>. Để chuyển sang vai trò khác, vui lòng đăng nhập bằng tài khoản tương ứng.</div>
       </div>
-      <div class="role-switcher-bar">
-        ${['admin', 'sales', 'tech'].map(r => `
-          <button data-role-switch="${r}" type="button" class="role-switch-btn ${state.activeRole === r ? 'active' : ''}" ${!isAdmin && r === 'admin' ? 'title="Cần xác thực Quản trị viên"' : ''}>${ROLE_LABELS[r]}</button>
-        `).join('')}
-      </div>
+      <button id="rbac-switch-account-btn" type="button" class="btn btn-outline btn-sm">
+        <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">switch_account</span>
+        Đổi tài khoản
+      </button>
     </div>
 
     <div class="role-cards-grid">
@@ -1613,14 +2155,14 @@ function renderRBAC() {
         const allowedCnt = r === 'admin' ? RBAC_PERMS.length : RBAC_PERMS.filter(p => p[r]).length;
         const staffCnt = STAFF.filter(s => s.rbacRole === r).length;
         return `
-          <article data-role-card="${r}" class="card role-card ${state.activeRole === r ? 'active' : ''}">
+          <article class="card role-card ${state.activeRole === r ? 'active' : ''}" style="cursor:default;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <h3 style="margin:0;font-size:16px;font-weight:700;">${ROLE_LABELS[r]}</h3>
               <span class="badge ${meta.badge}">${meta.tag}</span>
             </div>
             <p class="muted" style="margin:8px 0 12px;font-size:12.5px;line-height:1.45;">${meta.desc}</p>
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;border-top:1px solid var(--border);padding-top:10px;">
-              <span style="color:var(--primary);">${allowedCnt}/${RBAC_PERMS.length} module được phép</span>
+              <span style="color:var(--primary);">${allowedCnt}/${RBAC_PERMS.length} mục được phép</span>
               <span class="muted">${staffCnt} nhân sự</span>
             </div>
           </article>
@@ -1630,8 +2172,8 @@ function renderRBAC() {
 
     <div class="card" style="display:flex;flex-direction:column;gap:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <h2 style="margin:0;font-size:17px;font-weight:600;">Ma trận phân quyền hệ thống (RBAC Matrix)</h2>
-        <span class="mono muted">${isAdmin ? 'Đồng bộ tức thời Sidebar &amp; LocalStorage' : 'Chỉ đọc (Chỉ Quản trị viên được sửa)'}</span>
+        <h2 style="margin:0;font-size:17px;font-weight:600;">Ma trận phân quyền hệ thống</h2>
+        <span class="muted">${isAdmin ? 'Áp dụng trực tiếp trên máy chủ' : 'Chỉ đọc (Chỉ Quản trị viên được sửa)'}</span>
       </div>
       <div class="table-wrap table-navy">
         <table>
@@ -2000,82 +2542,106 @@ function renderCluster() {
 function renderFederatedCardsMarkup(data, loading, query, emptyLabel = 'hồ sơ') {
   const rows = (data && Array.isArray(data.results)) ? data.results : [];
   if (loading) {
-    return `<div class="muted text-center" style="padding:20px;">Đang truy vấn ${escHtml(emptyLabel)} trên PostgreSQL, MongoDB (rs0) và MinIO...</div>`;
+    return `<div class="muted text-center" style="padding:18px;">Đang tìm kiếm ${escHtml(emptyLabel)}...</div>`;
   }
   if (!data) {
-    return `<div class="muted text-center" style="padding:20px;">Đang tải ${escHtml(emptyLabel)} từ Backend...</div>`;
+    return `<div class="muted text-center" style="padding:18px;">Đang tải ${escHtml(emptyLabel)}...</div>`;
   }
   if (rows.length === 0) {
-    return `<div class="muted text-center" style="padding:20px;">Không tìm thấy ${escHtml(emptyLabel)} nào khớp từ khóa "${escHtml(query || '')}".</div>`;
+    return `<div class="muted text-center" style="padding:18px;">Không tìm thấy ${escHtml(emptyLabel)} nào khớp từ khóa "${escHtml(query || '')}".</div>`;
   }
-  const msText = typeof data.elapsedMs === 'number' ? ` · <strong>${data.elapsedMs} ms</strong>` : '';
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12.5px;" class="muted">
-      <span>Tìm thấy <strong>${rows.length}</strong> ${escHtml(emptyLabel)} (PostgreSQL + MongoDB rs0 + Ảnh MinIO)${msText}</span>
+    <div class="muted" style="margin-bottom:8px;font-size:12.5px;">
+      Tìm thấy <strong>${rows.length}</strong> ${escHtml(emptyLabel)}
     </div>
-    <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="lookup-card-list">
       ${rows.map(r => {
         const st = r.structured || {};
-        const un = r.unstructured;
+        const un = r.unstructured || null;
         const media = Array.isArray(r.media) ? r.media : [];
-        const typeLabel = r.entityType === 'order' ? 'Đơn hàng' : (r.entityType === 'warranty' ? 'Bảo hành RMA' : 'Sản phẩm');
-        const typeBadge = r.entityType === 'order' ? 'badge-navy' : (r.entityType === 'warranty' ? 'badge-warning' : 'badge-crimson');
+        const isOrder = r.entityType === 'order';
+        const isWarranty = r.entityType === 'warranty';
+
+        const statusText = st.status || '';
+        const statusCls = isOrder
+          ? getOrderBadge(statusText)
+          : (statusText === 'Đã trả khách' || statusText === 'Đã đổi mới' ? 'badge-success' : 'badge-warning');
+
+        let productsLine = '';
+        let metaBits = [];
+
+        if (isOrder) {
+          const localOrd = ORDERS.find(x => x.id === r.entityId);
+          const itemsList = Array.isArray(st.items) && st.items.length
+            ? st.items
+            : (localOrd?.items || []).map(it => ({
+                sku: it.sku,
+                name: findProduct(it.sku)?.name || it.name || it.sku,
+                qty: it.qty || 1
+              }));
+          if (st.customerName) {
+            metaBits.push(`<span>Khách: <strong>${escHtml(st.customerName)}</strong>${st.customerPhone ? ` · ${escHtml(st.customerPhone)}` : ''}</span>`);
+          }
+          if (itemsList.length) {
+            productsLine = itemsList.map(it => `${escHtml(it.name || it.sku)}${Number(it.qty) > 1 ? ` ×${it.qty}` : ''}`).join(', ');
+          }
+        } else if (isWarranty) {
+          const sInfo = st.serial ? lookupSerialInfo(st.serial) : null;
+          const prodName = st.productName || sInfo?.product?.name || '';
+          if (st.customerName) {
+            metaBits.push(`<span>Khách: <strong>${escHtml(st.customerName)}</strong>${st.customerPhone ? ` · ${escHtml(st.customerPhone)}` : ''}</span>`);
+          }
+          if (st.serial) {
+            metaBits.push(`<span>Serial: <span class="mono fw-600">${escHtml(st.serial)}</span></span>`);
+          }
+          const parts = [];
+          if (prodName) parts.push(escHtml(prodName));
+          if (st.issue) parts.push(`Lỗi: ${escHtml(st.issue)}`);
+          productsLine = parts.join(' · ');
+        } else {
+          if (st.brand) metaBits.push(`<span>Hãng: <strong>${escHtml(st.brand)}</strong></span>`);
+          if (st.totalStock !== undefined) metaBits.push(`<span>Tồn kho: <strong>${st.totalStock} SP</strong></span>`);
+          if (r.title) productsLine = escHtml(r.title);
+        }
+
+        const hasLog = Boolean(un && (un.summary || un.notes || (Array.isArray(un.tags) && un.tags.length)));
+        const priceRight = isOrder && st.total
+          ? `<span class="unified-card-total">${fmtVND(st.total)}</span>`
+          : (!isOrder && !isWarranty && st.price ? `<span class="unified-card-total">${fmtVND(st.price)}</span>` : '');
+
         return `
-          <article class="card unified-result-card" data-eid="${escHtml(r.entityId)}" style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span class="badge ${typeBadge}">${typeLabel}</span>
-                  <span class="mono fw-700" style="color:var(--tertiary);">${escHtml(r.entityId)}</span>
-                  <span class="badge badge-neutral">${branchCode(r.branch)}</span>
-                </div>
-                <h3 style="margin:6px 0 0;font-size:15.5px;">${escHtml(r.title)}</h3>
+          <article class="card unified-result-card" data-eid="${escHtml(r.entityId)}">
+            <div class="unified-card-head">
+              <div class="unified-card-id-group">
+                <span class="mono fw-600" style="color:var(--tertiary);">${escHtml(r.entityId)}</span>
+                <span class="badge badge-neutral">${branchCode(r.branch)}</span>
+                ${statusText ? `<span class="badge ${statusCls}">${escHtml(statusText)}</span>` : ''}
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${escHtml(src)}</span>`).join('')}
-              </div>
+              ${priceRight}
             </div>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
-              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
-                <div class="fw-600" style="margin-bottom:4px;color:var(--brand-navy);">Dữ liệu Có cấu trúc (PostgreSQL 3NF)</div>
-                ${r.entityType === 'order' ? `
-                  <div>Khách: <strong>${escHtml(st.customerName || '-')}</strong> · Loại: ${escHtml(st.orderType || '-')}</div>
-                  <div>Trạng thái: <span class="badge badge-info">${escHtml(st.status || '-')}</span> · Tổng: <strong style="color:var(--primary);">${fmtVND(st.total || 0)}</strong></div>
-                  ${st.shardNode ? `<div class="mono muted" style="font-size:11px;margin-top:4px;">Shard: ${escHtml(st.shardNode)}</div>` : ''}
-                ` : r.entityType === 'warranty' ? `
-                  <div>Serial: <span class="mono fw-600">${escHtml(st.serial || '-')}</span> · Khách: <strong>${escHtml(st.customerName || '-')}</strong></div>
-                  <div>Lỗi: ${escHtml(st.issue || '-')} · <span class="badge badge-warning">${escHtml(st.status || '-')}</span></div>
-                ` : `
-                  <div>SKU: <span class="mono fw-600">${escHtml(st.sku || r.entityId)}</span> · Hãng: ${escHtml(st.brand || '-')}</div>
-                  <div>Giá: <strong style="color:var(--primary);">${fmtVND(st.price || 0)}</strong> · Tồn toàn chuỗi: <strong>${st.totalStock ?? 0} SP</strong></div>
-                `}
-              </div>
+            ${metaBits.length ? `<div class="unified-card-meta">${metaBits.join('')}</div>` : ''}
+            ${productsLine ? `<div class="unified-card-products">${productsLine}</div>` : ''}
 
-              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px solid var(--border);font-size:12.5px;">
-                <div class="fw-600" style="margin-bottom:4px;color:var(--success);">Tài liệu &amp; Nhật ký Phi cấu trúc (MongoDB)</div>
-                ${un ? `
-                  <div><strong>${escHtml(un.summary || '')}</strong></div>
-                  ${un.notes ? `<div class="muted" style="margin-top:3px;line-height:1.4;">${escHtml(un.notes)}</div>` : ''}
-                  ${(un.tags && un.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${un.tags.map(t => `<span class="badge badge-neutral mono" style="font-size:10.5px;">#${escHtml(t)}</span>`).join('')}</div>` : ''}
-                ` : `<div class="muted">Chưa có ghi chú MongoDB cho bản ghi này.</div>`}
+            ${hasLog ? `
+              <div class="unified-card-log">
+                ${un.summary ? `<div class="fw-600">${escHtml(un.summary)}</div>` : ''}
+                ${un.notes ? `<div class="muted" style="line-height:1.45;">${escHtml(un.notes)}</div>` : ''}
+                ${(Array.isArray(un.tags) && un.tags.length) ? `
+                  <div class="unified-card-tags">
+                    ${un.tags.map(t => `<span class="badge badge-neutral" style="font-size:11px;">#${escHtml(t)}</span>`).join('')}
+                  </div>
+                ` : ''}
               </div>
-            </div>
+            ` : ''}
 
             ${media.length ? `
-              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-low);border:1px dashed var(--border);">
-                <div class="fw-600" style="font-size:12px;margin-bottom:6px;">Đối tượng Nhị phân MinIO S3 (${media.length} tệp · SHA-256)</div>
-                <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                  ${media.map(m => `
-                    <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-card);">
-                      <img src="${escHtml(m.url)}" alt="${escHtml(m.caption || m.objectKey)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;" />
-                      <div style="font-size:11px;">
-                        <div class="fw-600">${escHtml(m.caption || m.filename || 'Media Object')}</div>
-                        <div class="mono muted">SHA256: ${escHtml((m.sha256 || '').slice(0, 16))}…</div>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
+              <div class="unified-card-photos">
+                ${media.map((m, idx) => `
+                  <a href="${escHtml(m.url)}" target="_blank" rel="noopener" class="unified-card-photo-link" title="${escHtml(m.caption || m.filename || ('Ảnh ' + (idx + 1)))}">
+                    <img src="${escHtml(m.url)}" alt="${escHtml(m.caption || m.filename || 'Ảnh đính kèm')}" />
+                  </a>
+                `).join('')}
               </div>
             ` : ''}
           </article>
@@ -2086,7 +2652,7 @@ function renderFederatedCardsMarkup(data, loading, query, emptyLabel = 'hồ sơ
 }
 
 function renderUnifiedResultsMarkup() {
-  return renderFederatedCardsMarkup(state.unifiedResults, state.unifiedLoading, state.unifiedQuery, 'hồ sơ hợp nhất');
+  return renderFederatedCardsMarkup(state.unifiedResults, state.unifiedLoading, state.unifiedQuery, 'hồ sơ');
 }
 
 function renderUnified() {
@@ -2095,24 +2661,24 @@ function renderUnified() {
   return `
     <div class="card" style="display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h2 style="margin:0 0 4px;font-size:17px;">Tra cứu Hợp nhất Dữ liệu Cấu trúc &amp; Phi cấu trúc</h2>
+        <div style="min-width:0;">
+          <h2 style="margin:0 0 4px;font-size:17px;">Tra cứu hồ sơ tổng hợp</h2>
           <div class="muted" style="font-size:12.5px;">
-            Gõ từ khóa tự do trong nhật ký Build PC / chẩn đoán RMA, <strong>tag kỹ thuật</strong>, tên/SKU sản phẩm hoặc mã <strong>SHA-256</strong> của ảnh để truy vấn đồng thời <strong>MongoDB ($text)</strong> + <strong>MinIO (S3)</strong> + <strong>PostgreSQL (3 nodes)</strong>.
+            Tìm theo mã đơn, phiếu bảo hành, khách hàng, sản phẩm, ghi chú kỹ thuật hoặc thẻ gắn kèm.
           </div>
         </div>
-        <span class="badge badge-info">Federated Polyglot Search</span>
+        <span class="badge badge-info">Tra cứu nhanh</span>
       </div>
 
       <form id="unified-search-form" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="unified-search-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.unifiedQuery)}" placeholder="VD: FurMark, rè quạt, coil-whine, liquid-metal, RTX 5080, hoặc prefix SHA-256..." />
+        <input id="unified-search-input" type="search" class="text-input" style="flex:1 1 200px;min-width:0;" value="${escHtml(state.unifiedQuery)}" placeholder="VD: FurMark, rè quạt, coil-whine, liquid-metal, RTX 5080..." />
         <select id="unified-type-sel" class="select-input" style="width:auto;">
           <option value="ALL" ${state.unifiedEntityType === 'ALL' ? 'selected' : ''}>Tất cả đối tượng</option>
           <option value="order" ${state.unifiedEntityType === 'order' ? 'selected' : ''}>Đơn hàng &amp; Build PC</option>
-          <option value="warranty" ${state.unifiedEntityType === 'warranty' ? 'selected' : ''}>Bảo hành RMA</option>
+          <option value="warranty" ${state.unifiedEntityType === 'warranty' ? 'selected' : ''}>Bảo hành</option>
           <option value="product" ${state.unifiedEntityType === 'product' ? 'selected' : ''}>Sản phẩm / Linh kiện</option>
         </select>
-        <button id="unified-search-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu hợp nhất</button>
+        <button id="unified-search-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu</button>
       </form>
 
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -2313,23 +2879,121 @@ function renderBranches() {
   `;
 }
 
+async function runWarrantyLookup() {
+  const input = document.getElementById('rma-global-q');
+  const box = document.getElementById('rma-global-results');
+  const q = (input?.value || '').trim();
+  if (!box) return;
+  if (q.length < 4) {
+    box.innerHTML = '<div class="muted">Nhập đủ mã phiếu, số Serial hoặc số điện thoại.</div>';
+    return;
+  }
+  box.innerHTML = '<div class="muted">Đang tra cứu...</div>';
+  try {
+    const res = await fetch('/api/warranty-lookup?q=' + encodeURIComponent(q), { headers: adminAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error();
+    const row = cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+    const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const who = x => `${escHtml(x.customerName)}<div class="muted">${escHtml(x.phone)}</div>`;
+    const name = sku => escHtml(findProduct(sku)?.name || sku);
+    let html = '';
+    if (data.tickets.length) {
+      const renderPhotos = (photos) => {
+        if (!Array.isArray(photos) || !photos.length) return '<span class="muted">Chưa có ảnh</span>';
+        return `<div class="lookup-photo-strip">${photos.map((p, idx) => `
+          <a href="${escHtml(p.url)}" target="_blank" rel="noopener" title="${escHtml(p.caption || p.filename || ('Ảnh ' + (idx + 1)))}">
+            <img src="${escHtml(p.url)}" alt="${escHtml(p.caption || 'Ảnh bảo hành')}" class="lookup-photo-thumb" />
+          </a>
+        `).join('')}</div>`;
+      };
+      html += '<div class="fw-600">Phiếu bảo hành</div>' + table(['Mã phiếu', 'Serial', 'Khách hàng', 'Lỗi', 'Nơi tiếp nhận', 'Tiến độ', 'Ảnh thiết bị'],
+        data.tickets.map(t => row([escHtml(t.id), escHtml(t.serial), who(t), escHtml(t.issue), 'CN-' + escHtml(t.branch), escHtml(t.status), renderPhotos(t.photos)])).join(''));
+    }
+    if (data.devices.length) {
+      html += '<div class="fw-600">Thiết bị đã mua</div>' + table(['Serial', 'Sản phẩm', 'Khách hàng', 'Đơn hàng', 'Nơi bán', 'Hạn bảo hành'],
+        data.devices.map(d => row([escHtml(d.serial), name(d.sku), who(d), escHtml(d.orderId), 'CN-' + escHtml(d.branch), escHtml(d.warrantyEnd || '')])).join(''));
+    }
+    if (!html) html = '<div class="muted">Không tìm thấy trong toàn hệ thống.</div>';
+    if (data.offlineBranches.length) html += `<div class="muted">Chưa hỏi được chi nhánh: ${data.offlineBranches.map(escHtml).join(', ')}.</div>`;
+    box.innerHTML = html;
+  } catch (_) {
+    box.innerHTML = '<div class="muted">Không tra cứu được lúc này. Vui lòng thử lại.</div>';
+  }
+}
+
 function renderWarranty() {
-  const q = state.searchWarranty.trim().toLowerCase();
   const filtered = WARRANTIES.filter(w => {
     const info = lookupSerialInfo(w.serial);
-    const cust = findCustomer(w.customerId);
+    const cust = findCustomer(w.customerId) || info?.customer;
     const matchBranch = state.branch === 'ALL' || w.branch === state.branch;
-    const matchQ = !q || w.serial.toLowerCase().includes(q) || w.id.toLowerCase().includes(q) ||
-      (cust && (cust.name.toLowerCase().includes(q) || cust.phone.includes(q))) ||
-      (info && info.product && info.product.name.toLowerCase().includes(q));
+    const fields = [
+      w.id, w.serial, w.issue, w.status, w.branch, w.customerId,
+      cust?.name, cust?.phone, cust?.email,
+      info?.sku, info?.orderId, info?.product?.name, info?.product?.brand, info?.product?.category
+    ];
+    const matchQ = matchesMultiWordQuery(state.searchWarranty, fields);
     return matchBranch && matchQ;
   });
 
   const soldSerials = SERIALS.filter(s => s.status === 'DaBan' || s.status === 'BaoHanh');
   const canDelRma = canPerform('delete-warranty');
   const rmaStatuses = ['Đang kiểm tra', 'Gửi hãng', 'Đã đổi mới', 'Đã trả khách'];
+  const queuedPhotos = Array.isArray(state.queuedWarrantyPhotos) ? state.queuedWarrantyPhotos : [];
+  const pendingQueued = queuedPhotos.filter(p => p.status === 'pending' || p.status === 'syncing');
+  const rejectedQueued = queuedPhotos.filter(p => p.status === 'rejected');
+  const syncedQueued = queuedPhotos.filter(p => p.status === 'synced');
+
+  const queueCardHtml = queuedPhotos.length ? `
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="fw-600">Ảnh bảo hành chờ gửi trên máy</span>
+          ${pendingQueued.length ? `<span class="badge badge-warning">${pendingQueued.length} chờ gửi</span>` : ''}
+          ${rejectedQueued.length ? `<span class="badge badge-crimson">${rejectedQueued.length} bị từ chối</span>` : ''}
+          ${syncedQueued.length ? `<span class="badge badge-success">${syncedQueued.length} đã gửi xong</span>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${pendingQueued.length ? `<button id="admin-sync-warr-photos-btn" type="button" class="btn btn-primary btn-sm" ${state.warrantyPhotoSyncBusy ? 'disabled' : ''}>Gửi ảnh chờ ngay</button>` : ''}
+          ${syncedQueued.length ? `<button id="admin-clear-synced-warr-photos-btn" type="button" class="btn btn-outline btn-sm">Xóa mục đã gửi xong</button>` : ''}
+        </div>
+      </div>
+      <div class="admin-warr-queue-list">
+        ${[...rejectedQueued, ...pendingQueued, ...syncedQueued].map(ph => {
+          const thumb = ph.blob instanceof Blob ? makeAdminPhotoBlobUrl(ph.blob) : (ph.serverUrl || '');
+          return `
+            <div class="admin-warr-queue-item ${ph.status === 'rejected' ? 'is-rejected' : ''}">
+              ${thumb ? `<img src="${escHtml(thumb)}" alt="${escHtml(ph.filename)}" class="lookup-photo-thumb" />` : ''}
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="mono fw-600">${escHtml(ph.warrantyId)}</span>
+                  <span class="muted" style="font-size:12px;">${escHtml(branchCode(ph.branch))} · ${escHtml(ph.filename || 'Ảnh bảo hành')}</span>
+                  ${adminQueueStatusBadge(ph.status, ph.hqSynced)}
+                </div>
+                ${ph.caption ? `<div class="muted" style="font-size:12px;">${escHtml(ph.caption)}</div>` : ''}
+                ${ph.status === 'rejected' && ph.lastError ? `<div style="color:var(--primary);font-size:12px;margin-top:2px;">${escHtml(ph.lastError)}</div>` : ''}
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${ph.status === 'rejected' ? `<button type="button" class="btn btn-outline btn-sm admin-retry-warr-photo-btn" data-pid="${escHtml(ph.id)}">Thử lại</button>` : ''}
+                ${ph.status === 'rejected' ? `<button type="button" class="btn btn-outline btn-sm admin-del-warr-photo-btn" data-pid="${escHtml(ph.id)}" style="color:var(--primary);">Xóa</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
 
   return `
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+      <div class="fw-600">Tra cứu toàn hệ thống (chỉ xem)</div>
+      <div class="toolbar-filters">
+        <input id="rma-global-q" type="search" class="text-input" style="max-width:340px;" placeholder="Mã phiếu, Serial hoặc số điện thoại" onkeydown="if (event.key === 'Enter') runWarrantyLookup()" />
+        <button type="button" class="btn btn-outline btn-sm" onclick="runWarrantyLookup()">Tra cứu</button>
+      </div>
+      <div id="rma-global-results" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+    ${queueCardHtml}
     <div class="card" style="display:flex;flex-direction:column;gap:12px;">
       <div class="toolbar" style="margin-bottom:0;">
         <div class="toolbar-filters">
@@ -2345,12 +3009,15 @@ function renderWarranty() {
       <div class="table-wrap table-navy">
         <table>
           <thead>
-            <tr><th>Mã RMA</th><th>Serial Number</th><th>Linh kiện (JOIN SP) &amp; Lỗi</th><th>Khách hàng (JOIN KH)</th><th>CN tiếp nhận</th><th>Hạn BH</th><th>Tiến độ</th>${canDelRma ? '<th class="text-right">Xóa</th>' : ''}</tr>
+            <tr><th>Mã phiếu</th><th>Số Serial</th><th>Linh kiện &amp; Lỗi</th><th>Khách hàng</th><th>CN tiếp nhận</th><th>Hạn BH</th><th>Ảnh đính kèm</th><th>Tiến độ</th>${canDelRma ? '<th class="text-right">Xóa</th>' : ''}</tr>
           </thead>
           <tbody class="tabular">
-            ${filtered.length === 0 ? `<tr><td colspan="${canDelRma ? 8 : 7}" class="text-center muted" style="padding:28px;">Không tìm thấy phiếu bảo hành khớp từ khóa.</td></tr>` : filtered.map(w => {
+            ${filtered.length === 0 ? `<tr><td colspan="${canDelRma ? 9 : 8}" class="text-center muted" style="padding:28px;">Không tìm thấy phiếu bảo hành khớp từ khóa.</td></tr>` : filtered.map(w => {
               const sInfo = lookupSerialInfo(w.serial);
               const cust = findCustomer(w.customerId);
+              const srvPhotos = Array.isArray(w.photos) ? w.photos : [];
+              const locPending = queuedPhotos.filter(p => p.warrantyId === w.id && (p.status === 'pending' || p.status === 'syncing')).length;
+              const locRej = queuedPhotos.filter(p => p.warrantyId === w.id && p.status === 'rejected').length;
               return `
                 <tr>
                   <td class="mono fw-600">${w.id}</td>
@@ -2359,6 +3026,18 @@ function renderWarranty() {
                   <td><div class="fw-600">${cust ? cust.name : w.customerId}</div><div class="muted">${cust ? cust.phone : ''}</div></td>
                   <td>${branchCode(w.branch)}</td>
                   <td>${sInfo?.warrantyEnd || '-'}</td>
+                  <td>
+                    <div class="rma-table-photo-cell">
+                      ${srvPhotos.slice(0, 2).map((p, idx) => `
+                        <a href="${escHtml(p.url)}" target="_blank" rel="noopener" title="${escHtml(p.caption || p.filename || ('Ảnh ' + (idx + 1)))}">
+                          <img src="${escHtml(p.url)}" alt="${escHtml(p.caption || 'Ảnh bảo hành')}" class="rma-table-thumb" />
+                        </a>
+                      `).join('')}
+                      <button type="button" data-wid="${escHtml(w.id)}" class="btn btn-outline btn-sm open-rma-photos-btn">Ảnh (${srvPhotos.length})</button>
+                      ${locPending > 0 ? `<span class="badge badge-warning">+${locPending} chờ</span>` : ''}
+                      ${locRej > 0 ? `<span class="badge badge-crimson">${locRej} lỗi</span>` : ''}
+                    </div>
+                  </td>
                   <td>
                     <select data-rma-id="${w.id}" class="select-input rma-status-sel" style="min-width:140px;padding:4px 8px;font-size:12px;">
                       ${rmaStatuses.map(st => `<option value="${st}" ${w.status === st ? 'selected' : ''}>${st}</option>`).join('')}
@@ -2375,28 +3054,28 @@ function renderWarranty() {
 
     <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
+        <div style="min-width:0;">
           <h3 style="margin:0 0 4px;font-size:15.5px;">Tra cứu Hồ sơ Bảo hành &amp; Triệu chứng Lỗi</h3>
           <div class="muted" style="font-size:12.5px;">
-            Tìm theo triệu chứng tiếng Việt, ghi chú kỹ thuật viên hoặc số Serial trên <strong>MongoDB (rs0)</strong> — tự động ghép phiếu RMA <strong>PostgreSQL</strong> và <strong>ảnh lỗi thực tế MinIO</strong> đính kèm.
+            Tìm theo mã phiếu, số Serial, khách hàng, triệu chứng lỗi hoặc ghi chú kỹ thuật kèm ảnh thiết bị.
           </div>
         </div>
-        <span class="badge badge-warning">Bảo hành RMA · MongoDB + MinIO</span>
+        <span class="badge badge-warning">Hồ sơ bảo hành</span>
       </div>
 
       <form id="warranty-unified-form" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="warranty-unified-input" type="search" class="text-input" style="flex:1 1 280px;" value="${escHtml(state.warrantyLogQuery)}" placeholder="VD: rè quạt, coil-whine, dead-pixel, liquid-metal, ram-b2, SN-NV4070S..." />
+        <input id="warranty-unified-input" type="search" class="text-input" style="flex:1 1 200px;min-width:0;" value="${escHtml(state.warrantyLogQuery)}" placeholder="VD: rè quạt, coil-whine, dead-pixel, liquid-metal, ram-b2, SN-NV4070S..." />
         <button id="warranty-unified-btn" type="submit" class="btn btn-primary btn-sm">Tra cứu bảo hành</button>
       </form>
 
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <span class="muted" style="font-size:12px;">Triệu chứng thường gặp:</span>
         ${['rè quạt', 'coil-whine', 'dead-pixel', 'liquid-metal', 'ram-b2'].map(c => `<button type="button" data-wq="${escHtml(c)}" class="btn btn-outline btn-sm warranty-unified-chip" style="padding:3px 10px;font-size:12px;">${escHtml(c)}</button>`).join('')}
-        <button type="button" data-wq="" class="btn btn-outline btn-sm warranty-unified-chip" style="padding:3px 10px;font-size:12px;">Tất cả hồ sơ RMA</button>
+        <button type="button" data-wq="" class="btn btn-outline btn-sm warranty-unified-chip" style="padding:3px 10px;font-size:12px;">Tất cả hồ sơ bảo hành</button>
       </div>
 
       <div id="warranty-unified-results-zone">
-        ${renderFederatedCardsMarkup(state.warrantyLogResults, state.warrantyLogLoading, state.warrantyLogQuery, 'hồ sơ bảo hành RMA')}
+        ${renderFederatedCardsMarkup(state.warrantyLogResults, state.warrantyLogLoading, state.warrantyLogQuery, 'hồ sơ bảo hành')}
       </div>
     </div>
   `;
@@ -2411,20 +3090,22 @@ function openTransferModal() {
     showToast('Vai trò hiện tại không có quyền điều chuyển kho!', 'error');
     return;
   }
-  openModal('Điều chuyển kho liên chi nhánh (sp_DieuChuyenKho)', `
+  let transferRequestId = genClientRequestId('tr');
+  openModal('Điều chuyển kho liên chi nhánh', `
     <form id="transfer-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Chi nhánh xuất kho</label><select name="from" class="select-input">${BRANCHES.map(b => `<option value="${b.id}">${b.code} · ${b.name}</option>`).join('')}</select></div>
-        <div class="field-group"><label class="field-label">Chi nhánh nhận hàng</label><select name="to" class="select-input">${BRANCHES.map((b, i) => `<option value="${b.id}" ${i === 3 ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Chi nhánh nhận hàng</label><select name="to" class="select-input">${BRANCHES.map((b, i) => `<option value="${b.id}" ${i === 1 ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
       </div>
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Linh kiện điều chuyển</label><select name="sku" class="select-input" data-search="Gõ mã SKU hoặc tên linh kiện để tìm...">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Sản phẩm điều chuyển</label><select name="sku" class="select-input" data-search="Gõ mã hàng hoặc tên sản phẩm để tìm...">${PRODUCTS.map(p => `<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Số lượng</label><input name="qty" type="number" min="1" max="50" value="2" class="text-input" /></div>
       </div>
       <div class="field-group">
         <label class="field-label">Trạng thái ban đầu</label>
         <select name="initStatus" class="select-input">
           <option value="Đang vận chuyển">Đang vận chuyển (Xuất kho đi, chờ chi nhánh nhận bấm Nhận hàng)</option>
+          <option value="Chờ duyệt">Chờ duyệt (Tạo yêu cầu trước, chưa trừ kho)</option>
           <option value="Đã nhập kho">Đã nhập kho ngay (Hoàn tất 2 đầu)</option>
         </select>
       </div>
@@ -2441,22 +3122,54 @@ function openTransferModal() {
     const initStatus = fd.get('initStatus') || 'Đang vận chuyển';
     const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
     if (from === to) { showToast('Chi nhánh xuất và nhận phải khác nhau!', 'error'); return; }
-    if (getStock(sku, from) < qty) { showToast(`Kho ${branchCode(from)} chỉ còn ${getStock(sku, from)} SP!`, 'error'); return; }
-    INVENTORY[sku][from] -= qty;
-    if (initStatus === 'Đã nhập kho') {
-      INVENTORY[sku][to] = (INVENTORY[sku][to] || 0) + qty;
-    }
-    let moved = 0;
-    for (const s of SERIALS) {
-      if (s.sku === sku && s.branch === from && s.status === 'TrongKho' && moved < qty) {
-        if (initStatus === 'Đã nhập kho') s.branch = to;
-        else s.status = 'DangChuyen';
-        moved++;
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/transfers', {
+          method: 'POST',
+          body: JSON.stringify({ from, to, sku, qty, initStatus, clientRequestId: transferRequestId })
+        });
+        if (res.offline) {
+          if (initStatus !== 'Chờ duyệt' && getStock(sku, from) < qty) { showToast(`Kho ${branchCode(from)} chỉ còn ${getStock(sku, from)} SP!`, 'error'); return; }
+          if (initStatus !== 'Chờ duyệt') {
+            INVENTORY[sku][from] -= qty;
+            if (initStatus === 'Đã nhập kho') {
+              INVENTORY[sku][to] = (INVENTORY[sku][to] || 0) + qty;
+            }
+            let moved = 0;
+            for (const s of SERIALS) {
+              if (s.sku === sku && s.branch === from && s.status === 'TrongKho' && moved < qty) {
+                if (initStatus === 'Đã nhập kho') s.branch = to;
+                else s.status = 'DangChuyen';
+                moved++;
+              }
+            }
+          }
+          TRANSFERS.unshift({ id: 'DC-1128-' + (TRANSFERS.length + 10), from, to, sku, qty, time: 'Vừa xong', status: initStatus });
+          pushToBridge();
+          closeModal(); render(); showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${initStatus})`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Điều chuyển kho thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          render();
+          return;
+        }
+        transferRequestId = genClientRequestId('tr');
+        await refreshAdminStateFromBackend();
+        closeModal(); render();
+        if (res.data?.partial || res.data?.stuck) {
+          showToast('Kho nhận đã cộng hàng, đang chờ chi nhánh gửi kết nối lại để hoàn tất phiếu.', 'warning');
+        } else {
+          showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${res.data?.transfer?.status || initStatus})`);
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-    }
-    TRANSFERS.unshift({ id: 'DC-1128-' + (TRANSFERS.length + 10), from, to, sku, qty, time: 'Vừa xong', status: initStatus });
-    pushToBridge();
-    closeModal(); render(); showToast(`Đã điều chuyển ${qty} ${sku} từ ${branchCode(from)} → ${branchCode(to)} (${initStatus})`);
+    })());
   };
 }
 
@@ -2465,13 +3178,16 @@ function openPOSModal() {
     showToast(`Vai trò "${ROLE_LABELS[state.activeRole]}" không có quyền tạo đơn POS!`, 'error');
     return;
   }
-  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  const staffBranch = String(state.sessionStaff?.branch || 'ALL').toUpperCase();
+  const branchLocked = staffBranch && staffBranch !== 'ALL';
+  const defaultBranch = branchLocked ? staffBranch : (state.branch === 'ALL' ? 'HCM01' : state.branch);
   const posLines = [{ sku: PRODUCTS[0]?.sku || 'GPU-NV4070S', qty: 1 }];
+  const posBranches = branchLocked ? BRANCHES.filter(b => b.id === staffBranch) : BRANCHES;
 
   openModal('Tạo đơn bán hàng / Build PC (sp_TaoDonBanHang)', `
     <form id="pos-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select id="pos-branch-sel" name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select id="pos-branch-sel" name="branch" class="select-input" ${branchLocked ? 'disabled' : ''}>${posBranches.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Loại đơn</label><select name="orderType" class="select-input"><option>Bán lẻ</option><option>Build PC</option><option>Doanh nghiệp</option></select></div>
       </div>
 
@@ -2619,74 +3335,123 @@ function openPOSModal() {
   document.getElementById('pos-find-cust-btn').onclick = runCustomerSearch;
   queryEl.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); runCustomerSearch(); } };
 
+  let posRequestId = genClientRequestId('pos');
+  let posSubmitting = false;
+
   document.getElementById('pos-form').onsubmit = (e) => {
     e.preventDefault();
+    if (posSubmitting) return;
     const fd = new FormData(e.target);
-    const branch = fd.get('branch');
+    const branch = branchLocked ? staffBranch : (fd.get('branch') || branchSel.value);
 
     const groupedQty = {};
     for (const ln of posLines) {
       groupedQty[ln.sku] = (groupedQty[ln.sku] || 0) + Math.max(1, parseInt(ln.qty, 10) || 1);
     }
-    for (const [sku, qty] of Object.entries(groupedQty)) {
-      const avail = getStock(sku, branch);
-      if (avail < qty) {
-        showToast(`Kho ${branchCode(branch)} chỉ còn ${avail} ${sku} (không đủ ${qty})!`, 'error');
-        return;
-      }
-    }
 
-    let customerId = selectedCustomerId;
     const custName = fd.get('custName').trim();
     const custPhone = fd.get('custPhone').trim();
     const custEmail = fd.get('custEmail').trim() || '-';
-    const custTier = fd.get('custTier');
+    const custTier = fd.get('custTier') || 'Thành viên';
+    const orderType = fd.get('orderType');
+    const paymentMethod = fd.get('paymentMethod');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    posSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
 
-    if (!customerId) {
-      const ex = CUSTOMERS.find(c => c.phone.replace(/\s+/g, '') === custPhone.replace(/\s+/g, ''));
-      if (ex) customerId = ex.id;
-      else {
-        customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
-        CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
-      }
-    }
-
-    const newId = 'DH-2611-' + (85 + ORDERS.length);
-    const orderItems = Object.entries(groupedQty).map(([sku, qty]) => {
-      const prod = findProduct(sku);
-      INVENTORY[sku][branch] -= qty;
-      const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
-      let assigned = 0;
-      for (const s of SERIALS) {
-        if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
-          s.status = 'DaBan'; s.orderId = newId; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
-        }
-      }
-      while (assigned < qty) {
-        SERIALS.unshift({
-          serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
-          sku, branch, status: 'DaBan', purchaseId: null, orderId: newId, soldDate: '29/11/2026', warrantyEnd
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/orders/pos', {
+          method: 'POST',
+          body: JSON.stringify({
+            branch,
+            customerId: selectedCustomerId,
+            customerName: custName,
+            customerPhone: custPhone,
+            customerEmail: custEmail === '-' ? '' : custEmail,
+            customerTier: custTier,
+            orderType,
+            paymentMethod,
+            items: Object.entries(groupedQty).map(([sku, qty]) => ({
+              sku,
+              qty
+            })),
+            clientRequestId: posRequestId
+          })
         });
-        assigned++;
-      }
-      return { sku, qty, price: prod.price };
-    });
 
-    ORDERS.unshift({
-      id: newId, branch, customerId, staffId: 'NV-02',
-      orderType: fd.get('orderType'), paymentMethod: fd.get('paymentMethod'),
-      date: 'Vừa xong', status: 'Hoàn thành',
-      items: orderItems
-    });
-    const custObj = findCustomer(customerId);
-    if (custObj && custObj.tier !== 'VIP / Doanh nghiệp') {
-      const totalSpent = ORDERS.filter(o => o.customerId === customerId && o.status !== 'Đã hủy').reduce((s, o) => s + orderTotal(o), 0);
-      const rank = { 'Thành viên': 0, 'Bạc': 1, 'Vàng': 2, 'Kim Cương': 3 };
-      const earned = totalSpent >= 100000000 ? 'Kim Cương' : (totalSpent >= 50000000 ? 'Vàng' : (totalSpent >= 15000000 ? 'Bạc' : 'Thành viên'));
-      if ((rank[earned] || 0) > (rank[custObj.tier] || 0)) custObj.tier = earned;
-    }
-    pushToBridge();
-    closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} (${orderItems.length} dòng SP) cho ${custName}!`);
+        if (res.offline) {
+          for (const [sku, qty] of Object.entries(groupedQty)) {
+            const avail = getStock(sku, branch);
+            if (avail < qty) {
+              showToast(`Kho ${branchCode(branch)} chỉ còn ${avail} ${sku} (không đủ ${qty})!`, 'error');
+              return;
+            }
+          }
+          let customerId = selectedCustomerId;
+          if (!customerId) {
+            const ex = CUSTOMERS.find(c => c.phone.replace(/\s+/g, '') === custPhone.replace(/\s+/g, ''));
+            if (ex) customerId = ex.id;
+            else {
+              customerId = 'KH-' + String(CUSTOMERS.length + 1).padStart(3, '0');
+              CUSTOMERS.unshift({ id: customerId, name: custName, phone: custPhone, email: custEmail, tier: custTier });
+            }
+          }
+          const newId = 'DH-2611-' + (85 + ORDERS.length);
+          const orderItems = Object.entries(groupedQty).map(([sku, qty]) => {
+            const prod = findProduct(sku);
+            INVENTORY[sku][branch] -= qty;
+            const warrantyEnd = `29/11/${2026 + Math.floor((prod?.warranty || 36) / 12)}`;
+            let assigned = 0;
+            for (const s of SERIALS) {
+              if (s.sku === sku && s.branch === branch && s.status === 'TrongKho' && assigned < qty) {
+                s.status = 'DaBan'; s.orderId = newId; s.soldDate = '29/11/2026'; s.warrantyEnd = warrantyEnd; assigned++;
+              }
+            }
+            while (assigned < qty) {
+              SERIALS.unshift({
+                serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+                sku, branch, status: 'DaBan', purchaseId: null, orderId: newId, soldDate: '29/11/2026', warrantyEnd
+              });
+              assigned++;
+            }
+            return { sku, qty, price: prod.price };
+          });
+          ORDERS.unshift({
+            id: newId, branch, customerId, staffId: 'NV-02',
+            orderType, paymentMethod,
+            date: 'Vừa xong', status: 'Hoàn thành',
+            items: orderItems
+          });
+          const custObj = findCustomer(customerId);
+          if (custObj && custObj.tier !== 'VIP / Doanh nghiệp') {
+            const totalSpent = ORDERS.filter(o => o.customerId === customerId && o.status !== 'Đã hủy').reduce((s, o) => s + orderTotal(o), 0);
+            const rank = { 'Thành viên': 0, 'Bạc': 1, 'Vàng': 2, 'Kim Cương': 3 };
+            const earned = totalSpent >= 100000000 ? 'Kim Cương' : (totalSpent >= 50000000 ? 'Vàng' : (totalSpent >= 15000000 ? 'Bạc' : 'Thành viên'));
+            if ((rank[earned] || 0) > (rank[custObj.tier] || 0)) custObj.tier = earned;
+          }
+          pushToBridge();
+          closeModal(); state.tab = 'orders'; render(); showToast(`Đã tạo đơn ${newId} (${orderItems.length} dòng SP) cho ${custName}!`);
+          return;
+        }
+
+        if (!res.ok) {
+          showToast(res.error || 'Tạo đơn POS thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          renderPosLines();
+          render();
+          return;
+        }
+
+        const created = res.data.order;
+        await refreshAdminStateFromBackend();
+        closeModal(); state.tab = 'orders'; render();
+        showToast(`Đã tạo đơn ${created.id} (${(created.items || []).length} dòng SP) cho ${custName}!`);
+      } finally {
+        posSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    })());
   };
 }
 
@@ -2719,19 +3484,43 @@ function openImportModal() {
     const branch = fd.get('branch'), supplierId = fd.get('supplierId'), sku = fd.get('sku');
     const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
     const cost = Number(fd.get('cost'));
-    const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
 
-    if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HN01: 0 };
-    INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
-    for (let i = 0; i < qty; i++) {
-      SERIALS.unshift({
-        serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
-        sku, branch, status: 'TrongKho', purchaseId: pnId, orderId: null, soldDate: null, warrantyEnd: null
-      });
-    }
-    PURCHASE_ORDERS.unshift({ id: pnId, branch, supplierId, staffId: 'NV-01', date: 'Vừa xong', note: 'Nhập bổ sung kho', items: [{ sku, qty, cost }] });
-    pushToBridge();
-    closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/inventory/import', {
+          method: 'POST',
+          body: JSON.stringify({ branch, supplierId, staffId: 'NV-01', sku, qty, cost, note: 'Nhập bổ sung kho' })
+        });
+        if (res.offline) {
+          const pnId = 'PN-2611-' + String(PURCHASE_ORDERS.length + 10);
+          if (!INVENTORY[sku]) INVENTORY[sku] = { HCM01: 0, HN01: 0 };
+          INVENTORY[sku][branch] = (INVENTORY[sku][branch] || 0) + qty;
+          for (let i = 0; i < qty; i++) {
+            SERIALS.unshift({
+              serial: 'SN-' + sku.slice(0, 6) + '-' + Math.floor(1000 + Math.random() * 9000),
+              sku, branch, status: 'TrongKho', purchaseId: pnId, orderId: null, soldDate: null, warrantyEnd: null
+            });
+          }
+          PURCHASE_ORDERS.unshift({ id: pnId, branch, supplierId, staffId: 'NV-01', date: 'Vừa xong', note: 'Nhập bổ sung kho', items: [{ sku, qty, cost }] });
+          pushToBridge();
+          closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Nhập kho thất bại!', 'error');
+          await refreshAdminStateFromBackend();
+          render();
+          return;
+        }
+        const pnId = res.data.purchaseOrder.id;
+        await refreshAdminStateFromBackend();
+        closeModal(); render(); showToast(`Đã nhập ${qty} ${sku} (${pnId}) & sinh ${qty} Serial mới!`);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    })());
   };
 }
 
@@ -2757,7 +3546,7 @@ function openAddCustomerModal() {
     const fd = new FormData(e.target);
     const id = 'KH-' + String(CUSTOMERS.length + 10).padStart(3, '0');
     CUSTOMERS.unshift({ id, name: fd.get('name').trim(), phone: fd.get('phone').trim(), email: fd.get('email').trim() || '-', tier: fd.get('tier') });
-    pushToBridge();
+    pushToBridge(null, null, { scope: 'customers' });
     closeModal(); render(); showToast(`Đã thêm khách hàng ${id}`);
   };
 }
@@ -2788,7 +3577,7 @@ function openEditCustomerModal(cid) {
     c.phone = fd.get('phone').trim();
     c.email = fd.get('email').trim() || '-';
     c.tier = fd.get('tier');
-    pushToBridge();
+    pushToBridge(null, null, { scope: 'customers' });
     closeModal(); render(); showToast(`Đã cập nhật khách hàng ${c.id}`);
   };
 }
@@ -2830,7 +3619,7 @@ function openSupplierModal(sid) {
       SUPPLIERS.unshift({ id, name: fd.get('name').trim(), taxCode: fd.get('taxCode').trim(), phone: fd.get('phone').trim(), email: fd.get('email').trim() || '-', address: fd.get('address').trim() || '-' });
       showToast(`Đã thêm Nhà cung cấp ${id}`);
     }
-    pushToBridge(); closeModal(); render();
+    pushToBridge(null, null, { scope: 'suppliers' }); closeModal(); render();
   };
 }
 
@@ -2859,7 +3648,7 @@ function openEditBranchModal(bid) {
     b.status = fd.get('status');
     b.address = fd.get('address').trim();
     b.staffCount = Math.max(1, parseInt(fd.get('staffCount'), 10) || b.staffCount);
-    pushToBridge(); closeModal(); render(); showToast(`Đã cập nhật thông tin ${b.code}`);
+    pushToBridge(null, null, { scope: 'branches' }); closeModal(); render(); showToast(`Đã cập nhật thông tin ${b.code}`);
   };
 }
 
@@ -2923,24 +3712,28 @@ function openStaffModal(sid) {
       });
       showToast(`Đã thêm nhân sự ${targetId}`);
     }
-    pushToBridge();
+    await pushToBridge(null, null, { scope: 'staff' });
     if (pwd) {
-      try {
-        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
-        localAccs[targetId] = { staffId: targetId, email: targetEmail.toLowerCase(), password: pwd };
-        localStorage.setItem('techcore_staff_accounts', JSON.stringify(localAccs));
-      } catch {}
       try {
         const res = await fetch('/api/staff/account', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ staffId: targetId, email: targetEmail, password: pwd })
         });
+        if (res.status === 401) {
+          const d = await res.json().catch(() => ({}));
+          handleAdminUnauthorized(d.detail || '');
+          return;
+        }
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
-          showToast(`Đã cấp tài khoản đăng nhập ERP cho ${targetEmail}`, 'success');
+          showToast(`Đã cấp tài khoản đăng nhập cho ${targetEmail}`, 'success');
+        } else {
+          showToast(sanitizeAdminError(data.detail, 'Không thể cấp tài khoản cho nhân viên.'), 'error');
         }
-      } catch {}
+      } catch {
+        showToast('Không kết nối được máy chủ để cấp tài khoản.', 'error');
+      }
     }
     closeModal(); render();
   };
@@ -3028,7 +3821,7 @@ function openAddProductModal() {
     };
     PRODUCTS.unshift(prod);
     INVENTORY[sku] = { HCM01: initQty, HN01: 0 };
-    pushToBridge(prod);
+    pushToBridge(prod, null, { scope: 'products' });
     closeModal(); state.tab = 'inventory'; render(); showToast(`Đã lưu ${sku} vào bảng SanPham & đồng bộ Storefront!`);
   };
 }
@@ -3073,7 +3866,7 @@ function openEditProductModal(sku) {
     p.oldPrice = op > p.price ? op : null;
     p.warranty = Math.max(1, Number(fd.get('warranty')) || 36);
     p.minStock = Math.max(1, Number(fd.get('minStock')) || 4);
-    pushToBridge();
+    pushToBridge(null, null, { scope: 'products' });
     closeModal(); render(); showToast(`Đã cập nhật ${p.sku} và đồng bộ giá sang Storefront!`);
   };
 }
@@ -3139,26 +3932,59 @@ function openProductStockModal(sku) {
       e.preventDefault();
       const serialCode = document.getElementById('new-serial-code').value.trim().toUpperCase();
       const branch = new FormData(addSerialForm).get('branch');
-      if (SERIALS.some(x => x.serial.toUpperCase() === serialCode)) {
-        showToast(`Mã Serial ${serialCode} đã tồn tại!`, 'error');
-        return;
-      }
-      SERIALS.unshift({ serial: serialCode, sku, branch, status: 'TrongKho', purchaseId: null, orderId: null, soldDate: null, warrantyEnd: null });
-      pushToBridge();
-      openProductStockModal(sku);
-      showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+      trackPendingOp((async () => {
+        const res = await callBackendApi('/api/serials', {
+          method: 'POST',
+          body: JSON.stringify({ serial: serialCode, sku, branch })
+        });
+        if (res.offline) {
+          if (SERIALS.some(x => x.serial.toUpperCase() === serialCode)) {
+            showToast(`Mã Serial ${serialCode} đã tồn tại!`, 'error');
+            return;
+          }
+          SERIALS.unshift({ serial: serialCode, sku, branch, status: 'TrongKho', purchaseId: null, orderId: null, soldDate: null, warrantyEnd: null });
+          pushToBridge();
+          openProductStockModal(sku);
+          showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Không thể thêm Serial!', 'error');
+          await refreshAdminStateFromBackend();
+          return;
+        }
+        await refreshAdminStateFromBackend();
+        openProductStockModal(sku);
+        showToast(`Đã thêm Serial ${serialCode} vào kho ${branchCode(branch)}`);
+      })());
     };
   }
   document.querySelectorAll('[data-del-serial]').forEach(btn => {
     btn.onclick = () => {
       const code = btn.dataset.delSerial;
-      const idx = SERIALS.findIndex(x => x.serial === code && x.status === 'TrongKho');
-      if (idx !== -1) {
-        SERIALS.splice(idx, 1);
-        pushToBridge();
+      const target = SERIALS.find(x => x.serial === code && x.status === 'TrongKho');
+      trackPendingOp((async () => {
+        const qs = target?.branch ? `?branch=${encodeURIComponent(target.branch)}` : '';
+        const res = await callBackendApi(`/api/serials/${encodeURIComponent(code)}${qs}`, { method: 'DELETE' });
+        if (res.offline) {
+          const idx = SERIALS.findIndex(x => x.serial === code && x.status === 'TrongKho');
+          if (idx !== -1) {
+            SERIALS.splice(idx, 1);
+            pushToBridge();
+            openProductStockModal(sku);
+            showToast(`Đã xóa Serial ${code}`);
+          }
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Không thể xóa Serial!', 'error');
+          await refreshAdminStateFromBackend();
+          return;
+        }
+        await refreshAdminStateFromBackend();
         openProductStockModal(sku);
         showToast(`Đã xóa Serial ${code}`);
-      }
+      })());
     };
   });
 
@@ -3175,10 +4001,10 @@ function openProductStockModal(sku) {
       if (!uploaded.urls.length) return;
       p.gallery = [...gallery, ...uploaded.urls].slice(0, 6);
       p.image = uploaded.urls[0];
-      pushToBridge();
+      pushToBridge(null, null, { scope: 'productMedia' });
       render();
       openProductStockModal(sku);
-      showToast(`Đã lưu ${uploaded.urls.length} ảnh lên MinIO S3 cho ${p.sku}!`);
+      showToast(`Đã lưu ${uploaded.urls.length} ảnh cho ${p.sku}!`);
     };
   }
   if (canEditMedia) {
@@ -3189,7 +4015,7 @@ function openProductStockModal(sku) {
         if (gallery[idx]) {
           p.image = gallery[idx];
           p.gallery = [...gallery];
-          pushToBridge();
+          pushToBridge(null, null, { scope: 'productMedia' });
           render();
           openProductStockModal(sku);
         }
@@ -3203,7 +4029,7 @@ function openProductStockModal(sku) {
         if (next.length) {
           p.gallery = next;
           if (!next.includes(p.image)) p.image = next[0];
-          pushToBridge();
+          pushToBridge(null, null, { scope: 'productMedia' });
           render();
           openProductStockModal(sku);
         }
@@ -3272,13 +4098,12 @@ function openOrderDetailModal(oid) {
     ${canUploadBuild ? `
       <form id="order-unstructured-form" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span class="fw-600" style="font-size:13px;">Nhật ký kỹ thuật &amp; Tags phi cấu trúc (MongoDB)</span>
-          <span class="mono muted" style="font-size:11px;">$text Full-Text Index</span>
+          <span class="fw-600" style="font-size:13px;">Nhật ký kỹ thuật &amp; Thẻ ghi chú</span>
         </div>
         <textarea id="order-mongo-notes" name="notes" rows="2" class="text-input" placeholder="VD: Đã stress test FurMark 68°C, đi dây gọn, pass MemTest DDR5..."></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="order-mongo-tags" name="tags" class="text-input mono" style="flex:1 1 200px;" placeholder="Tags (cách nhau dấu phẩy): build-pc, furmark, di-day-trang" />
-          <button type="submit" class="btn btn-outline btn-sm">Lưu nhật ký MongoDB</button>
+          <input id="order-mongo-tags" name="tags" class="text-input mono" style="flex:1 1 200px;" placeholder="Thẻ ghi chú (cách nhau dấu phẩy): build-pc, furmark, di-day-trang" />
+          <button type="submit" class="btn btn-outline btn-sm">Lưu nhật ký kỹ thuật</button>
         </div>
       </form>
     ` : ''}
@@ -3295,8 +4120,14 @@ function openOrderDetailModal(oid) {
     ` : ''}
   `);
   if (state.backendOnline) {
-    fetch(`/api/unstructured/record/order/${encodeURIComponent(o.id)}`)
-      .then(r => (r.ok ? r.json() : null))
+    fetch(`/api/unstructured/record/order/${encodeURIComponent(o.id)}`, {
+      cache: 'no-store',
+      headers: adminAuthHeaders()
+    })
+      .then(r => {
+        if (r.status === 401) { handleAdminUnauthorized(''); return null; }
+        return r.ok ? r.json() : null;
+      })
       .then(d => {
         if (d && d.found && d.record) {
           const nEl = document.getElementById('order-mongo-notes');
@@ -3313,9 +4144,9 @@ function openOrderDetailModal(oid) {
       const notes = (document.getElementById('order-mongo-notes')?.value || '').trim();
       const tags = (document.getElementById('order-mongo-tags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
       if (state.backendOnline) {
-        await fetch('/api/unstructured/record', {
+        const res = await fetch('/api/unstructured/record', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             entityType: 'order',
             entityId: o.id,
@@ -3324,77 +4155,130 @@ function openOrderDetailModal(oid) {
             summary: notes.slice(0, 120) || `Ghi chú kỹ thuật đơn ${o.id}`,
             notes,
             tags,
-            author: o.staffId || 'NV-02'
+            author: state.sessionStaff?.id || o.staffId || ''
           })
         });
+        if (res.status === 401) { handleAdminUnauthorized(''); return; }
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          showToast(sanitizeAdminError(d.detail, 'Không thể lưu nhật ký kỹ thuật.'), 'error');
+          return;
+        }
         state.unifiedResults = null;
-        showToast(`Đã lưu nhật ký kỹ thuật đơn ${o.id} vào MongoDB!`);
+        state.orderLogResults = null;
+        showToast(`Đã lưu nhật ký kỹ thuật cho đơn ${o.id}!`);
       } else {
-        showToast('Đang ở chế độ ngoại tuyến (cần Backend MongoDB)', 'warning');
+        showToast('Không kết nối được máy chủ.', 'warning');
       }
     };
   }
   const buildUpload = document.getElementById('order-build-upload');
   if (buildUpload) {
-    buildUpload.onchange = async (e) => {
-      const uploaded = await uploadMediaToMinio(e.target.files, {
-        entityType: 'order',
-        entityId: o.id,
-        branch: o.branch,
-        tags: ['build-pc', 'ban-giao'],
-        caption: `Ảnh Build PC đơn ${o.id}`
-      });
-      if (!uploaded.urls.length) return;
-      o.buildPhotos = [...buildPhotos, ...uploaded.urls].slice(0, 6);
-      pushToBridge();
-      render();
-      openOrderDetailModal(oid);
-      showToast(uploaded.dedupCount > 0
-        ? `Đã gắn ${uploaded.urls.length} ảnh Build PC (SHA-256 chống trùng lặp ${uploaded.dedupCount} ảnh trên MinIO)!`
-        : `Đã lưu ${uploaded.urls.length} ảnh Build PC lên MinIO S3 cho đơn ${o.id}!`);
+    buildUpload.onchange = (e) => {
+      trackPendingOp((async () => {
+        const uploaded = await uploadMediaToMinio(e.target.files, {
+          entityType: 'order',
+          entityId: o.id,
+          branch: o.branch,
+          tags: ['build-pc', 'ban-giao'],
+          caption: `Ảnh Build PC đơn ${o.id}`
+        });
+        if (!uploaded.urls.length) return;
+        const nextPhotos = [...buildPhotos, ...uploaded.urls].slice(0, 6);
+        const res = await callBackendApi(`/api/orders/${encodeURIComponent(o.id)}/photos`, {
+          method: 'PUT',
+          body: JSON.stringify({ buildPhotos: nextPhotos, branch: o.branch })
+        });
+        if (res.offline) {
+          o.buildPhotos = nextPhotos;
+          pushToBridge();
+        } else if (!res.ok) {
+          showToast(res.error || 'Không thể lưu ảnh Build PC!', 'error');
+          return;
+        } else {
+          await refreshAdminStateFromBackend();
+        }
+        render();
+        openOrderDetailModal(oid);
+        showToast(`Đã lưu ${uploaded.urls.length} ảnh Build PC cho đơn ${o.id}!`);
+      })());
     };
   }
   document.querySelectorAll('[data-del-build-photo]').forEach(btn => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.delBuildPhoto);
-      o.buildPhotos = buildPhotos.filter((_, i) => i !== idx);
-      pushToBridge();
-      render();
-      openOrderDetailModal(oid);
+      const nextPhotos = buildPhotos.filter((_, i) => i !== idx);
+      trackPendingOp((async () => {
+        const res = await callBackendApi(`/api/orders/${encodeURIComponent(o.id)}/photos`, {
+          method: 'PUT',
+          body: JSON.stringify({ buildPhotos: nextPhotos, branch: o.branch })
+        });
+        if (res.offline) {
+          o.buildPhotos = nextPhotos;
+          pushToBridge();
+        } else if (!res.ok) {
+          showToast(res.error || 'Không thể xóa ảnh!', 'error');
+          return;
+        } else {
+          await refreshAdminStateFromBackend();
+        }
+        render();
+        openOrderDetailModal(oid);
+      })());
     };
   });
   const cancelBtn = document.getElementById('cancel-web-order-btn');
   if (cancelBtn) {
     cancelBtn.onclick = () => {
-      cancelOrder(o.id);
-      closeModal(); render(); showToast(`Đã hủy đơn ${o.id} và hoàn trả tồn kho chi nhánh!`, 'warning');
+      trackPendingOp((async () => {
+        const ok = await cancelOrder(o.id);
+        if (ok) {
+          closeModal(); render(); showToast(`Đã hủy đơn ${o.id} và hoàn trả tồn kho chi nhánh!`, 'warning');
+        }
+      })());
     };
   }
   const shipBtn = document.getElementById('ship-web-order-btn');
   if (shipBtn) {
     shipBtn.onclick = () => {
-      advanceOrderStatus(o.id, 'Đang giao 2h');
-      closeModal(); render(); showToast(`Đã xác nhận đơn ${o.id} — đang giao hỏa tốc 2h!`);
+      trackPendingOp((async () => {
+        const ok = await advanceOrderStatus(o.id, 'Đang giao 2h');
+        if (ok) {
+          closeModal(); render(); showToast(`Đã xác nhận đơn ${o.id} — đang giao hỏa tốc 2h!`);
+        }
+      })());
     };
   }
   const approveBtn = document.getElementById('approve-web-order-btn');
   if (approveBtn) {
     approveBtn.onclick = () => {
-      advanceOrderStatus(o.id, 'Hoàn thành');
-      closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
+      trackPendingOp((async () => {
+        const ok = await advanceOrderStatus(o.id, 'Hoàn thành');
+        if (ok) {
+          closeModal(); render(); showToast(`Đã duyệt đơn ${o.id} và xuất Serial bảo hành!`);
+        }
+      })());
     };
   }
 }
 
 function openNewRMAModal() {
-  const defaultBranch = state.branch === 'ALL' ? 'HCM01' : state.branch;
+  if (!canPerform('manage-warranty')) {
+    showToast('Bạn không có quyền tiếp nhận phiếu bảo hành.', 'error');
+    return;
+  }
+  const staffBranch = String(state.sessionStaff?.branch || 'ALL').toUpperCase();
+  const branchLocked = staffBranch && staffBranch !== 'ALL';
+  const defaultBranch = branchLocked ? staffBranch : (state.branch === 'ALL' ? 'HCM01' : state.branch);
+  const rmaBranches = branchLocked ? BRANCHES.filter(b => b.id === staffBranch) : BRANCHES;
   const soldSerials = SERIALS.filter(s => s.status === 'DaBan');
+  const selectedPhotos = [];
 
   openModal('Tiếp nhận bảo hành — Tra cứu Serial tự động', `
     <form id="rma-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
         <div class="field-group">
-          <label class="field-label">Nhập / Chọn Serial Number</label>
+          <label class="field-label">Nhập / Chọn số Serial</label>
           <input id="rma-serial-input" name="serial" list="sold-serial-list" required placeholder="VD: SN-NV4070S-8821" class="text-input mono" />
           <datalist id="sold-serial-list">
             ${soldSerials.map(s => `<option value="${s.serial}">${findProduct(s.sku)?.name || s.sku}</option>`).join('')}
@@ -3402,42 +4286,87 @@ function openNewRMAModal() {
         </div>
         <div class="field-group">
           <label class="field-label">Chi nhánh tiếp nhận</label>
-          <select name="branch" class="select-input">${BRANCHES.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select>
+          <select name="branch" class="select-input" ${branchLocked ? 'disabled' : ''}>${rmaBranches.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select>
         </div>
       </div>
 
       <div id="rma-lookup-card" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);">
-        <div class="muted">Nhập Serial Number đã bán (VD: <span class="mono">SN-NV4070S-8821</span>) để hệ thống tự JOIN sản phẩm, khách hàng &amp; hạn bảo hành.</div>
+        <div class="muted">Nhập số Serial đã bán (VD: <span class="mono">SN-NV4070S-8821</span>) để hệ thống tự động điền thông tin sản phẩm, khách hàng và hạn bảo hành.</div>
       </div>
 
       <div class="field-group">
         <label class="field-label">Tình trạng lỗi ghi nhận</label>
         <input name="issue" required placeholder="VD: Quạt kêu lớn / không lên hình khi chạy tải nặng..." class="text-input" />
       </div>
+
+      <div class="field-group">
+        <label class="field-label">Ảnh tình trạng thiết bị khi tiếp nhận (tùy chọn)</label>
+        <label class="img-upload-zone" for="rma-new-photos-input" style="padding:10px;">
+          <span class="material-symbols-outlined" style="font-size:20px;color:var(--primary);" aria-hidden="true">add_a_photo</span>
+          <span>Chọn ảnh chụp thiết bị, tem bảo hành hoặc vị trí lỗi (tối đa 6 ảnh)</span>
+          <input id="rma-new-photos-input" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+        <div id="rma-new-photos-preview" class="img-thumb-grid"></div>
+      </div>
+
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
-        <button type="submit" class="btn btn-primary">Tạo phiếu RMA</button>
+        <button type="submit" class="btn btn-primary">Tạo phiếu bảo hành</button>
       </div>
     </form>
   `);
 
   const serialInput = document.getElementById('rma-serial-input');
   const lookupCard = document.getElementById('rma-lookup-card');
+  const photoInput = document.getElementById('rma-new-photos-input');
+  const photoPreview = document.getElementById('rma-new-photos-preview');
   let resolvedInfo = null;
+
+  const renderSelectedPhotoPreviews = () => {
+    if (!photoPreview) return;
+    photoPreview.innerHTML = selectedPhotos.map((entry, idx) => `
+      <div class="img-thumb-item">
+        <img src="${escHtml(entry.previewUrl)}" alt="${escHtml(entry.file.name || ('Ảnh ' + (idx + 1)))}" />
+        <button type="button" class="img-thumb-remove" data-rm-rma-photo="${idx}" aria-label="Xóa ảnh">&times;</button>
+      </div>
+    `).join('');
+    photoPreview.querySelectorAll('[data-rm-rma-photo]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.rmRmaPhoto);
+        const removed = selectedPhotos.splice(idx, 1)[0];
+        if (removed && removed.previewUrl) {
+          try { URL.revokeObjectURL(removed.previewUrl); } catch (_) {}
+        }
+        renderSelectedPhotoPreviews();
+      };
+    });
+  };
+
+  if (photoInput) {
+    photoInput.onchange = (e) => {
+      const files = Array.from(e.target.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+      for (const f of files) {
+        if (selectedPhotos.length >= 6) break;
+        selectedPhotos.push({ file: f, previewUrl: URL.createObjectURL(f) });
+      }
+      photoInput.value = '';
+      renderSelectedPhotoPreviews();
+    };
+  }
 
   serialInput.oninput = () => {
     const info = lookupSerialInfo(serialInput.value);
     resolvedInfo = info;
     if (!serialInput.value.trim()) {
-      lookupCard.innerHTML = `<div class="muted">Nhập Serial Number đã bán để tự động tra cứu...</div>`;
+      lookupCard.innerHTML = `<div class="muted">Nhập số Serial đã bán để tự động tra cứu...</div>`;
       return;
     }
     if (!info) {
-      lookupCard.innerHTML = `<span class="badge badge-crimson">Không tìm thấy Serial trong bảng ThietBi_Serial</span>`;
+      lookupCard.innerHTML = `<span class="badge badge-crimson">Không tìm thấy số Serial này trong hệ thống</span>`;
       return;
     }
     if (info.status === 'TrongKho') {
-      lookupCard.innerHTML = `<span class="badge badge-warning">Serial này đang ở trạng thái TrongKho (chưa bán cho khách)</span>`;
+      lookupCard.innerHTML = `<span class="badge badge-warning">Serial này đang ở trong kho (chưa bán cho khách)</span>`;
       return;
     }
     lookupCard.innerHTML = `
@@ -3461,30 +4390,245 @@ function openNewRMAModal() {
       return;
     }
     const fd = new FormData(e.target);
-    const id = 'RMA-2611-' + (13 + WARRANTIES.length);
-    const realSerial = SERIALS.find(x => x.serial === resolvedInfo.serial);
-    if (realSerial) realSerial.status = 'BaoHanh';
-    WARRANTIES.unshift({
-      id, serial: resolvedInfo.serial, branch: fd.get('branch'),
-      customerId: resolvedInfo.customer.id, issue: fd.get('issue'),
-      receivedDate: '29/11/2026', status: 'Đang kiểm tra'
-    });
-    pushToBridge();
-    closeModal(); render(); showToast(`Đã tạo phiếu ${id} cho khách ${resolvedInfo.customer.name}`);
+    const branchVal = branchLocked ? staffBranch : fd.get('branch');
+    const issueVal = fd.get('issue');
+    const filesToUpload = selectedPhotos.map(x => x.file);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    trackPendingOp((async () => {
+      try {
+        const res = await callBackendApi('/api/warranties', {
+          method: 'POST',
+          body: JSON.stringify({
+            branch: branchVal,
+            serial: resolvedInfo.serial,
+            customerId: resolvedInfo.customer.id,
+            issue: issueVal,
+            status: 'Đang kiểm tra'
+          })
+        });
+        if (res.offline) {
+          const id = 'RMA-2611-' + (13 + WARRANTIES.length);
+          const realSerial = SERIALS.find(x => x.serial === resolvedInfo.serial);
+          if (realSerial) realSerial.status = 'BaoHanh';
+          WARRANTIES.unshift({
+            id, serial: resolvedInfo.serial, branch: branchVal,
+            customerId: resolvedInfo.customer.id, issue: issueVal,
+            receivedDate: '29/11/2026', status: 'Đang kiểm tra', photos: []
+          });
+          pushToBridge(null, null, { scope: 'warranties' });
+          selectedPhotos.forEach(x => { try { URL.revokeObjectURL(x.previewUrl); } catch (_) {} });
+          closeModal(); render();
+          if (filesToUpload.length > 0) {
+            showToast(`Đã tạo phiếu ${id}, nhưng kho lưu trữ ảnh hiện không khả dụng nên ảnh chưa được lưu.`, 'warning');
+          } else {
+            showToast(`Đã tạo phiếu ${id} cho khách ${resolvedInfo.customer.name}`);
+          }
+          return;
+        }
+        if (!res.ok) {
+          showToast(res.error || 'Không thể tạo phiếu bảo hành.', 'error');
+          return;
+        }
+        const createdW = res.data.warranty;
+        let photoMsg = '';
+        let photoToastType = 'success';
+        if (filesToUpload.length > 0 && createdW && createdW.id) {
+          const uploaded = await uploadMediaToMinio(filesToUpload, {
+            entityType: 'warranty',
+            entityId: createdW.id,
+            branch: branchVal,
+            tags: ['bao-hanh'],
+            caption: `Ảnh tiếp nhận bảo hành ${createdW.id}`,
+            silentToast: true
+          });
+          if (uploaded.urls.length === 0) {
+            photoToastType = 'warning';
+            photoMsg = `, nhưng không thể lưu ảnh do kho lưu trữ hiện không khả dụng. Ảnh chưa được lưu.`;
+          } else if (uploaded.failedCount > 0 || uploaded.urls.length < filesToUpload.length) {
+            photoToastType = 'warning';
+            photoMsg = `, đã lưu ${uploaded.urls.length}/${filesToUpload.length} ảnh (một số ảnh chưa được lưu).`;
+          } else {
+            photoMsg = ` và đã lưu ${uploaded.urls.length} ảnh đính kèm!`;
+          }
+        }
+        selectedPhotos.forEach(x => { try { URL.revokeObjectURL(x.previewUrl); } catch (_) {} });
+        await refreshAdminStateFromBackend();
+        closeModal(); render();
+        if (photoMsg) {
+          showToast(`Đã tạo phiếu ${createdW?.id || ''}${photoMsg}`, photoToastType);
+        } else {
+          showToast(`Đã tạo phiếu ${createdW?.id || ''} cho khách ${resolvedInfo.customer.name}`);
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    })());
   };
 }
 
+function openWarrantyPhotosModal(wid) {
+  const w = WARRANTIES.find(x => x.id === wid);
+  if (!w) return;
+  state.warrantyPhotoModalId = wid;
+  const cust = findCustomer(w.customerId);
+  const srvPhotos = Array.isArray(w.photos) ? w.photos : [];
+  const srvShas = new Set(srvPhotos.map(p => String(p.sha256 || '').toLowerCase()));
+  const localPhotos = (state.queuedWarrantyPhotos || []).filter(
+    p => p.warrantyId === w.id && !(p.status === 'synced' && srvShas.has(String(p.contentHash || '').toLowerCase()))
+  );
+
+  const cards = [];
+  localPhotos.forEach(lp => {
+    const src = lp.blob instanceof Blob ? makeAdminPhotoBlobUrl(lp.blob) : (lp.serverUrl || '');
+    cards.push(`
+      <div class="admin-warr-photo-card">
+        ${src ? `<img src="${escHtml(src)}" alt="${escHtml(lp.filename)}" />` : ''}
+        <div class="admin-warr-photo-meta">
+          <div class="fw-600" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(lp.caption || lp.filename)}</div>
+          <div>${adminQueueStatusBadge(lp.status, lp.hqSynced)}</div>
+          ${lp.status === 'rejected' && lp.lastError ? `<div style="color:var(--primary);font-size:11px;">${escHtml(lp.lastError)}</div>` : ''}
+          ${lp.status === 'rejected' ? `
+            <div style="display:flex;gap:6px;margin-top:2px;">
+              <button type="button" class="link-btn modal-retry-warr-photo" data-pid="${escHtml(lp.id)}" style="font-size:11.5px;">Thử lại</button>
+              <button type="button" class="link-btn modal-del-warr-photo" data-pid="${escHtml(lp.id)}" style="font-size:11.5px;color:var(--primary);">Xóa</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `);
+  });
+
+  srvPhotos.forEach(sp => {
+    cards.push(`
+      <div class="admin-warr-photo-card">
+        <a href="${escHtml(sp.url)}" target="_blank" rel="noopener">
+          <img src="${escHtml(sp.url)}" alt="${escHtml(sp.caption || sp.filename || 'Ảnh bảo hành')}" />
+        </a>
+        <div class="admin-warr-photo-meta">
+          <div class="fw-600" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(sp.caption || sp.filename || 'Ảnh bảo hành')}</div>
+          <div>${sp.pendingHqSync ? '<span class="badge badge-warning">Lưu tại chi nhánh</span>' : '<span class="badge badge-success">Đã lưu</span>'}</div>
+        </div>
+      </div>
+    `);
+  });
+
+  openModal(`Ảnh bảo hành · ${w.id}`, `
+    <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);font-size:13px;display:flex;flex-direction:column;gap:4px;">
+      <div><strong>Phiếu ${escHtml(w.id)}</strong> · ${escHtml(branchCode(w.branch))} · Serial: <span class="mono">${escHtml(w.serial || '—')}</span></div>
+      <div class="muted">${escHtml(cust ? `${cust.name} (${cust.phone})` : (w.customerId || ''))} · ${escHtml(w.issue || '')}</div>
+    </div>
+
+    ${canPerform('manage-warranty') ? `
+      <div style="padding:12px;border:1.5px dashed var(--border);border-radius:8px;background:var(--surface-low);display:flex;flex-direction:column;gap:8px;">
+        <div class="fw-600" style="font-size:13px;">Đính kèm thêm ảnh kiểm tra</div>
+        <input id="admin-warr-photo-caption" type="text" class="text-input" placeholder="Ghi chú ảnh (không bắt buộc)..." />
+        <label class="btn btn-primary btn-sm" for="admin-warr-photo-input" style="cursor:pointer;align-self:flex-start;">
+          <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">add_a_photo</span>
+          <span>Chọn ảnh từ máy</span>
+          <input id="admin-warr-photo-input" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+        <div class="muted" style="font-size:12px;">Nếu mất kết nối, ảnh sẽ được giữ trên máy và tự động gửi lên khi có mạng trở lại.</div>
+      </div>
+    ` : ''}
+
+    <div>
+      <div class="fw-600" style="font-size:13px;margin-bottom:8px;">Danh sách ảnh (${cards.length})</div>
+      ${cards.length ? `<div class="admin-warr-photo-grid">${cards.join('')}</div>` : '<div class="muted" style="font-size:12.5px;">Chưa có ảnh nào cho phiếu bảo hành này.</div>'}
+    </div>
+  `);
+
+  const inp = document.getElementById('admin-warr-photo-input');
+  if (inp) {
+    inp.onchange = async (e) => {
+      const oq = window.TechToYouOfflineQueue;
+      const files = Array.from(e.target.files || []).filter(f => f && f.type && f.type.startsWith('image/')).slice(0, 8);
+      if (!files.length) return;
+      const caption = (document.getElementById('admin-warr-photo-caption')?.value || '').trim();
+      if (!oq) {
+        const uploaded = await uploadMediaToMinio(files, {
+          entityType: 'warranty',
+          entityId: w.id,
+          branch: w.branch,
+          tags: ['bao-hanh'],
+          caption: caption || `Ảnh bảo hành phiếu ${w.id}`,
+          silentToast: true
+        });
+        if (uploaded.urls.length === 0) {
+          showToast('Kho lưu trữ ảnh hiện không khả dụng. Ảnh bảo hành chưa được lưu.', 'error');
+          return;
+        }
+        await refreshAdminStateFromBackend();
+        openWarrantyPhotosModal(wid);
+        if (state.tab === 'warranty') render();
+        if (uploaded.failedCount > 0 || uploaded.urls.length < files.length) {
+          showToast(`Đã lưu ${uploaded.urls.length}/${files.length} ảnh (một số ảnh chưa được lưu).`, 'warning');
+        } else {
+          showToast(`Đã lưu ${uploaded.urls.length} ảnh bảo hành cho phiếu ${w.id}!`);
+        }
+        return;
+      }
+      let added = 0;
+      let dup = 0;
+      for (const file of files) {
+        const blob = await oq.compressImageToBlob(file);
+        if (!blob) continue;
+        const r = await oq.enqueueWarrantyPhoto({
+          branch: w.branch,
+          warrantyId: w.id,
+          blob,
+          filename: file.name || 'anh-bao-hanh.jpg',
+          caption,
+          tags: ['bao-hanh'],
+          origin: 'admin',
+          staffId: state.sessionStaff?.id || ''
+        });
+        if (r.duplicate) dup += 1;
+        else added += 1;
+      }
+      await refreshAdminWarrantyPhotoQueue();
+      openWarrantyPhotosModal(wid);
+      if (state.tab === 'warranty') render();
+      if (added > 0) {
+        await syncAdminWarrantyPhotoQueue({ manual: false });
+      } else if (dup > 0) {
+        showToast('Ảnh này đã có trong danh sách đính kèm của phiếu.', 'warning');
+      }
+    };
+  }
+  document.querySelectorAll('.modal-retry-warr-photo').forEach(btn => {
+    btn.onclick = async () => {
+      const oq = window.TechToYouOfflineQueue;
+      if (!oq) return;
+      await oq.updateWarrantyPhoto(btn.dataset.pid, { status: 'pending', lastError: '' });
+      await refreshAdminWarrantyPhotoQueue();
+      await syncAdminWarrantyPhotoQueue({ manual: true });
+    };
+  });
+  document.querySelectorAll('.modal-del-warr-photo').forEach(btn => {
+    btn.onclick = async () => {
+      const oq = window.TechToYouOfflineQueue;
+      if (!oq) return;
+      await oq.deleteWarrantyPhoto(btn.dataset.pid);
+      await refreshAdminWarrantyPhotoQueue();
+      openWarrantyPhotosModal(wid);
+      if (state.tab === 'warranty') render();
+    };
+  });
+}
+
 function openAdminAuthModal() {
-  openModal('Đăng nhập ERP (Quản trị viên / Nhân viên)', `
+  openModal('Đổi tài khoản đăng nhập', `
     <form id="admin-auth-form" style="display:flex;flex-direction:column;gap:12px;">
-      <p class="muted" style="margin:0;">Nhập <strong>Email / Mã NV</strong> và mật khẩu để đăng nhập tài khoản nhân viên, hoặc bỏ trống Email và nhập <strong>Admin PIN</strong> (<span class="mono">admin123</span>).</p>
+      <p class="muted" style="margin:0;">Nhập <strong>Email hoặc mã nhân viên</strong> cùng <strong>mật khẩu</strong> để chuyển sang phiên làm việc của tài khoản khác.</p>
       <div class="field-group">
-        <label class="field-label">Email hoặc Mã nhân viên (bỏ trống nếu dùng PIN Admin)</label>
-        <input id="staff-login-id" type="text" placeholder="VD: hoang.le@techtoyou.vn hoặc NV-01" class="text-input" />
+        <label class="field-label">Email hoặc mã nhân viên</label>
+        <input id="staff-login-id" type="text" required placeholder="VD: ten@techtoyou.vn hoặc NV-01" class="text-input" autofocus />
       </div>
       <div class="field-group">
-        <label class="field-label">Mật khẩu / Admin PIN (Demo Admin: <span class="mono">admin123</span>)</label>
-        <input id="admin-pin-input" type="password" required placeholder="Nhập mật khẩu hoặc admin123..." class="text-input" autofocus />
+        <label class="field-label">Mật khẩu</label>
+        <input id="admin-pin-input" type="password" required placeholder="Nhập mật khẩu..." class="text-input" />
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
@@ -3495,61 +4639,42 @@ function openAdminAuthModal() {
   document.getElementById('admin-auth-form').onsubmit = async (e) => {
     e.preventDefault();
     const identifier = (document.getElementById('staff-login-id')?.value || '').trim();
-    const pin = document.getElementById('admin-pin-input').value.trim();
-
-    if (!identifier) {
-      if (pin !== 'admin123') {
-        showToast('Sai mật khẩu Quản trị viên (gợi ý demo: admin123)!', 'error');
-        return;
-      }
-      state.activeRole = 'admin';
-      state.tab = 'rbac';
-      pushToBridge();
-      closeModal(); render();
-      showToast('Xác thực thành công — Đã khôi phục quyền Quản trị viên!');
+    const password = (document.getElementById('admin-pin-input')?.value || '').trim();
+    if (!identifier || !password) {
+      showToast('Vui lòng nhập đầy đủ tài khoản và mật khẩu.', 'error');
       return;
     }
-
-    let authedStaff = null;
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     try {
-      const res = await fetch('/api/staff/login', {
+      const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password: pin })
+        body: JSON.stringify({ identifier, password })
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok && data.staff) {
-        authedStaff = data.staff;
-      } else if (res.status === 401 || res.status === 404 || res.status === 400) {
-        showToast(data.detail || 'Sai thông tin đăng nhập nhân viên!', 'error');
+      if (!res.ok || !data.ok || !data.staff) {
+        showToast(sanitizeAdminError(data.detail, 'Sai tài khoản hoặc mật khẩu.'), 'error');
         return;
       }
-    } catch {}
-
-    if (!authedStaff) {
-      try {
-        const localAccs = JSON.parse(localStorage.getItem('techcore_staff_accounts') || '{}');
-        const idLower = identifier.toLowerCase();
-        const found = Object.values(localAccs).find(
-          a => (a.email === idLower || (a.staffId || '').toLowerCase() === idLower) && a.password === pin
-        );
-        if (found) {
-          const st = findStaff(found.staffId);
-          if (st) authedStaff = st;
-        }
-      } catch {}
+      setStoredAdminToken(data.token || '');
+      state.signedIn = true;
+      state.sessionStaff = data.staff;
+      state.serverPermissions = data.permissions || {};
+      state.activeRole = data.staff.rbacRole || 'sales';
+      state.branch = data.staff.branch && data.staff.branch !== 'ALL' ? data.staff.branch : 'ALL';
+      state.tab = state.activeRole === 'admin' ? 'rbac' : (state.activeRole === 'tech' ? 'pc-templates' : 'orders');
+      state.unifiedResults = null;
+      state.warrantyLogResults = null;
+      state.orderLogResults = null;
+      await hydrateAdminFromBackend();
+      closeModal();
+      showToast(`Đã chuyển sang tài khoản: ${data.staff.name} (${ROLE_LABELS[state.activeRole] || state.activeRole})`);
+    } catch (_) {
+      showToast('Không kết nối được tới máy chủ. Vui lòng thử lại.', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
-
-    if (!authedStaff) {
-      showToast('Sai Email/Mã nhân viên hoặc mật khẩu!', 'error');
-      return;
-    }
-
-    state.activeRole = authedStaff.rbacRole || 'sales';
-    state.tab = state.activeRole === 'admin' ? 'rbac' : (state.activeRole === 'tech' ? 'pc-templates' : 'orders');
-    pushToBridge();
-    closeModal(); render();
-    showToast(`Đăng nhập thành công: ${authedStaff.name} (${authedStaff.role || state.activeRole})`);
   };
 }
 
@@ -3584,39 +4709,148 @@ function bindViewEvents() {
   const ovTrans = document.getElementById('overview-transfer-btn');
   if (ovTrans) ovTrans.onclick = openTransferModal;
 
+  document.querySelectorAll('.dispatch-transfer-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (!canPerform('transfer-stock')) { showToast('Không có quyền xác nhận điều chuyển!', 'error'); return; }
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
+      if (!t || !['Chờ duyệt', 'Đang xuất kho'].includes(t.status)) return;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/dispatch`, { method: 'POST' });
+          if (!res.ok) {
+            showToast(res.error || 'Không thể xác nhận gửi hàng!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã xác nhận xuất kho phiếu ${t.id} — đang vận chuyển sang ${branchCode(t.to)}.`);
+        } finally {
+          btn.disabled = false;
+        }
+      })());
+    };
+  });
+  document.querySelectorAll('.retry-transfer-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (!canPerform('transfer-stock')) { showToast('Không có quyền xử lý phiếu điều chuyển!', 'error'); return; }
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
+      if (!t) return;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/retry`, { method: 'POST' });
+          if (!res.ok) {
+            showToast(res.error || 'Chưa thể hoàn tất phiếu điều chuyển lúc này.', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          const nextSt = res.data?.transfer?.status || '';
+          if (res.data?.partial || res.data?.stuck) {
+            showToast('Kho nhận đã cộng hàng, đang chờ chi nhánh gửi kết nối lại để hoàn tất phiếu.', 'warning');
+          } else if (nextSt === 'Đã nhập kho') {
+            showToast(`Đã hoàn tất nhập kho phiếu ${t.id} tại ${branchCode(t.to)}!`);
+          } else if (nextSt === 'Đang vận chuyển') {
+            showToast(`Đã hoàn tất xuất kho phiếu ${t.id} — đang vận chuyển sang ${branchCode(t.to)}.`);
+          } else if (nextSt === 'Đã hủy') {
+            showToast(`Đã hoàn tất hủy phiếu ${t.id} và kiểm tra tồn kho.`, 'warning');
+          } else {
+            showToast(`Đã cập nhật phiếu điều chuyển ${t.id}.`);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
+    };
+  });
   document.querySelectorAll('.complete-transfer-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('transfer-stock')) { showToast('Không có quyền xác nhận điều chuyển!', 'error'); return; }
-      const t = TRANSFERS.find(x => x.id === btn.dataset.tid);
-      if (!t || t.status !== 'Đang vận chuyển') return;
-      if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HN01: 0 };
-      INVENTORY[t.sku][t.to] = (INVENTORY[t.sku][t.to] || 0) + t.qty;
-      let moved = 0;
-      for (const s of SERIALS) {
-        if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && moved < t.qty) {
-          s.status = 'TrongKho'; s.branch = t.to; moved++;
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
+      if (!t || !['Đang vận chuyển', 'Đang nhập kho'].includes(t.status)) return;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/receive`, { method: 'POST' });
+          if (res.offline) {
+            if (!INVENTORY[t.sku]) INVENTORY[t.sku] = { HCM01: 0, HN01: 0 };
+            INVENTORY[t.sku][t.to] = (INVENTORY[t.sku][t.to] || 0) + t.qty;
+            let moved = 0;
+            for (const s of SERIALS) {
+              if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && moved < t.qty) {
+                s.status = 'TrongKho'; s.branch = t.to; moved++;
+              }
+            }
+            t.status = 'Đã nhập kho';
+            pushToBridge(); render();
+            showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || 'Không thể xác nhận nhận hàng!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          if (res.data?.partial || res.data?.stuck) {
+            showToast('Kho nhận đã cộng hàng, đang chờ chi nhánh gửi kết nối lại để hoàn tất phiếu.', 'warning');
+          } else {
+            showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+          }
+        } finally {
+          btn.disabled = false;
         }
-      }
-      t.status = 'Đã nhập kho';
-      pushToBridge(); render();
-      showToast(`Đã xác nhận nhập kho ${t.qty} ${t.sku} tại ${branchCode(t.to)} (${t.id})!`);
+      })());
     };
   });
   document.querySelectorAll('.cancel-transfer-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('transfer-stock')) { showToast('Không có quyền hủy điều chuyển!', 'error'); return; }
-      const t = TRANSFERS.find(x => x.id === btn.dataset.tid);
-      if (!t || t.status !== 'Đang vận chuyển') return;
-      INVENTORY[t.sku][t.from] = (INVENTORY[t.sku][t.from] || 0) + t.qty;
-      let restored = 0;
-      for (const s of SERIALS) {
-        if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && restored < t.qty) {
-          s.status = 'TrongKho'; restored++;
+      const tid = btn.dataset.tid;
+      const t = TRANSFERS.find(x => x.id === tid);
+      if (!t || !['Chờ duyệt', 'Đang xuất kho', 'Đang vận chuyển', 'Đang hủy'].includes(t.status)) return;
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/transfers/${encodeURIComponent(tid)}/cancel`, { method: 'POST' });
+          if (res.offline) {
+            if (t.status === 'Đang vận chuyển') {
+              INVENTORY[t.sku][t.from] = (INVENTORY[t.sku][t.from] || 0) + t.qty;
+              let restored = 0;
+              for (const s of SERIALS) {
+                if (s.sku === t.sku && s.branch === t.from && s.status === 'DangChuyen' && restored < t.qty) {
+                  s.status = 'TrongKho'; restored++;
+                }
+              }
+            }
+            t.status = 'Đã hủy';
+            pushToBridge(); render();
+            showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || 'Không thể hủy phiếu điều chuyển!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+        } finally {
+          btn.disabled = false;
         }
-      }
-      t.status = 'Đã hủy';
-      pushToBridge(); render();
-      showToast(`Đã hủy phiếu ${t.id} và hoàn kho ${branchCode(t.from)}!`, 'warning');
+      })());
     };
   });
 
@@ -3665,7 +4899,7 @@ function bindViewEvents() {
         if (idx !== -1) {
           PRODUCTS.splice(idx, 1);
           delete INVENTORY[sku];
-          pushToBridge(null, sku);
+          pushToBridge(null, sku, { scope: 'products' });
           render();
           showToast(`Đã xóa bản ghi ${sku} khỏi bảng SanPham.`);
         }
@@ -3682,25 +4916,52 @@ function bindViewEvents() {
   document.querySelectorAll('.quick-confirm-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('cancel-order')) { showToast('Không có quyền xác nhận đơn hàng!', 'error'); return; }
-      advanceOrderStatus(btn.dataset.oid, 'Đang giao 2h');
-      render();
-      showToast(`Đã xác nhận đơn ${btn.dataset.oid} — chuyển sang Đang giao 2h!`);
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await advanceOrderStatus(btn.dataset.oid, 'Đang giao 2h');
+          if (ok) {
+            render();
+            showToast(`Đã xác nhận đơn ${btn.dataset.oid} — chuyển sang Đang giao 2h!`);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.quick-complete-btn').forEach(btn => {
     btn.onclick = () => {
       if (!canPerform('cancel-order')) { showToast('Không có quyền hoàn tất đơn hàng!', 'error'); return; }
-      advanceOrderStatus(btn.dataset.oid, 'Hoàn thành');
-      render();
-      showToast(`Đã hoàn tất đơn hàng ${btn.dataset.oid}!`);
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await advanceOrderStatus(btn.dataset.oid, 'Hoàn thành');
+          if (ok) {
+            render();
+            showToast(`Đã hoàn tất đơn hàng ${btn.dataset.oid}!`);
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.cancel-order-btn').forEach(btn => {
     btn.onclick = () => {
       const oid = btn.dataset.oid;
-      cancelOrder(oid);
-      render();
-      showToast(`Đã hủy đơn ${oid} và hoàn trả tồn kho chi nhánh!`, 'warning');
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const ok = await cancelOrder(oid);
+          if (ok) {
+            render();
+            showToast(`Đã hủy đơn ${oid} và hoàn trả tồn kho chi nhánh!`, 'warning');
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      })());
     };
   });
   document.querySelectorAll('.view-order-btn').forEach(btn => {
@@ -3774,8 +5035,8 @@ function bindViewEvents() {
       state.tplDraft.image = uploaded.urls[0];
       render();
       showToast(uploaded.dedupCount > 0
-        ? `Đã tải lên ${uploaded.urls.length} ảnh (chống trùng lặp SHA-256: ${uploaded.dedupCount} ảnh tái dùng trên MinIO)!`
-        : `Đã lưu ${uploaded.urls.length} ảnh lên MinIO S3!`);
+        ? `Đã tải lên ${uploaded.urls.length} ảnh (${uploaded.dedupCount} ảnh trùng đã được tái sử dụng)!`
+        : `Đã lưu ${uploaded.urls.length} ảnh cho cấu hình PC mẫu!`);
     };
     const tplUploadInp = document.getElementById('tpl-upload-input');
     if (tplUploadInp) tplUploadInp.onchange = (e) => handleTplFiles(e.target.files);
@@ -3892,73 +5153,108 @@ function bindViewEvents() {
       const cpuL = d.cpu.toLowerCase();
       const pcCat = (cpuL.includes('ryzen') || cpuL.includes('amd') || /^r[579]\b/i.test(d.cpu)) ? 'ryzen'
         : (cpuL.includes('i7') || cpuL.includes('i9') || cpuL.includes('ultra')) ? 'i7' : 'i5';
+      const editingSku = state.editingTplSku;
+      const extraUnits = editingSku ? Math.max(0, parseInt(d.extraQty, 10) || 0) : Math.max(1, parseInt(d.buildQty, 10) || 1);
+      const gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
+      const submitBtn = document.getElementById('tpl-publish-btn');
+      if (submitBtn) submitBtn.disabled = true;
 
-      if (state.editingTplSku) {
-        const existing = findProduct(state.editingTplSku);
-        if (existing) {
-          const extraUnits = Math.max(0, parseInt(d.extraQty, 10) || 0);
-          if (extraUnits > 0) {
-            const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
-            if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
-            if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HN01: 0 };
-            INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi('/api/pc-templates/build', {
+            method: 'POST',
+            body: JSON.stringify({
+              sku: editingSku || null,
+              name: d.name,
+              segment: d.segment,
+              pcCat,
+              price: d.price,
+              oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
+              image: d.image,
+              gallery,
+              chipSpecs: [d.cpu, d.vga, d.ram, d.ssd],
+              branch: brId,
+              buildQty: extraUnits,
+              bom
+            })
+          });
+
+          if (res.offline) {
+            if (editingSku) {
+              const existing = findProduct(editingSku);
+              if (existing) {
+                if (extraUnits > 0) {
+                  const checkBom = deductBomInventory(bom.length ? bom : existing.bom, brId, extraUnits);
+                  if (!checkBom.ok) { showToast(checkBom.message, 'error'); return; }
+                  if (!INVENTORY[existing.sku]) INVENTORY[existing.sku] = { HCM01: 0, HN01: 0 };
+                  INVENTORY[existing.sku][brId] = (INVENTORY[existing.sku][brId] || 0) + extraUnits;
+                }
+                existing.name = d.name;
+                existing.segment = d.segment;
+                existing.pcCat = pcCat;
+                existing.price = d.price;
+                existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
+                existing.image = d.image;
+                existing.gallery = gallery;
+                existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
+                if (bom.length) existing.bom = bom;
+                existing.assemblyBranch = brId;
+                state.editingTplSku = null;
+                state.tplDraft.extraQty = 0;
+                pushToBridge();
+                render();
+                showToast(extraUnits > 0
+                  ? `Đã lắp thêm ${extraUnits} bộ ${editingSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
+                  : `Đã cập nhật cấu hình ${editingSku} lên Storefront!`);
+                return;
+              }
+              state.editingTplSku = null;
+            }
+            const resBom = deductBomInventory(bom, brId, extraUnits);
+            if (!resBom.ok) {
+              showToast(resBom.message, 'error');
+              return;
+            }
+            let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+            while (findProduct(sku)) sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
+            const prod = {
+              sku, name: d.name, category: 'PC Gaming', segment: d.segment, section: 'pc', pcCat,
+              brand: 'TechToYou', price: d.price, oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
+              warranty: 36, minStock: 3, image: d.image, gallery,
+              chipSpecs: [d.cpu, d.vga, d.ram, d.ssd], bom, assemblyBranch: brId
+            };
+            PRODUCTS.unshift(prod);
+            INVENTORY[sku] = { HCM01: 0, HN01: 0 };
+            INVENTORY[sku][brId] = extraUnits;
+            pushToBridge(prod);
+            render();
+            showToast(`Đã lắp ${extraUnits} bộ ${d.name} (${sku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+            return;
           }
-          existing.name = d.name;
-          existing.segment = d.segment;
-          existing.pcCat = pcCat;
-          existing.price = d.price;
-          existing.oldPrice = d.oldPrice > d.price ? d.oldPrice : null;
-          existing.image = d.image;
-          existing.gallery = Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image];
-          existing.chipSpecs = [d.cpu, d.vga, d.ram, d.ssd];
-          if (bom.length) existing.bom = bom;
-          existing.assemblyBranch = brId;
-          const editSku = state.editingTplSku;
+
+          if (!res.ok) {
+            showToast(res.error || 'Không thể đăng cấu hình PC mẫu!', 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+
+          const savedSku = res.data.product.sku;
           state.editingTplSku = null;
           state.tplDraft.extraQty = 0;
-          pushToBridge();
+          await refreshAdminStateFromBackend();
           render();
-          showToast(extraUnits > 0
-            ? `Đã lắp thêm ${extraUnits} bộ ${editSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
-            : `Đã cập nhật cấu hình ${editSku} lên Storefront!`);
-          return;
+          if (editingSku) {
+            showToast(extraUnits > 0
+              ? `Đã lắp thêm ${extraUnits} bộ ${savedSku} (trừ linh kiện kho ${branchCode(brId)}) & cập nhật Storefront!`
+              : `Đã cập nhật cấu hình ${savedSku} lên Storefront!`);
+          } else {
+            showToast(`Đã lắp ${extraUnits} bộ ${d.name} (${savedSku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-        state.editingTplSku = null;
-      }
-
-      const buildQty = Math.max(1, parseInt(d.buildQty, 10) || 1);
-      const resBom = deductBomInventory(bom, brId, buildQty);
-      if (!resBom.ok) {
-        showToast(resBom.message, 'error');
-        return;
-      }
-
-      let sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
-      while (findProduct(sku)) sku = 'TTY-PC-' + Math.floor(1000 + Math.random() * 9000);
-      const prod = {
-        sku,
-        name: d.name,
-        category: 'PC Gaming',
-        segment: d.segment,
-        section: 'pc',
-        pcCat,
-        brand: 'TechToYou',
-        price: d.price,
-        oldPrice: d.oldPrice > d.price ? d.oldPrice : null,
-        warranty: 36,
-        minStock: 3,
-        image: d.image,
-        gallery: Array.isArray(d.images) && d.images.length ? [...d.images] : [d.image],
-        chipSpecs: [d.cpu, d.vga, d.ram, d.ssd],
-        bom,
-        assemblyBranch: brId
-      };
-      PRODUCTS.unshift(prod);
-      INVENTORY[sku] = { HCM01: 0, HN01: 0 };
-      INVENTORY[sku][brId] = buildQty;
-      pushToBridge(prod);
-      render();
-      showToast(`Đã lắp ${buildQty} bộ ${d.name} (${sku}) tại ${branchCode(brId)} — đã trừ ${bom.length} loại linh kiện tương ứng & đăng lên Storefront!`);
+      })());
     };
   }
   document.querySelectorAll('.edit-tpl-btn').forEach(btn => {
@@ -3995,54 +5291,59 @@ function bindViewEvents() {
   document.querySelectorAll('.del-tpl-btn').forEach(btn => {
     btn.onclick = () => {
       const sku = btn.dataset.delTpl;
-      const refs = getProductRefs(sku);
-      if (refs.length > 0) {
-        showToast(`Không thể gỡ ${sku} vì đang nằm trong ${refs.join(', ')}!`, 'error');
-        return;
-      }
-      const idx = PRODUCTS.findIndex(p => p.sku === sku);
-      if (idx !== -1) {
-        const prod = PRODUCTS[idx];
-        // Restore unsold BOM components back into branch inventory when unpublishing
-        if (Array.isArray(prod.bom) && INVENTORY[sku]) {
-          BRANCHES.forEach(b => {
-            const rem = INVENTORY[sku][b.id] || 0;
-            if (rem > 0) {
-              prod.bom.forEach(it => {
-                if (it.sku && INVENTORY[it.sku]) {
-                  INVENTORY[it.sku][b.id] = (INVENTORY[it.sku][b.id] || 0) + rem * Math.max(1, Number(it.qty) || 1);
-                }
-              });
+      btn.disabled = true;
+      trackPendingOp((async () => {
+        try {
+          const res = await callBackendApi(`/api/pc-templates/${encodeURIComponent(sku)}/unpublish`, { method: 'POST' });
+          if (res.offline) {
+            const refs = getProductRefs(sku);
+            if (refs.length > 0) {
+              showToast(`Không thể gỡ ${sku} vì đang nằm trong ${refs.join(', ')}!`, 'error');
+              return;
             }
-          });
+            const idx = PRODUCTS.findIndex(p => p.sku === sku);
+            if (idx !== -1) {
+              const prod = PRODUCTS[idx];
+              if (Array.isArray(prod.bom) && INVENTORY[sku]) {
+                BRANCHES.forEach(b => {
+                  const rem = INVENTORY[sku][b.id] || 0;
+                  if (rem > 0) {
+                    prod.bom.forEach(it => {
+                      if (it.sku && INVENTORY[it.sku]) {
+                        INVENTORY[it.sku][b.id] = (INVENTORY[it.sku][b.id] || 0) + rem * Math.max(1, Number(it.qty) || 1);
+                      }
+                    });
+                  }
+                });
+              }
+              PRODUCTS.splice(idx, 1);
+              delete INVENTORY[sku];
+              if (state.editingTplSku === sku) state.editingTplSku = null;
+              pushToBridge(null, sku);
+              render();
+              showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
+            }
+            return;
+          }
+          if (!res.ok) {
+            showToast(res.error || `Không thể gỡ cấu hình ${sku}!`, 'error');
+            await refreshAdminStateFromBackend();
+            render();
+            return;
+          }
+          if (state.editingTplSku === sku) state.editingTplSku = null;
+          await refreshAdminStateFromBackend();
+          render();
+          showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
+        } finally {
+          btn.disabled = false;
         }
-        PRODUCTS.splice(idx, 1);
-        delete INVENTORY[sku];
-        if (state.editingTplSku === sku) state.editingTplSku = null;
-        pushToBridge(null, sku);
-        render();
-        showToast(`Đã gỡ cấu hình PC ${sku} & hoàn trả linh kiện chưa bán về kho.`);
-      }
+      })());
     };
   });
 
-  const setPreviewRole = (role) => {
-    if (state.activeRole !== 'admin') {
-      if (role === 'admin') { openAdminAuthModal(); return; }
-      showToast('Chỉ Quản trị viên được chuyển đổi vai trò!', 'error');
-      return;
-    }
-    state.activeRole = role;
-    pushToBridge();
-    render();
-    showToast(`Đang xem giao diện vai trò: ${ROLE_LABELS[role]}`);
-  };
-  document.querySelectorAll('.role-switch-btn').forEach(btn => {
-    btn.onclick = () => setPreviewRole(btn.dataset.roleSwitch);
-  });
-  document.querySelectorAll('[data-role-card]').forEach(card => {
-    card.onclick = () => setPreviewRole(card.dataset.roleCard);
-  });
+  const rbacSwitchBtn = document.getElementById('rbac-switch-account-btn');
+  if (rbacSwitchBtn) rbacSwitchBtn.onclick = openAdminAuthModal;
   document.querySelectorAll('.perm-toggle').forEach(chk => {
     chk.onchange = () => {
       if (state.activeRole !== 'admin') {
@@ -4053,7 +5354,7 @@ function bindViewEvents() {
       const perm = RBAC_PERMS.find(p => p.id === chk.dataset.pid);
       if (perm) {
         perm[chk.dataset.role] = chk.checked;
-        pushToBridge();
+        pushToBridge(null, null, { scope: 'rbac' });
         render();
         showToast(`Đã cập nhật quyền "${perm.title}" cho ${ROLE_LABELS[chk.dataset.role]}`);
       }
@@ -4069,7 +5370,7 @@ function bindViewEvents() {
       const st = findStaff(sel.dataset.sid);
       if (st) {
         st.rbacRole = sel.value;
-        pushToBridge();
+        pushToBridge(null, null, { scope: 'staff' });
         render();
         showToast(`Đã đổi vai trò ${st.name} sang ${ROLE_LABELS[sel.value]}`);
       }
@@ -4096,7 +5397,7 @@ function bindViewEvents() {
       }
       openConfirmModal('Xóa khách hàng', `Xóa khách hàng <strong>${escHtml(cid)}</strong>?`, () => {
         const idx = CUSTOMERS.findIndex(c => c.id === cid);
-        if (idx !== -1) { CUSTOMERS.splice(idx, 1); pushToBridge(); render(); showToast(`Đã xóa khách hàng ${cid}`); }
+        if (idx !== -1) { CUSTOMERS.splice(idx, 1); pushToBridge(null, null, { scope: 'customers', allowCustomerDelete: true }); render(); showToast(`Đã xóa khách hàng ${cid}`); }
       });
     };
   });
@@ -4117,7 +5418,7 @@ function bindViewEvents() {
       }
       openConfirmModal('Xóa nhà cung cấp', `Xóa nhà cung cấp <strong>${escHtml(sid)}</strong>?`, () => {
         const idx = SUPPLIERS.findIndex(s => s.id === sid);
-        if (idx !== -1) { SUPPLIERS.splice(idx, 1); pushToBridge(); render(); showToast(`Đã xóa Nhà cung cấp ${sid}`); }
+        if (idx !== -1) { SUPPLIERS.splice(idx, 1); pushToBridge(null, null, { scope: 'suppliers' }); render(); showToast(`Đã xóa Nhà cung cấp ${sid}`); }
       });
     };
   });
@@ -4138,7 +5439,7 @@ function bindViewEvents() {
       const sid = btn.dataset.delStaff;
       openConfirmModal('Xóa nhân sự', `Xóa nhân sự <strong>${escHtml(sid)}</strong> khỏi chi nhánh?`, () => {
         const idx = STAFF.findIndex(s => s.id === sid);
-        if (idx !== -1) { STAFF.splice(idx, 1); pushToBridge(); render(); showToast(`Đã xóa nhân sự ${sid}`); }
+        if (idx !== -1) { STAFF.splice(idx, 1); pushToBridge(null, null, { scope: 'staff' }); render(); showToast(`Đã xóa nhân sự ${sid}`); }
       });
     };
   });
@@ -4146,6 +5447,40 @@ function bindViewEvents() {
   bindSearch('rma-search', 'searchWarranty');
   const newRmaBtn = document.getElementById('new-rma-btn');
   if (newRmaBtn) newRmaBtn.onclick = openNewRMAModal;
+  document.querySelectorAll('.open-rma-photos-btn').forEach(btn => {
+    btn.onclick = () => openWarrantyPhotosModal(btn.dataset.wid);
+  });
+  const syncAdminPhotosBtn = document.getElementById('admin-sync-warr-photos-btn');
+  if (syncAdminPhotosBtn) syncAdminPhotosBtn.onclick = () => syncAdminWarrantyPhotoQueue({ manual: true });
+  const clearAdminPhotosBtn = document.getElementById('admin-clear-synced-warr-photos-btn');
+  if (clearAdminPhotosBtn) {
+    clearAdminPhotosBtn.onclick = async () => {
+      const oq = window.TechToYouOfflineQueue;
+      if (!oq) return;
+      const n = await oq.clearSyncedWarrantyPhotos(state.branch === 'ALL' ? '' : state.branch);
+      await refreshAdminWarrantyPhotoQueue();
+      render();
+      if (n > 0) showToast(`Đã dọn ${n} ảnh đã gửi xong.`);
+    };
+  }
+  document.querySelectorAll('.admin-retry-warr-photo-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const oq = window.TechToYouOfflineQueue;
+      if (!oq) return;
+      await oq.updateWarrantyPhoto(btn.dataset.pid, { status: 'pending', lastError: '' });
+      await refreshAdminWarrantyPhotoQueue();
+      await syncAdminWarrantyPhotoQueue({ manual: true });
+    };
+  });
+  document.querySelectorAll('.admin-del-warr-photo-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const oq = window.TechToYouOfflineQueue;
+      if (!oq) return;
+      await oq.deleteWarrantyPhoto(btn.dataset.pid);
+      await refreshAdminWarrantyPhotoQueue();
+      render();
+    };
+  });
   document.querySelectorAll('.rma-status-sel').forEach(sel => {
     sel.onchange = () => {
       const w = WARRANTIES.find(x => x.id === sel.dataset.rmaId);
@@ -4155,7 +5490,7 @@ function bindViewEvents() {
       if (realSerial) {
         realSerial.status = (sel.value === 'Đã trả khách' || sel.value === 'Đã đổi mới') ? 'DaBan' : 'BaoHanh';
       }
-      pushToBridge();
+      pushToBridge(null, null, { scope: 'warranties' });
       render();
       showToast(`Đã cập nhật tiến độ ${w.id} → ${sel.value}`);
     };
@@ -4166,7 +5501,7 @@ function bindViewEvents() {
       const wid = btn.dataset.delRma;
       openConfirmModal('Xóa phiếu bảo hành', `Xóa phiếu RMA <strong>${escHtml(wid)}</strong>?`, () => {
         const idx = WARRANTIES.findIndex(w => w.id === wid);
-        if (idx !== -1) { WARRANTIES.splice(idx, 1); pushToBridge(); render(); showToast(`Đã xóa phiếu ${wid}`); }
+        if (idx !== -1) { WARRANTIES.splice(idx, 1); pushToBridge(null, null, { scope: 'warranties' }); render(); showToast(`Đã xóa phiếu ${wid}`); }
       });
     };
   });
@@ -4191,9 +5526,10 @@ function bindViewEvents() {
       try {
         const r = await fetch('/api/cluster/query-demo', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ mode, branch_id: branchId })
         });
+        if (r.status === 401) { handleAdminUnauthorized(''); return; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         state.clusterDemoResult = await r.json();
         render();
@@ -4212,9 +5548,10 @@ function bindViewEvents() {
       try {
         const r = await fetch('/api/cluster/run-routine', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ routine, branch_id: branchId })
         });
+        if (r.status === 401) { handleAdminUnauthorized(''); return; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         state.clusterRoutineResult = await r.json();
         await refreshClusterStatus();
@@ -4261,11 +5598,15 @@ function bindViewEvents() {
     reconcileBtn.onclick = async () => {
       reconcileBtn.disabled = true;
       try {
-        const r = await fetch('/api/media/reconcile', { method: 'POST' });
+        const r = await fetch('/api/media/reconcile', {
+          method: 'POST',
+          headers: adminAuthHeaders()
+        });
+        if (r.status === 401) { handleAdminUnauthorized(''); return; }
         state.clusterReconcileResult = await r.json();
         await refreshClusterStatus();
         render();
-        showToast('Đã đối soát media_registry, media_links, MongoDB & MinIO thành công!');
+        showToast('Đã đối soát ảnh thành công!');
       } catch (err) {
         showToast('Lỗi đối soát ảnh: ' + (err.message || err), 'error');
       } finally {
@@ -4320,8 +5661,13 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     state.tab = targetTab;
     toggleSidebar(false);
     render();
-    if (targetTab === 'warranty' && state.warrantyLogResults === null) {
-      runScopedUnifiedSearch('warranty');
+    if (targetTab === 'warranty') {
+      refreshAdminWarrantyPhotoQueue().then(() => {
+        if (state.tab === 'warranty') render();
+      });
+      if (state.warrantyLogResults === null) {
+        runScopedUnifiedSearch('warranty');
+      }
     } else if (targetTab === 'orders' && state.orderLogResults === null) {
       runScopedUnifiedSearch('order');
     } else if (targetTab === 'cluster') {
@@ -4334,7 +5680,7 @@ const dbPillEl = document.getElementById('db-status-pill');
 if (dbPillEl) {
   dbPillEl.onclick = () => {
     if (!isTabAllowed('cluster', state.activeRole)) {
-      showToast('Chỉ Quản trị viên mới xem được giám sát cụm 3 nodes PostgreSQL!', 'warning');
+      showToast('Chỉ Quản trị viên mới xem được mục giám sát hệ thống!', 'warning');
       return;
     }
     state.tab = 'cluster';
@@ -4362,7 +5708,16 @@ if (switchAdminBtn) {
   switchAdminBtn.onclick = openAdminAuthModal;
 }
 
-document.getElementById('branch-select').onchange = (e) => { state.branch = e.target.value; render(); };
+document.getElementById('branch-select').onchange = (e) => {
+  const staffBranch = String(state.sessionStaff?.branch || 'ALL').toUpperCase();
+  if (staffBranch && staffBranch !== 'ALL') {
+    state.branch = staffBranch;
+    e.target.value = staffBranch;
+    return;
+  }
+  state.branch = e.target.value;
+  refreshAdminWarrantyPhotoQueue().then(() => render());
+};
 document.getElementById('open-transfer-btn').onclick = openTransferModal;
 document.getElementById('open-pos-btn').onclick = openPOSModal;
 document.getElementById('mobile-pos-btn').onclick = openPOSModal;
@@ -4379,9 +5734,154 @@ document.getElementById('theme-toggle-btn').onclick = () => {
   localStorage.setItem('techtoyou_theme', next);
 };
 
-syncFromStorefront();
-render();
-hydrateAdminFromBackend();
+async function logoutAdminSession() {
+  try {
+    await fetch('/api/admin/logout', {
+      method: 'POST',
+      headers: adminAuthHeaders()
+    });
+  } catch (_) {}
+  setStoredAdminToken('');
+  showAdminLoginScreen('Bạn đã đăng xuất khỏi hệ thống quản trị.');
+}
+
+const adminLogoutBtn = document.getElementById('admin-logout-btn');
+if (adminLogoutBtn) adminLogoutBtn.onclick = logoutAdminSession;
+
+const toggleAdminPwBtn = document.getElementById('toggle-admin-login-password');
+if (toggleAdminPwBtn) {
+  toggleAdminPwBtn.onclick = () => {
+    const pwEl = document.getElementById('admin-login-password');
+    const icEl = document.getElementById('toggle-admin-login-password-icon');
+    if (!pwEl) return;
+    const isHidden = pwEl.type === 'password';
+    pwEl.type = isHidden ? 'text' : 'password';
+    if (icEl) icEl.textContent = isHidden ? 'visibility_off' : 'visibility';
+  };
+}
+
+async function checkAdminBackendHealth() {
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    setAdminLoginConn(res.ok);
+    return res.ok;
+  } catch (_) {
+    setAdminLoginConn(false);
+    return false;
+  }
+}
+
+const adminRetryBtn = document.getElementById('admin-login-retry-btn');
+if (adminRetryBtn) adminRetryBtn.onclick = checkAdminBackendHealth;
+
+const adminLoginForm = document.getElementById('admin-login-form');
+if (adminLoginForm) {
+  adminLoginForm.onsubmit = async (e) => {
+    e.preventDefault();
+    if (state.loginBusy) return;
+    const identifier = (document.getElementById('admin-login-identifier')?.value || '').trim();
+    const password = (document.getElementById('admin-login-password')?.value || '').trim();
+    setAdminLoginError('');
+    setAdminLoginNotice('');
+    if (!identifier || !password) {
+      setAdminLoginError('Vui lòng nhập đầy đủ tài khoản và mật khẩu.');
+      return;
+    }
+    setAdminLoginLoading(true);
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password })
+      });
+      setAdminLoginConn(true);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.staff) {
+        const fallback = res.status === 429
+          ? 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.'
+          : 'Thông tin đăng nhập không đúng. Vui lòng kiểm tra lại.';
+        setAdminLoginError(sanitizeAdminError(data.detail, fallback));
+        return;
+      }
+      setStoredAdminToken(data.token || '');
+      state.signedIn = true;
+      state.sessionStaff = data.staff;
+      state.serverPermissions = data.permissions || {};
+      state.activeRole = data.staff.rbacRole || 'sales';
+      state.branch = data.staff.branch && data.staff.branch !== 'ALL' ? data.staff.branch : 'ALL';
+      state.tab = isTabAllowed('overview', state.activeRole)
+        ? 'overview'
+        : (RBAC_PERMS.find(p => isTabAllowed(p.tab, state.activeRole))?.tab || 'inventory');
+      const hydrated = await hydrateAdminFromBackend();
+      showAdminWorkspace();
+      if (hydrated) {
+        showToast(`Xin chào ${data.staff.name}!`);
+      }
+    } catch (_) {
+      setAdminLoginConn(false);
+      setAdminLoginError('Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối và thử lại.');
+    } finally {
+      setAdminLoginLoading(false);
+    }
+  };
+}
+
+async function bootstrapAdminAuth() {
+  state.adminToken = getStoredAdminToken();
+  setAdminLoginChecking(true);
+  const okHealth = await checkAdminBackendHealth();
+  if (!okHealth) {
+    showAdminLoginScreen('');
+    setAdminLoginConn(false);
+    return;
+  }
+  try {
+    const res = await fetch('/api/admin/me', {
+      cache: 'no-store',
+      headers: adminAuthHeaders()
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data && data.ok && data.staff) {
+        state.signedIn = true;
+        state.sessionStaff = data.staff;
+        state.serverPermissions = data.permissions || {};
+        state.activeRole = data.staff.rbacRole || 'sales';
+        state.branch = data.staff.branch && data.staff.branch !== 'ALL' ? data.staff.branch : 'ALL';
+        showAdminWorkspace();
+        await hydrateAdminFromBackend();
+        return;
+      }
+    }
+  } catch (_) {}
+  setStoredAdminToken('');
+  showAdminLoginScreen('');
+}
+
+bootstrapAdminAuth();
+
+if (window.TechToYouOfflineQueue) {
+  window.TechToYouOfflineQueue.subscribe(async () => {
+    if (!state.signedIn) return;
+    await refreshAdminWarrantyPhotoQueue();
+    if (state.tab === 'warranty') render();
+    if (state.warrantyPhotoModalId && !document.getElementById('modal-root')?.classList.contains('hidden')) {
+      openWarrantyPhotosModal(state.warrantyPhotoModalId);
+    }
+  });
+}
+
+window.addEventListener('online', () => {
+  if (state.signedIn) {
+    syncAdminWarrantyPhotoQueue({ manual: false });
+  }
+});
+
+setInterval(() => {
+  if (!document.hidden && state.signedIn && state.queuedWarrantyPhotos.some(p => p.status === 'pending')) {
+    syncAdminWarrantyPhotoQueue({ manual: false });
+  }
+}, 15000);
 
 /* ---- UX: searchable combobox (type-to-filter dropdown) for long <select data-search> lists ---- */
 (function () {

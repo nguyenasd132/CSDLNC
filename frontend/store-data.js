@@ -409,12 +409,6 @@ const DEFAULT_INVENTORY = {
   'COOL-DC-LS720':  { HCM01: 10, HN01: 8 }
 };
 
-const DEFAULT_CUSTOMERS = [
-  { id: 'KH-001', name: 'Lê Minh Quân', phone: '0908 412 889', email: 'quan.le@gmail.com', address: '42 Pasteur, Q.1, TP.HCM', tier: 'Vàng' },
-  { id: 'KH-002', name: 'Phạm Đức Mạnh', phone: '0912 773 204', email: 'manh.pham@outlook.com', address: '18 Trần Thái Tông, Cầu Giấy, Hà Nội', tier: 'Bạc' },
-  { id: 'KH-004', name: 'Hoàng Thảo Vy', phone: '0987 601 334', email: 'thaovy.hoang@gmail.com', address: '65 Bạch Mai, Hai Bà Trưng, Hà Nội', tier: 'Thành viên' }
-];
-
 const DEFAULT_CART = [
   { sku: 'TTY-PC-7800X3D', name: 'PC TechToYou Ryzen 7 7800X3D / RTX 5070 12GB GDDR7', price: 48680000, image: 'assets/products/PC-WHITE.jpg', qty: 1 },
   { sku: 'RAM-COR32D5', name: 'Corsair Vengeance RGB 32GB (2x16GB) DDR5 6000MHz', price: 3290000, image: 'assets/products/RAM-COR32D5.webp', qty: 1 }
@@ -480,115 +474,185 @@ const BUILD_PRESETS = {
 };
 
 const STORAGE_KEY = 'techcore_web_bridge_v1';
+const CUSTOMER_TOKEN_KEY = 'techtoyou_customer_token_v1';
+const CUSTOMER_PROFILE_KEY = 'techtoyou_customer_profile_v1';
+
+// Scrub legacy sensitive keys stored by older builds (customer accounts, staff passwords, PII dumps)
+(function scrubLegacyStorefrontStorage() {
+  try {
+    ['techtoyou_accounts', 'techcore_staff_accounts', 'techtoyou_session'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch (_) {}
+    });
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const sanitized = {
+          cart: Array.isArray(parsed.cart) ? parsed.cart : structuredClone(DEFAULT_CART),
+          branch: parsed.branch || 'HCM01',
+          promoCode: parsed.promoCode !== undefined ? parsed.promoCode : 'TECHTOYOU500',
+          savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : []
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+      }
+    }
+  } catch (_) {}
+})();
+
+let _remoteStorefrontState = {
+  inventory: structuredClone(DEFAULT_INVENTORY),
+  customProducts: [],
+  deletedSkus: [],
+  productMedia: {},
+  productEdits: {}
+};
 
 function loadBridge() {
+  let localPrefs = {
+    cart: structuredClone(DEFAULT_CART),
+    branch: 'HCM01',
+    promoCode: 'TECHTOYOU500',
+    savedBuilds: []
+  };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        inventory: { ...structuredClone(DEFAULT_INVENTORY), ...(parsed.inventory || {}) },
-        customers: Array.isArray(parsed.customers) ? parsed.customers : structuredClone(DEFAULT_CUSTOMERS),
-        webOrders: Array.isArray(parsed.webOrders) ? parsed.webOrders : [],
+      localPrefs = {
         cart: Array.isArray(parsed.cart) ? parsed.cart : structuredClone(DEFAULT_CART),
         branch: parsed.branch || 'HCM01',
         promoCode: parsed.promoCode !== undefined ? parsed.promoCode : 'TECHTOYOU500',
-        savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : [],
-        customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
-        deletedSkus: Array.isArray(parsed.deletedSkus) ? parsed.deletedSkus : [],
-        productMedia: parsed.productMedia && typeof parsed.productMedia === 'object' ? parsed.productMedia : {},
-        productEdits: parsed.productEdits && typeof parsed.productEdits === 'object' ? parsed.productEdits : {},
-        orderBuildPhotos: parsed.orderBuildPhotos && typeof parsed.orderBuildPhotos === 'object' ? parsed.orderBuildPhotos : {}
+        savedBuilds: Array.isArray(parsed.savedBuilds) ? parsed.savedBuilds : []
       };
     }
   } catch (_) {}
   return {
-    inventory: structuredClone(DEFAULT_INVENTORY),
-    customers: structuredClone(DEFAULT_CUSTOMERS),
-    webOrders: [],
-    cart: structuredClone(DEFAULT_CART),
-    branch: 'HCM01',
-    promoCode: 'TECHTOYOU500',
-    savedBuilds: [],
-    customProducts: [],
-    deletedSkus: [],
-    productMedia: {},
-    productEdits: {},
-    orderBuildPhotos: {}
+    inventory: { ...structuredClone(DEFAULT_INVENTORY), ...(_remoteStorefrontState.inventory || {}) },
+    cart: localPrefs.cart,
+    branch: localPrefs.branch,
+    promoCode: localPrefs.promoCode,
+    savedBuilds: localPrefs.savedBuilds,
+    customProducts: Array.isArray(_remoteStorefrontState.customProducts) ? _remoteStorefrontState.customProducts : [],
+    deletedSkus: Array.isArray(_remoteStorefrontState.deletedSkus) ? _remoteStorefrontState.deletedSkus : [],
+    productMedia: _remoteStorefrontState.productMedia || {},
+    productEdits: _remoteStorefrontState.productEdits || {}
   };
 }
 
 const _storeHydrateListeners = [];
-let _storeSyncChain = Promise.resolve();
 window.__techcoreBackendOnline = false;
+
+function genStoreRequestId(prefix = 'web') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function trackStorePendingOp(promise) {
+  const prev = window.__techcorePendingSync || Promise.resolve();
+  window.__techcorePendingSync = Promise.allSettled([prev, promise]);
+  return promise;
+}
+
+function getStoredCustomerToken() {
+  try { return sessionStorage.getItem(CUSTOMER_TOKEN_KEY) || ''; } catch (_) { return ''; }
+}
+
+function customerAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  const tok = getStoredCustomerToken();
+  if (tok) headers['X-Customer-Token'] = tok;
+  return headers;
+}
+
+function setCustomerSession(token, customer) {
+  try {
+    if (token) sessionStorage.setItem(CUSTOMER_TOKEN_KEY, String(token));
+    if (customer && customer.id) {
+      const safe = {
+        id: customer.id,
+        name: customer.name || '',
+        phone: customer.phone || '',
+        email: customer.email || '',
+        province: customer.province || '',
+        address: customer.address || '',
+        tier: customer.tier || 'Thành viên'
+      };
+      sessionStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(safe));
+    }
+  } catch (_) {}
+}
+
+function clearCustomerSession() {
+  try {
+    sessionStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    sessionStorage.removeItem(CUSTOMER_PROFILE_KEY);
+  } catch (_) {}
+}
+
+async function callStoreBackendApi(url, options = {}) {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
+    return { offline: true };
+  }
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+    });
+    window.__techcoreBackendOnline = true;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: (Array.isArray(data.detail) ? 'Dữ liệu gửi lên không hợp lệ.' : data.detail) || data.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.'
+      };
+    }
+    return { ok: true, data };
+  } catch (_) {
+    if (!window.__techcoreBackendOnline) {
+      return { offline: true };
+    }
+    return { ok: false, status: 0, error: 'Không kết nối được tới máy chủ. Đơn hàng chưa được tạo!' };
+  }
+}
 
 function onBridgeHydrated(fn) {
   if (typeof fn === 'function') _storeHydrateListeners.push(fn);
 }
 
-function syncStoreToBackend(snapshot) {
-  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
-    return Promise.resolve();
-  }
-  const payload = {
-    inventory: snapshot.inventory,
-    customers: snapshot.customers,
-    webOrders: snapshot.webOrders,
-    customProducts: snapshot.customProducts,
-    deletedSkus: snapshot.deletedSkus,
-    productMedia: snapshot.productMedia,
-    productEdits: snapshot.productEdits,
-    orderBuildPhotos: snapshot.orderBuildPhotos
-  };
-  _storeSyncChain = _storeSyncChain.then(() =>
-    fetch('/api/bridge/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(r => { if (r.ok) window.__techcoreBackendOnline = true; }).catch(() => {})
-  );
-  window.__techcorePendingSync = _storeSyncChain;
-  return _storeSyncChain;
-}
-
-function saveBridge(data, options = {}) {
+function saveBridge(data) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const existing = raw ? JSON.parse(raw) : {};
-    const merged = { ...existing, ...data };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-    if (!options.skipRemote) {
-      syncStoreToBackend(merged);
-    }
+    const current = loadBridge();
+    const safeLocal = {
+      cart: Array.isArray(data && data.cart) ? data.cart : current.cart,
+      branch: (data && data.branch) ? data.branch : current.branch,
+      promoCode: (data && data.promoCode !== undefined) ? data.promoCode : current.promoCode,
+      savedBuilds: Array.isArray(data && data.savedBuilds) ? data.savedBuilds : current.savedBuilds
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(safeLocal));
   } catch (_) {}
+  return Promise.resolve();
 }
 
 function hydrateStoreFromBackend(forceRefresh = false) {
   if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) {
     return Promise.resolve(false);
   }
-  const run = () => fetch('/api/bridge/state', { cache: 'no-store' })
+  const run = () => fetch('/api/storefront/state', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(remote => {
       if (!remote || remote.clusterMode !== 'postgres_distributed') return false;
       window.__techcoreBackendOnline = true;
-      let sessId = null;
-      try { sessId = (JSON.parse(localStorage.getItem('techtoyou_session')) || {}).customerId || null; } catch (_) {}
-      const merged = {
-        ...bridge,
-        inventory: remote.inventory && Object.keys(remote.inventory).length ? remote.inventory : bridge.inventory,
-        customers: Array.isArray(remote.customers) && remote.customers.length
-          ? [...bridge.customers.filter(lc => !remote.customers.some(rc => rc.id === lc.id)), ...remote.customers.map(rc => (sessId && rc.id === sessId && bridge.customers.find(lc => lc.id === sessId)) || rc)]
-          : bridge.customers,
-        webOrders: Array.isArray(remote.webOrders) ? remote.webOrders : bridge.webOrders,
-        customProducts: Array.isArray(remote.customProducts) ? remote.customProducts : bridge.customProducts,
-        deletedSkus: Array.isArray(remote.deletedSkus) ? remote.deletedSkus : bridge.deletedSkus,
-        productMedia: remote.productMedia || bridge.productMedia,
-        productEdits: remote.productEdits || bridge.productEdits,
-        orderBuildPhotos: remote.orderBuildPhotos || bridge.orderBuildPhotos
+      _remoteStorefrontState = {
+        inventory: remote.inventory && Object.keys(remote.inventory).length ? remote.inventory : _remoteStorefrontState.inventory,
+        customProducts: Array.isArray(remote.customProducts) ? remote.customProducts : [],
+        deletedSkus: Array.isArray(remote.deletedSkus) ? remote.deletedSkus : [],
+        productMedia: remote.productMedia || {},
+        productEdits: remote.productEdits || {}
       };
-      bridge = merged;
-      saveBridge(merged, { skipRemote: true });
+      bridge = loadBridge();
       _storeHydrateListeners.forEach(fn => { try { fn(bridge); } catch (_) {} });
       return true;
     })
@@ -744,23 +808,46 @@ function closeStoreModal() {
 }
 
 function openTrackOrdersModal() {
-  bridge = loadBridge();
-  openStoreModal('Tra cứu đơn hàng trực tuyến', `
+  const cust = getSessionCustomer();
+  if (!cust) {
+    openStoreModal('Tra cứu đơn hàng của bạn', `
+      <div style="text-align:center;padding:18px 8px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <span class="material-symbols-outlined" style="font-size:40px;color:var(--primary);">lock</span>
+        <p class="muted" style="margin:0;">Vui lòng đăng nhập tài khoản để xem lịch sử đơn hàng và ảnh lắp ráp của bạn.</p>
+        <button id="track-login-btn" type="button" class="btn btn-primary">Đăng nhập ngay</button>
+      </div>
+    `);
+    const btn = document.getElementById('track-login-btn');
+    if (btn) btn.onclick = () => { closeStoreModal(); openAuthModal('login'); };
+    return;
+  }
+
+  openStoreModal('Tra cứu đơn hàng của bạn', `
     <div style="display:flex;gap:8px;">
-      <input id="track-input" type="text" class="text-input" placeholder="Nhập mã đơn (DH-WEB-...) hoặc SĐT..." />
+      <input id="track-input" type="text" class="text-input" placeholder="Nhập mã đơn (DH-WEB-...) hoặc tên sản phẩm..." />
       <button id="track-search-btn" type="button" class="btn btn-primary">Tra cứu</button>
     </div>
-    <div id="track-results" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;"></div>
+    <div id="track-results" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
+      <div class="muted text-center" style="padding:20px;">Đang tải danh sách đơn hàng của bạn...</div>
+    </div>
   `);
-  const run = () => {
-    const q = (document.getElementById('track-input').value || '').trim().toLowerCase().replace(/\s+/g, '');
-    const list = bridge.webOrders.filter(o => !q || o.id.toLowerCase().includes(q) || (o.phone || '').replace(/\s+/g, '').includes(q));
-    document.getElementById('track-results').innerHTML = list.length === 0
-      ? `<div class="muted text-center" style="padding:20px;">Chưa có đơn hàng Website nào khớp từ khóa. Hãy đặt thử một đơn từ Giỏ hàng!</div>`
+
+  let myOrders = [];
+  const renderList = () => {
+    const resEl = document.getElementById('track-results');
+    const inpEl = document.getElementById('track-input');
+    if (!resEl) return;
+    const q = (inpEl?.value || '').trim().toLowerCase().replace(/\s+/g, '');
+    const list = myOrders.filter(o => {
+      if (!q) return true;
+      const inId = String(o.id || '').toLowerCase().includes(q);
+      const inItems = (o.items || []).some(i => String(i.name || i.sku || '').toLowerCase().replace(/\s+/g, '').includes(q));
+      return inId || inItems;
+    });
+    resEl.innerHTML = list.length === 0
+      ? `<div class="muted text-center" style="padding:20px;">Chưa có đơn hàng nào khớp từ khóa.</div>`
       : list.map(o => {
-        const photos = (Array.isArray(o.buildPhotos) && o.buildPhotos.length)
-          ? o.buildPhotos
-          : ((bridge.orderBuildPhotos && bridge.orderBuildPhotos[o.id]) || []);
+        const photos = Array.isArray(o.buildPhotos) ? o.buildPhotos : [];
         const badgeCls = o.status === 'Hoàn thành' ? 'badge-success' : (o.status === 'Đã hủy' ? 'badge-error' : (o.status === 'Đang giao 2h' || o.status === 'Đang lắp ráp' ? 'badge-info' : 'badge-warning'));
         return `
         <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-low);display:flex;flex-direction:column;gap:6px;">
@@ -768,7 +855,7 @@ function openTrackOrdersModal() {
             <span class="mono fw-600" style="color:var(--tertiary);">${o.id}</span>
             <span class="badge ${badgeCls}">${o.status}</span>
           </div>
-          <div class="muted">${o.customerName} (${o.phone}) · ${o.address}</div>
+          <div class="muted">${o.customerName || cust.name} (${o.phone || cust.phone})${o.address ? ' · ' + o.address : ''}</div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span style="font-size:12px;">${(o.items || []).map(i => `${i.name} x${i.qty}`).join(', ')}</span>
             <span class="fw-600 tabular" style="color:var(--primary);">${fmtVND(o.total)}</span>
@@ -785,19 +872,18 @@ function openTrackOrdersModal() {
       `;
       }).join('');
   };
-  document.getElementById('track-search-btn').onclick = run;
-  document.getElementById('track-input').oninput = run;
-  run();
-  hydrateStoreFromBackend(true).then(ok => {
-    if (ok && document.getElementById('track-results')) run();
+
+  document.getElementById('track-search-btn').onclick = renderList;
+  document.getElementById('track-input').oninput = renderList;
+  storeFetchCustomerOrders().then(res => {
+    myOrders = (res && Array.isArray(res.orders)) ? res.orders : [];
+    renderList();
   });
 }
 
 /* ==========================================================================
-   Customer account session (demo auth stored in localStorage)
+   Customer account session (server-authenticated, sessionStorage + HttpOnly cookie)
    ========================================================================== */
-const SESSION_KEY = 'techtoyou_session';
-const ACCOUNTS_KEY = 'techtoyou_accounts';
 const TIER_ORDER = ['Thành viên', 'Bạc', 'Vàng', 'Kim Cương'];
 const TIER_MIN_SPEND = { 'Thành viên': 0, 'Bạc': 15000000, 'Vàng': 50000000, 'Kim Cương': 100000000 };
 
@@ -812,105 +898,111 @@ function calcTierBySpend(spend, currentTier) {
 }
 
 function normPhone(v) { return String(v || '').replace(/\D+/g, ''); }
-function pwHash(v) { try { return btoa(unescape(encodeURIComponent('tty$' + v))); } catch (_) { return String(v); } }
-function loadAccounts() { try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {}; } catch (_) { return {}; } }
-function saveAccounts(a) { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(a)); }
 
 function getSessionCustomer() {
   try {
-    const sess = JSON.parse(localStorage.getItem(SESSION_KEY));
-    if (!sess || !sess.customerId) return null;
-    const found = (bridge.customers || []).find(c => c.id === sess.customerId);
-    const cust = found ? { ...found } : (sess.customer ? { ...sess.customer } : null);
-    if (!cust) return null;
-    const effTier = calcTierBySpend(customerSpend(customerOrders(cust)), cust.tier);
-    if (effTier !== cust.tier) {
-      cust.tier = effTier;
-      if (found) found.tier = effTier;
-      sess.customer = cust;
-      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-    }
-    return found || cust;
+    const raw = sessionStorage.getItem(CUSTOMER_PROFILE_KEY);
+    if (!raw) return null;
+    const cust = JSON.parse(raw);
+    return (cust && cust.id) ? cust : null;
   } catch (_) { return null; }
 }
 
-function upsertCustomerInBridge(cust) {
+function upsertCustomerInBridge(cust, token = '') {
   if (!cust || !cust.id) return;
-  bridge = loadBridge();
-  const idx = bridge.customers.findIndex(c => c.id === cust.id);
-  if (idx >= 0) bridge.customers[idx] = { ...bridge.customers[idx], ...cust };
-  else bridge.customers.unshift(cust);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(bridge));
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
+  setCustomerSession(token || getStoredCustomerToken(), cust);
+}
+
+async function restoreCustomerSessionFromServer() {
+  if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) return null;
+  try {
+    const r = await fetch('/api/customer/me', {
+      cache: 'no-store',
+      headers: customerAuthHeaders()
+    });
+    if (r.ok) {
+      const data = await r.json().catch(() => ({}));
+      if (data && data.ok && data.customer) {
+        const hadPrev = Boolean(getSessionCustomer());
+        setCustomerSession(getStoredCustomerToken(), data.customer);
+        renderAuthState();
+        if (!hadPrev) window.dispatchEvent(new Event('tty-auth-change'));
+        return data.customer;
+      }
+    } else if (r.status === 401 && getSessionCustomer()) {
+      clearCustomerSession();
+      renderAuthState();
+      window.dispatchEvent(new Event('tty-auth-change'));
+    }
+  } catch (_) {}
+  return null;
 }
 
 async function storeLogin(identifier, password) {
   try {
-    const r = await fetch(`/api/customer/login`, {
+    const r = await fetch('/api/customer/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifier, password })
     });
-    if (r.ok) {
-      const res = await r.json();
-      if (!res.ok) return res;
-      upsertCustomerInBridge(res.customer);
+    const res = await r.json().catch(() => ({}));
+    if (r.ok && res.ok && res.customer) {
+      upsertCustomerInBridge(res.customer, res.token || '');
       return res;
     }
-  } catch (_) {}
-
-  try { await hydrateStoreFromBackend(); } catch (_) {}
-  bridge = loadBridge();
-  const raw = String(identifier || '').trim();
-  const phone = normPhone(raw);
-  const email = raw.toLowerCase();
-  const cust = bridge.customers.find(c => (phone.length >= 8 && normPhone(c.phone) === phone) || (raw.includes('@') && String(c.email || '').toLowerCase() === email));
-  if (!cust) return { ok: false, message: 'Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới.' };
-  const acc = loadAccounts()[cust.id];
-  if (acc && acc.pw !== pwHash(password)) return { ok: false, message: 'Mật khẩu không đúng.' };
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
-  return { ok: true, customer: cust };
+    return { ok: false, message: res.detail || res.message || 'Thông tin đăng nhập không đúng.' };
+  } catch (_) {
+    return { ok: false, message: 'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.' };
+  }
 }
 
 async function storeRegister(name, phoneRaw, password) {
   try {
-    const r = await fetch(`/api/customer/register`, {
+    const r = await fetch('/api/customer/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, phone: phoneRaw, password })
     });
-    if (r.ok) {
-      const res = await r.json();
-      if (!res.ok) return res;
-      upsertCustomerInBridge(res.customer);
+    const res = await r.json().catch(() => ({}));
+    if (r.ok && res.ok && res.customer) {
+      upsertCustomerInBridge(res.customer, res.token || '');
       return res;
     }
-  } catch (_) {}
-
-  try { await hydrateStoreFromBackend(); } catch (_) {}
-  bridge = loadBridge();
-  name = String(name || '').trim();
-  const phone = normPhone(phoneRaw);
-  if (!name) return { ok: false, message: 'Vui lòng nhập họ và tên.' };
-  if (phone.length < 9 || phone.length > 11) return { ok: false, message: 'Số điện thoại không hợp lệ.' };
-  if (String(password || '').length < 6) return { ok: false, message: 'Mật khẩu tối thiểu 6 ký tự.' };
-  const accounts = loadAccounts();
-  let cust = bridge.customers.find(c => normPhone(c.phone) === phone);
-  if (cust && accounts[cust.id]) return { ok: false, message: 'Số điện thoại này đã có tài khoản. Vui lòng đăng nhập.' };
-  if (!cust) {
-    cust = { id: 'KH-' + String(Date.now()).slice(-6), name, phone: phoneRaw.trim(), email: '', province: '', address: '', tier: 'Thành viên' };
-    bridge.customers.unshift(cust);
-    saveBridge(bridge);
+    return { ok: false, message: res.detail || res.message || 'Không thể đăng ký tài khoản. Vui lòng kiểm tra lại thông tin.' };
+  } catch (_) {
+    return { ok: false, message: 'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.' };
   }
-  accounts[cust.id] = { pw: pwHash(password) };
-  saveAccounts(accounts);
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ customerId: cust.id, at: Date.now(), customer: { ...cust } }));
-  return { ok: true, customer: cust };
+}
+
+async function storeFetchCustomerOrders() {
+  try {
+    const r = await fetch('/api/customer/orders', {
+      cache: 'no-store',
+      headers: customerAuthHeaders()
+    });
+    if (r.status === 401) {
+      clearCustomerSession();
+      renderAuthState();
+      return { ok: false, orders: [] };
+    }
+    if (!r.ok) return { ok: false, orders: [] };
+    return await r.json();
+  } catch (_) {
+    return { ok: false, orders: [] };
+  }
 }
 
 async function storeFetchProfile(customerId) {
   try {
-    const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`);
+    const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`, {
+      cache: 'no-store',
+      headers: customerAuthHeaders()
+    });
+    if (r.status === 401) {
+      clearCustomerSession();
+      renderAuthState();
+      return null;
+    }
     if (!r.ok) return null;
     const data = await r.json();
     const activeSess = getSessionCustomer();
@@ -925,37 +1017,35 @@ async function storeUpdateProfile(customerId, payload) {
   try {
     const r = await fetch(`/api/customer/${encodeURIComponent(customerId)}/profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: customerAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
-    if (r.ok) {
-      const res = await r.json();
-      if (!res.ok) return res;
+    const res = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      clearCustomerSession();
+      renderAuthState();
+      return { ok: false, message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+    }
+    if (r.ok && res.ok && res.customer) {
       upsertCustomerInBridge(res.customer);
       return res;
     }
-  } catch (_) {}
-
-  bridge = loadBridge();
-  const phone = String(payload.phone || '').trim();
-  const dup = bridge.customers.find(c => c.id !== customerId && normPhone(c.phone) === normPhone(phone));
-  if (normPhone(phone).length < 9) return { ok: false, message: 'Số điện thoại không hợp lệ.' };
-  if (dup) return { ok: false, message: 'Số điện thoại đã thuộc về khách hàng khác.' };
-  const target = bridge.customers.find(c => c.id === customerId);
-  if (!target) return { ok: false, message: 'Không tìm thấy khách hàng.' };
-  Object.assign(target, {
-    name: String(payload.name || '').trim(),
-    phone,
-    email: String(payload.email || '').trim(),
-    province: String(payload.province || ''),
-    address: String(payload.address || '').trim()
-  });
-  saveBridge(bridge);
-  upsertCustomerInBridge(target);
-  return { ok: true, customer: target };
+    return { ok: false, message: res.detail || res.message || 'Không thể cập nhật thông tin.' };
+  } catch (_) {
+    return { ok: false, message: 'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.' };
+  }
 }
 
-function storeLogout() { localStorage.removeItem(SESSION_KEY); renderAuthState(); }
+async function storeLogout() {
+  try {
+    await fetch('/api/customer/logout', {
+      method: 'POST',
+      headers: customerAuthHeaders()
+    });
+  } catch (_) {}
+  clearCustomerSession();
+  renderAuthState();
+}
 
 function renderAuthState() {
   const btn = document.getElementById('open-auth-btn');
@@ -978,14 +1068,12 @@ function renderAuthState() {
   }
 }
 
-function customerOrders(cust) {
-  if (!cust) return [];
-  const ph = normPhone(cust.phone);
-  return (bridge.webOrders || []).filter(o => o.customerId === cust.id || (ph && normPhone(o.phone) === ph));
+function customerOrders() {
+  return [];
 }
 
 function customerSpend(orders) {
-  return orders.filter(o => o.status !== 'Đã hủy').reduce((s, o) => s + Number(o.total || 0), 0);
+  return (orders || []).filter(o => o.status !== 'Đã hủy').reduce((s, o) => s + Number(o.total || 0), 0);
 }
 
 
@@ -1079,8 +1167,8 @@ function initStoreShell(options = {}) {
     };
   }
   renderAuthState();
+  restoreCustomerSessionFromServer();
   onBridgeHydrated(renderAuthState);
-  window.addEventListener('storage', (e) => { if (e.key === SESSION_KEY) renderAuthState(); });
 
   // Generic modal close
   const modalRoot = document.getElementById('store-modal-root');
@@ -1100,7 +1188,11 @@ function initStoreShell(options = {}) {
     try {
       const params = new URLSearchParams({ q: q || '', scope: scope || 'public' });
       if (customerId) params.set('customer_id', customerId);
-      const res = await fetch('/api/customer/search?' + params.toString(), { cache: 'no-store' });
+      const fetchOpts = { cache: 'no-store' };
+      if ((scope || '').toLowerCase() === 'personal') {
+        fetchOpts.headers = customerAuthHeaders();
+      }
+      const res = await fetch('/api/customer/search?' + params.toString(), fetchOpts);
       if (!res.ok) return { ok: false, results: [] };
       return await res.json();
     } catch (_) {

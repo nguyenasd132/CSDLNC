@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechToYou POS — Bán hàng tại quầy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="pos.css" />
+</head>
+<body>
+  <!-- ======================================================================
+       Full-Page POS Staff Sign-In Screen (POS remains hidden until signed in)
+       ====================================================================== -->
+  <section id="pos-login-screen" class="login-screen" aria-label="Đăng nhập quầy thu ngân">
+    <div class="login-card">
+      <div class="login-card-header">
+        <div class="brand-group">
+          <div class="brand-logo-box login-logo-box" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill">point_of_sale</span>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">TechToYou POS</span>
+            <span class="brand-branch-sub">QUẦY BÁN HÀNG &amp; THU NGÂN CHI NHÁNH</span>
+          </div>
+        </div>
+        <span id="login-conn-pill" class="conn-pill online" aria-live="polite">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="login-conn-label">Đang kết nối</span>
+        </span>
+      </div>
+
+      <div class="login-card-body">
+        <div class="login-intro">
+          <h1 class="login-title">Đăng nhập ca làm việc</h1>
+          <p class="login-subtitle">Sử dụng tài khoản nhân viên được cấp để mở quầy thu ngân chi nhánh.</p>
+        </div>
+
+        <div id="login-offline-banner" class="alert alert-error hidden" role="alert">
+          <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+          <div class="login-alert-body">
+            <span><strong>Mất kết nối</strong> — Không thể liên hệ máy chủ lúc này. Vui lòng kiểm tra đường truyền và thử lại.</span>
+            <button id="login-retry-conn-btn" type="button" class="btn btn-outline btn-sm login-retry-btn">Thử kết nối lại</button>
+          </div>
+        </div>
+
+        <div id="login-notice-banner" class="alert alert-warning hidden" role="status">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <span id="login-notice-text"></span>
+        </div>
+
+        <div id="login-checking-banner" class="alert alert-info hidden" role="status">
+          <span class="btn-spinner dark" aria-hidden="true"></span>
+          <span>Đang kiểm tra phiên làm việc hiện tại...</span>
+        </div>
+
+        <form id="pos-login-form" class="login-form" novalidate>
+          <div class="field">
+            <label for="login-identifier" class="field-label">Mã nhân viên hoặc Email</label>
+            <div class="input-icon-wrap">
+              <span class="material-symbols-outlined input-lead-icon" aria-hidden="true">badge</span>
+              <input
+                id="login-identifier"
+                name="identifier"
+                type="text"
+                class="input"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+                placeholder="VD: NV-02 hoặc ten@techtoyou.vn"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="login-password" class="field-label">Mật khẩu</label>
+            <div class="input-icon-wrap password-wrap">
+              <span class="material-symbols-outlined input-lead-icon" aria-hidden="true">lock</span>
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                class="input"
+                autocomplete="current-password"
+                required
+                placeholder="Nhập mật khẩu tài khoản"
+              />
+              <button
+                id="toggle-login-password"
+                type="button"
+                class="password-toggle-btn"
+                aria-label="Hiện mật khẩu"
+                aria-pressed="false"
+                title="Hiện / ẩn mật khẩu"
+              >
+                <span id="toggle-login-password-icon" class="material-symbols-outlined" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error-box" class="alert alert-error hidden" role="alert">
+            <span class="material-symbols-outlined" aria-hidden="true">error</span>
+            <span id="login-error-text"></span>
+          </div>
+
+          <button id="login-submit-btn" type="submit" class="btn btn-primary btn-lg login-submit-btn">
+            <span id="login-submit-spinner" class="btn-spinner hidden" aria-hidden="true"></span>
+            <span id="login-submit-icon" class="material-symbols-outlined" aria-hidden="true">login</span>
+            <span id="login-submit-label">Đăng nhập quầy thu ngân</span>
+          </button>
+        </form>
+
+        <p class="login-footer-note">
+          Chi nhánh làm việc và tên thu ngân được xác định tự động theo tài khoản đăng nhập. Nếu quên mật khẩu, vui lòng liên hệ quản lý chi nhánh.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <div id="pos-app-shell" class="pos-shell hidden">
+
+    <!-- Top POS Navigation Bar (2 rows, shared across all 6 tabs) -->
+    <header class="pos-topbar">
+      <!-- Row 1: Logo + Branch Subtitle left | Connection Status + Staff Identity + Sign Out right -->
+      <div class="topbar-row-1">
+        <div class="brand-group">
+          <div class="brand-logo-box" aria-hidden="true">
+            <span class="material-symbols-outlined icon-fill">point_of_sale</span>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">TechToYou POS</span>
+            <span id="topbar-branch-sub" class="brand-branch-sub">QUẦY SALE &amp; THU NGÂN</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="conn-status-btn" type="button" class="conn-pill online" title="Bấm để kiểm tra lại kết nối và làm mới dữ liệu">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="conn-label">Đang kết nối</span>
+          </button>
+          <button id="queue-status-btn" type="button" class="queue-pill synced" title="Xem danh sách đơn hàng và ảnh bảo hành chờ gửi">
+            <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">cloud_sync</span>
+            <span id="queue-status-label">Đã đồng bộ</span>
+            <span id="queue-status-count" class="queue-pill-count hidden tabular">0</span>
+          </button>
+          <button id="refresh-data-btn" type="button" class="topbar-icon-btn" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
+            <span class="material-symbols-outlined">refresh</span>
+          </button>
+          <div id="topbar-staff-identity" class="staff-identity-pill" title="Nhân viên và chi nhánh đang trực">
+            <span class="material-symbols-outlined" aria-hidden="true">badge</span>
+            <span id="topbar-staff-label" class="staff-identity-text">—</span>
+            <span id="topbar-branch-chip" class="staff-branch-chip">--</span>
+          </div>
+          <button id="pos-logout-btn" type="button" class="logout-btn" title="Kết thúc ca hiện tại và đăng xuất">
+            <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+            <span>Đổi ca / Đăng xuất</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: 6 Ordered Tabs -->
+      <nav aria-label="Điều hướng quầy thu ngân" class="topbar-nav">
+        <button type="button" data-pos-tab="pos" class="pos-nav-tab active">
+          <span class="material-symbols-outlined" aria-hidden="true">point_of_sale</span>
+          <span>Bán hàng</span>
+        </button>
+        <button type="button" data-pos-tab="invoices" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">receipt</span>
+          <span>Hóa đơn</span>
+        </button>
+        <button type="button" data-pos-tab="orders" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+          <span>Đơn online</span>
+          <span id="nav-online-count" class="tab-count-dot hidden tabular">0</span>
+        </button>
+        <button type="button" data-pos-tab="customers" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">group</span>
+          <span>Khách hàng</span>
+        </button>
+        <button type="button" data-pos-tab="inventory" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+          <span>Kho</span>
+          <span id="nav-inventory-stuck-count" class="tab-count-dot hidden tabular" title="Phiếu điều chuyển bị gián đoạn cần xử lý">0</span>
+        </button>
+        <button type="button" data-pos-tab="warranty" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+          <span>Bảo hành</span>
+          <span id="nav-warranty-queue-count" class="tab-count-dot hidden tabular">0</span>
+        </button>
+        <button type="button" data-pos-tab="shift" class="pos-nav-tab">
+          <span class="material-symbols-outlined" aria-hidden="true">summarize</span>
+          <span>Kết ca</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- ====================================================================
+         Tab 1: Bán hàng (POS Workspace)
+         ==================================================================== -->
+    <div id="panel-pos" class="pos-tab-panel">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 id="pos-heading" class="panel-title">Quầy Thu Ngân POS</h1>
+            <span id="pos-shift-pill" class="badge badge-success">Đang mở quầy</span>
+          </div>
+          <p class="panel-subtitle">Tìm theo tên hoặc mã hàng, kiểm tra tồn kho tại chi nhánh và xuất hóa đơn kèm số Serial bảo hành</p>
+        </div>
+
+        <!-- Held / Draft Tabs -->
+        <div id="draft-tabs-bar" class="draft-bar"></div>
+      </div>
+
+      <main class="pos-workspace">
+        <!-- Left 7 cols: Search, Categories, Filters & Product Grid -->
+        <section aria-label="Danh mục sản phẩm tại quầy" class="pos-catalog-col">
+          <div class="card scan-bar">
+            <div class="search-wrap pos-search-box">
+              <span class="material-symbols-outlined search-icon" aria-hidden="true">qr_code_scanner</span>
+              <input id="pos-search-input" type="search" class="input" autocomplete="off" placeholder="Quét hoặc nhập tên sản phẩm, mã hàng, thương hiệu..." />
+              <div id="pos-search-dropdown" class="pos-search-dropdown hidden" role="listbox" aria-label="Gợi ý sản phẩm"></div>
+            </div>
+            <button id="quick-scan-btn" type="button" class="btn btn-navy">
+              <span class="material-symbols-outlined" aria-hidden="true">barcode_scanner</span>
+              <span>Thêm nhanh</span>
+            </button>
+          </div>
+
+          <!-- Category Pills (Dynamic real counts) -->
+          <div id="pos-main-cats" class="cat-pills-row"></div>
+
+          <!-- Component Sub-categories (Dynamic, shown when Linh kiện selected) -->
+          <div id="pos-sub-cats" class="subcat-row hidden"></div>
+
+          <!-- Quick Filter Bar -->
+          <div class="card filter-bar">
+            <div class="filter-group">
+              <select id="pos-brand-filter" aria-label="Lọc theo hãng" class="select select-sm">
+                <option value="all">Tất cả hãng</option>
+              </select>
+              <select id="pos-price-filter" aria-label="Lọc theo mức giá" class="select select-sm">
+                <option value="all">Tất cả mức giá</option>
+                <option value="under5">Dưới 5 triệu</option>
+                <option value="5to15">5 – 15 triệu</option>
+                <option value="15to30">15 – 30 triệu</option>
+                <option value="over30">Trên 30 triệu</option>
+              </select>
+              <label class="checkbox-chip">
+                <input id="pos-instock-only" type="checkbox" />
+                <span>Chỉ hàng còn</span>
+              </label>
+            </div>
+            <div class="filter-group">
+              <span class="muted" style="font-size:12px;font-weight:600;">Sắp xếp:</span>
+              <select id="pos-sort-select" aria-label="Sắp xếp sản phẩm" class="select select-sm">
+                <option value="bestseller">Bán chạy</option>
+                <option value="price-asc">Giá thấp → cao</option>
+                <option value="price-desc">Giá cao → thấp</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Product Grid -->
+          <div class="product-grid-scroll">
+            <div id="pos-product-grid" class="product-grid"></div>
+            <div id="pos-empty-state" class="card empty-state-box hidden">
+              <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
+              <p class="fw-600" style="margin:0;font-size:15px;">Không tìm thấy sản phẩm phù hợp</p>
+              <p class="muted" style="margin:0;font-size:12.5px;">Thử thay đổi từ khóa tìm kiếm hoặc điều chỉnh bộ lọc.</p>
+              <button id="pos-reset-filters-btn" type="button" class="btn btn-primary btn-sm" style="margin-top:4px;">Xóa bộ lọc</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right 5 cols: Active POS Bill / Checkout Panel -->
+        <aside aria-label="Hóa đơn thanh toán tại quầy" class="card checkout-panel">
+          <!-- Offline Mode Info Banner (cashier can keep selling!) -->
+          <div id="pos-offline-banner" class="hidden" style="padding:10px 14px 0;">
+            <div class="alert alert-warning">
+              <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+              <span><strong>Đang bán ngoại tuyến</strong> — Hóa đơn được lưu an toàn trên máy và tự động gửi khi có mạng. Giá bán và tồn kho cuối cùng sẽ được kiểm tra lại khi gửi.</span>
+            </div>
+          </div>
+
+          <!-- Branch-Only Mode Banner (HQ unreachable, branch DB active) -->
+          <div id="pos-branch-only-banner" class="hidden" style="padding:10px 14px 0;">
+            <div class="alert alert-info">
+              <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+              <span><strong>Đang bán trực tiếp tại chi nhánh</strong> — Trung tâm tạm gián đoạn kết nối, đơn hàng và ảnh bảo hành vẫn được ghi nhận và sẽ tự chuyển về trung tâm sau.</span>
+            </div>
+          </div>
+
+          <!-- Customer Lookup Header -->
+          <div class="checkout-section tinted">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="field-label">Khách hàng tại quầy</span>
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button type="button" class="open-add-customer-btn link-action crimson">
+                  <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">person_add</span>
+                  <span>Thêm khách mới</span>
+                </button>
+                <button id="toggle-walkin-btn" type="button" class="link-action">Chọn khách lẻ</button>
+              </div>
+            </div>
+            <div class="customer-lookup-box">
+              <div class="search-wrap">
+                <span class="material-symbols-outlined search-icon" aria-hidden="true">person_search</span>
+                <input id="customer-search-input" type="text" class="input input-sm" autocomplete="off" placeholder="Tìm theo tên hoặc số điện thoại khách..." />
+              </div>
+              <span id="customer-tier-badge" class="badge badge-neutral badge-sq">Khách lẻ</span>
+              <div id="customer-dropdown" class="customer-dropdown hidden"></div>
+            </div>
+          </div>
+
+          <!-- Line Items & Per-Unit Serials -->
+          <div class="checkout-section">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="field-label muted">Danh sách hàng hóa (<span id="pos-item-count" class="tabular">0</span>)</span>
+              <button id="clear-pos-cart" type="button" class="link-action crimson">Xóa hết</button>
+            </div>
+            <div id="pos-cart-items" class="cart-list"></div>
+          </div>
+
+          <!-- Totals & Honest Disabled Discount Area -->
+          <div class="checkout-section tinted">
+            <div class="voucher-row">
+              <input id="pos-voucher-input" type="text" class="input input-sm" disabled placeholder="Mã giảm giá tại quầy (Chưa hỗ trợ)" />
+              <button type="button" class="btn btn-outline btn-sm" disabled title="Chưa hỗ trợ mã giảm giá tại quầy">Chưa hỗ trợ</button>
+            </div>
+
+            <div class="totals-list tabular">
+              <div class="total-line">
+                <span>Tạm tính</span>
+                <span id="pos-subtotal">0₫</span>
+              </div>
+              <div class="total-line">
+                <span>Ưu đãi thành viên <small class="muted">(Chưa hỗ trợ)</small></span>
+                <span>0₫</span>
+              </div>
+              <div class="total-line">
+                <span>Thuế VAT (Đã bao gồm)</span>
+                <span>0₫</span>
+              </div>
+              <div class="total-grand">
+                <span class="total-grand-label">Khách phải trả</span>
+                <span id="pos-total" class="total-grand-val tabular">0₫</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Payment Method & Cash Calculator -->
+          <div class="checkout-section">
+            <div class="field">
+              <span class="field-label">Phương thức thanh toán</span>
+              <div class="pay-methods-grid">
+                <button type="button" data-pay="Tiền mặt" class="pay-method-btn active">Tiền mặt</button>
+                <button type="button" data-pay="Chuyển khoản" class="pay-method-btn">Chuyển khoản</button>
+                <button type="button" data-pay="Thẻ / POS" class="pay-method-btn">Thẻ / POS</button>
+                <button type="button" data-pay="Trả góp 0%" class="pay-method-btn">Trả góp 0%</button>
+              </div>
+            </div>
+
+            <!-- Cash Received Box -->
+            <div id="cash-payment-box" class="cash-box">
+              <div class="cash-input-row">
+                <label for="cash-given-input" class="field-label muted">Tiền khách đưa (₫)</label>
+                <input id="cash-given-input" type="number" min="0" step="1000" value="0" class="input input-sm cash-input tabular" />
+              </div>
+              <div id="quick-cash-row" class="quick-cash-row"></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;" class="tabular">
+                <span class="muted">Tiền thừa trả khách</span>
+                <span id="cash-change-output" class="fw-700" style="color:var(--success);">0₫</span>
+              </div>
+            </div>
+
+            <!-- Non-cash Info Box (Honest notes, no fake VietQR generation) -->
+            <div id="other-payment-box" class="alert alert-neutral hidden">
+              <span class="material-symbols-outlined" aria-hidden="true">info</span>
+              <span id="other-payment-text"></span>
+            </div>
+
+            <!-- Inline Checkout Error -->
+            <div id="pos-checkout-error" class="alert alert-error hidden">
+              <span class="material-symbols-outlined" aria-hidden="true">error</span>
+              <span id="pos-checkout-error-text"></span>
+            </div>
+
+            <!-- Primary Actions -->
+            <div class="checkout-cta-grid">
+              <button id="hold-order-btn" type="button" class="btn btn-outline btn-lg">
+                <span class="material-symbols-outlined" aria-hidden="true">pause_circle</span>
+                <span>Lưu tạm</span>
+              </button>
+              <button id="checkout-print-btn" type="button" class="btn btn-primary btn-lg">
+                <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                <span>Thanh toán &amp; In hóa đơn</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 2: Hóa đơn (This Branch's Sales)
+         ==================================================================== -->
+    <div id="panel-invoices" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 id="invoices-heading" class="panel-title">Lịch sử Hóa đơn bán lẻ</h1>
+            <span id="invoices-count-pill" class="badge badge-info tabular">0 hóa đơn</span>
+          </div>
+          <p class="panel-subtitle">Tìm theo mã hóa đơn, số điện thoại khách hoặc số Serial để xem lại và in lại hóa đơn (Đổi trả / hoàn tiền: Chưa hỗ trợ)</p>
+        </div>
+      </div>
+
+      <main class="panel-body">
+        <div class="card toolbar-card">
+          <div class="search-wrap" style="max-width:420px;">
+            <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+            <input id="invoice-search" type="search" class="input input-sm" placeholder="Tìm mã hóa đơn, tên/SĐT khách hoặc số Serial..." />
+          </div>
+          <div class="filter-group">
+            <select id="invoice-date-filter" aria-label="Lọc theo ngày" class="select select-sm" style="width:auto;"></select>
+            <select id="invoice-pay-filter" aria-label="Lọc theo phương thức thanh toán" class="select select-sm" style="width:auto;"></select>
+          </div>
+        </div>
+
+        <div class="card" style="overflow:hidden;">
+          <div class="table-wrap">
+            <table class="pos-table tabular" style="min-width:860px;">
+              <thead>
+                <tr>
+                  <th>Mã hóa đơn</th>
+                  <th>Ngày giờ</th>
+                  <th>Khách hàng</th>
+                  <th>Sản phẩm &amp; Serial</th>
+                  <th>Thanh toán</th>
+                  <th class="text-right">Tổng tiền</th>
+                  <th>Trạng thái</th>
+                  <th class="text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="invoices-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 3: Đơn online (This Branch's Web Orders)
+         ==================================================================== -->
+    <div id="panel-orders" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 id="orders-heading" class="panel-title">Xử lý Đơn online</h1>
+            <span id="orders-count-pill" class="badge badge-success tabular">0 đơn online</span>
+          </div>
+          <p class="panel-subtitle">Theo dõi đơn khách đặt trực tuyến tại chi nhánh, cập nhật trạng thái xử lý và bàn giao</p>
+        </div>
+      </div>
+
+      <main class="panel-body">
+        <!-- 4 Status KPIs -->
+        <div class="kpi-grid tabular">
+          <article class="card kpi-card">
+            <span class="kpi-label">Chờ xác nhận</span>
+            <p id="kpi-online-pending" class="kpi-value" style="color:var(--warning);">0 đơn</p>
+            <span class="kpi-sub">Cần duyệt và soạn hàng</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Đang lắp ráp</span>
+            <p id="kpi-online-building" class="kpi-value" style="color:var(--tertiary);">0 đơn</p>
+            <span class="kpi-sub">Đang lắp ráp / kiểm tra máy</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Đang giao 2h</span>
+            <p id="kpi-online-shipping" class="kpi-value" style="color:var(--primary);">0 đơn</p>
+            <span class="kpi-sub">Đang vận chuyển đến khách</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Hoàn thành</span>
+            <p id="kpi-online-done" class="kpi-value" style="color:var(--success);">0 đơn</p>
+            <span class="kpi-sub">Đã bàn giao thành công</span>
+          </article>
+        </div>
+
+        <!-- Queue Table + Selected Order Detail -->
+        <div class="split-12">
+          <section style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+            <div class="card toolbar-card">
+              <div class="pill-filters" id="online-status-filters">
+                <button type="button" data-ostatus="all" class="filter-pill active">Tất cả</button>
+                <button type="button" data-ostatus="Chờ xác nhận" class="filter-pill">Chờ xác nhận</button>
+                <button type="button" data-ostatus="Đang lắp ráp" class="filter-pill">Đang lắp ráp</button>
+                <button type="button" data-ostatus="Đang giao 2h" class="filter-pill">Đang giao 2h</button>
+                <button type="button" data-ostatus="Hoàn thành" class="filter-pill">Hoàn thành</button>
+                <button type="button" data-ostatus="Đã hủy" class="filter-pill">Đã hủy</button>
+              </div>
+              <div class="search-wrap" style="min-width:190px;max-width:260px;">
+                <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                <input id="online-search" type="search" class="input input-sm" placeholder="Tìm mã đơn, SĐT khách..." />
+              </div>
+            </div>
+
+            <div class="card" style="overflow:hidden;">
+              <div class="table-wrap">
+                <table class="pos-table tabular" style="min-width:620px;">
+                  <thead>
+                    <tr>
+                      <th>Mã đơn</th>
+                      <th>Khách hàng</th>
+                      <th>Sản phẩm &amp; Giao nhận</th>
+                      <th>Trạng thái</th>
+                      <th class="text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="online-orders-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <aside id="online-detail-panel" class="card card-pad-lg" style="display:flex;flex-direction:column;gap:12px;">
+            <!-- Rendered by JS -->
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 4: Khách hàng (Customer Directory)
+         ==================================================================== -->
+    <div id="panel-customers" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <h1 class="panel-title">Khách hàng &amp; Lịch sử mua hàng</h1>
+          <p class="panel-subtitle">Tra cứu khách hàng, thêm khách hàng mới tại quầy và chọn nhanh cho đơn bán hàng</p>
+        </div>
+        <button type="button" class="open-add-customer-btn btn btn-primary">
+          <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+          <span>Thêm khách mới</span>
+        </button>
+      </div>
+
+      <main class="panel-body">
+        <div class="split-12">
+          <section style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+            <div class="card card-pad">
+              <div class="search-wrap">
+                <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                <input id="cust-dir-search" type="search" class="input input-sm" placeholder="Tìm theo họ tên, số điện thoại hoặc email..." />
+              </div>
+            </div>
+
+            <div class="card" style="overflow:hidden;">
+              <div class="table-wrap">
+                <table class="pos-table tabular" style="min-width:520px;">
+                  <thead>
+                    <tr>
+                      <th>Khách hàng</th>
+                      <th>Hạng thành viên</th>
+                      <th class="text-right">Tổng chi tiêu</th>
+                      <th class="text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cust-dir-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <aside id="cust-detail-panel" class="card card-pad-lg" style="display:flex;flex-direction:column;gap:12px;">
+            <!-- Rendered by JS -->
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 5: Kho (Stock of Both Branches & Transfers)
+         ==================================================================== -->
+    <div id="panel-inventory" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 class="panel-title">Tra cứu Kho &amp; Điều chuyển hàng</h1>
+            <span id="inv-branch-count-pill" class="badge badge-crimson">2 chi nhánh</span>
+          </div>
+          <p class="panel-subtitle">Xem tồn kho của cả hai chi nhánh, tạo yêu cầu điều chuyển về chi nhánh mình và xác nhận gửi / nhận hàng</p>
+        </div>
+        <button id="open-transfer-btn" type="button" class="btn btn-primary">
+          <span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
+          <span>Yêu cầu điều chuyển</span>
+        </button>
+      </div>
+
+      <main class="panel-body">
+        <div class="card toolbar-card">
+          <div class="search-wrap" style="max-width:420px;">
+            <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+            <input id="pos-inv-search" type="search" class="input input-sm" placeholder="Tìm tên sản phẩm hoặc mã hàng..." />
+          </div>
+          <div class="pill-filters">
+            <button type="button" data-inv-st="all" class="inv-st-btn filter-pill active">Tất cả</button>
+            <button type="button" data-inv-st="low" class="inv-st-btn filter-pill">Sắp hết tại quầy</button>
+          </div>
+        </div>
+
+        <div class="split-12">
+          <section class="card" style="overflow:hidden;">
+            <div class="card-header-navy">
+              <h2>Tồn kho tại hai chi nhánh</h2>
+              <span id="inv-current-branch-note" style="font-size:12px;color:var(--secondary-container);"></span>
+            </div>
+            <div class="table-wrap">
+              <table class="pos-table light-head tabular" style="min-width:560px;">
+                <thead id="pos-inv-thead"></thead>
+                <tbody id="pos-inv-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card" style="overflow:hidden;">
+            <div class="card-header-light">
+              <h2>Danh sách phiếu điều chuyển</h2>
+              <span id="transfer-count-badge" class="muted tabular" style="font-size:12px;font-weight:600;">0 phiếu</span>
+            </div>
+            <div id="transfer-stuck-banner" class="hidden" style="padding:10px 14px 0;"></div>
+            <div id="transfer-list"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 6: Bảo hành (Branch Warranty Tickets & Photos)
+         ==================================================================== -->
+    <div id="panel-warranty" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 id="warranty-heading" class="panel-title">Bảo hành &amp; Ảnh kiểm tra</h1>
+            <span id="warranty-count-pill" class="badge badge-info tabular">0 phiếu</span>
+          </div>
+          <p class="panel-subtitle">Chọn phiếu bảo hành của chi nhánh để đính kèm ảnh thiết bị. Khi mất mạng, ảnh được lưu trên máy và tự động gửi khi có kết nối.</p>
+        </div>
+        <button id="warranty-sync-now-btn" type="button" class="btn btn-outline hidden">
+          <span class="material-symbols-outlined" aria-hidden="true">cloud_upload</span>
+          <span>Gửi ảnh chờ ngay</span>
+        </button>
+      </div>
+
+      <main class="panel-body">
+        <div class="split-12">
+          <section style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+            <div class="card card-pad">
+              <div class="search-wrap">
+                <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                <input id="pos-warranty-search" type="search" class="input input-sm" placeholder="Tìm mã phiếu, số Serial, tên khách hoặc mô tả lỗi..." />
+              </div>
+            </div>
+
+            <div class="card" style="overflow:hidden;">
+              <div class="table-wrap">
+                <table class="pos-table tabular" style="min-width:540px;">
+                  <thead>
+                    <tr>
+                      <th>Mã phiếu</th>
+                      <th>Thiết bị &amp; Serial</th>
+                      <th>Khách hàng</th>
+                      <th>Tiến độ</th>
+                      <th class="text-right">Ảnh</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pos-warranty-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <aside id="pos-warranty-detail-panel" class="card card-pad-lg" style="display:flex;flex-direction:column;gap:12px;">
+            <!-- Rendered by JS -->
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- ====================================================================
+         Tab 7: Kết ca (Today's Shift Totals & Denomination Cash Count)
+         ==================================================================== -->
+    <div id="panel-shift" class="pos-tab-panel hidden">
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <div class="panel-title-row">
+            <h1 id="shift-heading" class="panel-title">Báo cáo Kết ca Thu ngân</h1>
+            <span class="badge badge-info">Tổng hợp hôm nay</span>
+          </div>
+          <p id="shift-subtitle" class="panel-subtitle">Đối soát doanh thu thực tế theo phương thức thanh toán và kiểm đếm tiền mặt trong két</p>
+        </div>
+        <button id="print-shift-btn" type="button" class="btn btn-outline no-print">
+          <span class="material-symbols-outlined" aria-hidden="true">print</span>
+          <span>In biên bản bàn giao</span>
+        </button>
+      </div>
+
+      <main class="panel-body">
+        <!-- 4 Today Summary KPIs -->
+        <div class="kpi-grid tabular">
+          <article class="card kpi-card">
+            <span class="kpi-label">Tổng doanh thu hôm nay</span>
+            <p id="shift-kpi-total" class="kpi-value" style="color:var(--primary);">0₫</p>
+            <span id="shift-kpi-total-sub" class="kpi-sub">0 đơn hàng tại chi nhánh</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Thu tiền mặt</span>
+            <p id="shift-kpi-cash" class="kpi-value">0₫</p>
+            <span id="shift-kpi-cash-sub" class="kpi-sub">0 giao dịch tiền mặt</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Chuyển khoản</span>
+            <p id="shift-kpi-transfer" class="kpi-value" style="color:var(--tertiary);">0₫</p>
+            <span id="shift-kpi-transfer-sub" class="kpi-sub">0 giao dịch chuyển khoản</span>
+          </article>
+          <article class="card kpi-card">
+            <span class="kpi-label">Thẻ / Trả góp &amp; Khác</span>
+            <p id="shift-kpi-other" class="kpi-value" style="color:var(--success);">0₫</p>
+            <span id="shift-kpi-other-sub" class="kpi-sub">0 giao dịch</span>
+          </article>
+        </div>
+
+        <div class="split-12">
+          <!-- Left 7 cols: Cash Denomination Counter + Today's Sales -->
+          <div style="display:flex;flex-direction:column;gap:16px;min-width:0;">
+            <section class="card" style="overflow:hidden;">
+              <div class="card-header-navy">
+                <h2>Kiểm đếm tiền mặt trong két</h2>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <label for="opening-float-input" style="font-size:12px;color:var(--inverse-primary);white-space:nowrap;">Quỹ đầu ca:</label>
+                  <input id="opening-float-input" type="number" min="0" step="50000" value="0" class="input input-sm tabular font-mono" style="width:120px;text-align:right;padding:4px 8px;" />
+                </div>
+              </div>
+              <div class="card-pad denom-table tabular" id="denom-container"></div>
+            </section>
+
+            <section class="card" style="overflow:hidden;">
+              <div class="card-header-light">
+                <h2>Giao dịch hôm nay tại chi nhánh</h2>
+                <span id="shift-tx-count" class="muted tabular" style="font-size:12px;font-weight:600;">0 giao dịch</span>
+              </div>
+              <div class="table-wrap">
+                <table class="pos-table light-head tabular" style="min-width:520px;">
+                  <thead>
+                    <tr>
+                      <th>Mã đơn</th>
+                      <th>Giờ</th>
+                      <th>Khách hàng</th>
+                      <th>Thanh toán</th>
+                      <th class="text-right">Số tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody id="shift-tx-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right 5 cols: Reconciliation Summary -->
+          <aside class="card card-pad-lg" style="display:flex;flex-direction:column;gap:14px;">
+            <h2 style="margin:0;font-size:17px;font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--border);">Biên bản đối soát két tiền</h2>
+
+            <div class="totals-list tabular">
+              <div class="total-line">
+                <span>Tiền đầu ca (Quỹ lẻ)</span>
+                <span id="recon-opening">0₫</span>
+              </div>
+              <div class="total-line">
+                <span>Thu tiền mặt hôm nay</span>
+                <span id="recon-cash-sales">+0₫</span>
+              </div>
+              <div class="total-line" style="padding-top:8px;border-top:1px solid var(--border);font-weight:700;color:var(--on-surface);">
+                <span>Tiền mặt lý thuyết cuối ca</span>
+                <span id="recon-expected">0₫</span>
+              </div>
+              <div class="total-line" style="font-weight:700;color:var(--brand-navy);">
+                <span>Tiền mặt thực đếm</span>
+                <span id="recon-actual">0₫</span>
+              </div>
+              <div class="info-box" style="margin-top:4px;">
+                <div class="info-row">
+                  <span class="fw-600">Chênh lệch két</span>
+                  <span id="recon-diff" class="fw-700" style="color:var(--success);">0₫ (Khớp)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="shift-note" class="field-label">Ghi chú bàn giao (chỉ dùng để in)</label>
+              <textarea id="shift-note" rows="3" class="textarea" placeholder="Nhập ghi chú bàn giao ca nếu cần in biên bản..."></textarea>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-lg no-print" disabled title="Chức năng lưu chốt ca chưa được hỗ trợ">
+              <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+              <span>Lưu chốt ca (Chưa hỗ trợ)</span>
+            </button>
+            <p class="muted no-print" style="margin:-6px 0 0;font-size:12px;">
+              Lưu biên bản chốt ca lên hệ thống: <strong>Chưa hỗ trợ</strong>. Bạn vẫn có thể kiểm đếm tiền mặt và dùng nút <strong>In biên bản bàn giao</strong>.
+            </p>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+  </div>
+
+  <!-- ======================================================================
+       Modal 1: Branch Stock Comparison ("Xem tồn CN khác")
+       ====================================================================== -->
+  <div id="branch-stock-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bs-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="bs-modal-title">Tồn kho tại các chi nhánh</h2>
+        <button type="button" class="modal-close-btn" data-close-modal="branch-stock-modal" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="bs-prod-head">
+          <div id="bs-prod-thumb"></div>
+          <div style="min-width:0;flex:1;">
+            <p id="bs-prod-name" class="fw-700" style="margin:0;font-size:15px;"></p>
+            <p id="bs-prod-sku" class="font-mono muted" style="margin:3px 0 0;font-size:12px;"></p>
+          </div>
+        </div>
+        <div id="bs-branch-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <button id="bs-request-transfer-btn" type="button" class="btn btn-primary">Yêu cầu điều chuyển về chi nhánh này</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal 3: Transfer Request ("Yêu cầu điều chuyển")
+       ====================================================================== -->
+  <div id="transfer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tr-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="tr-modal-title">Tạo yêu cầu điều chuyển hàng</h2>
+        <button type="button" class="modal-close-btn" data-close-modal="transfer-modal" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form id="transfer-form" class="modal-body">
+        <div class="field">
+          <label for="tr-product-search" class="field-label">Sản phẩm cần điều chuyển</label>
+          <div id="tr-selected-preview" class="tr-selected-card"></div>
+          <div class="search-wrap">
+            <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+            <input id="tr-product-search" type="search" class="input input-sm" autocomplete="off" placeholder="Tìm nhanh tên sản phẩm hoặc mã hàng..." />
+          </div>
+          <div id="tr-product-picker" class="tr-picker-list" role="listbox" aria-label="Danh sách sản phẩm điều chuyển"></div>
+          <select id="tr-product" class="select hidden" aria-hidden="true" tabindex="-1" required></select>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="tr-from" class="field-label">Chi nhánh gửi hàng</label>
+            <select id="tr-from" class="select" required></select>
+          </div>
+          <div class="field">
+            <label for="tr-to-display" class="field-label">Chi nhánh nhận hàng</label>
+            <input id="tr-to-display" type="text" class="input" disabled />
+          </div>
+        </div>
+        <div class="field">
+          <label for="tr-qty" class="field-label">Số lượng yêu cầu</label>
+          <input id="tr-qty" type="number" min="1" max="100" value="1" class="input tabular" required />
+        </div>
+        <div class="field">
+          <label for="tr-note" class="field-label">Ghi chú (không bắt buộc)</label>
+          <input id="tr-note" type="text" class="input" placeholder="VD: Khách đặt trước, bổ sung trưng bày..." />
+        </div>
+        <p class="muted" style="margin:0;font-size:12px;">
+          Phiếu sẽ được tạo ở trạng thái <strong>Chờ duyệt</strong> (tồn kho chưa thay đổi cho tới khi chi nhánh gửi bấm <strong>Xác nhận gửi</strong>).
+        </p>
+        <button id="tr-submit-btn" type="submit" class="btn btn-primary btn-lg">Gửi yêu cầu điều chuyển</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal 4: Add Customer
+       ====================================================================== -->
+  <div id="add-customer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-cust-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="add-cust-title">Thêm khách hàng mới</h2>
+        <button type="button" class="modal-close-btn" data-close-modal="add-customer-modal" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form id="add-customer-form" class="modal-body">
+        <div class="field">
+          <label for="new-cust-name" class="field-label">Họ và tên *</label>
+          <input id="new-cust-name" type="text" class="input" required placeholder="Nhập họ tên khách hàng" />
+        </div>
+        <div class="field">
+          <label for="new-cust-phone" class="field-label">Số điện thoại *</label>
+          <input id="new-cust-phone" type="tel" class="input tabular" required placeholder="VD: 0912 345 678" />
+        </div>
+        <div class="field">
+          <label for="new-cust-email" class="field-label">Email (không bắt buộc)</label>
+          <input id="new-cust-email" type="email" class="input" placeholder="khachhang@email.com" />
+        </div>
+        <div class="field">
+          <label for="new-cust-address" class="field-label">Địa chỉ (không bắt buộc)</label>
+          <input id="new-cust-address" type="text" class="input" placeholder="Số nhà, quận/huyện, tỉnh/thành" />
+        </div>
+        <div id="add-cust-error" class="alert alert-error hidden">
+          <span class="material-symbols-outlined" aria-hidden="true">error</span>
+          <span id="add-cust-error-text"></span>
+        </div>
+        <button id="add-cust-submit-btn" type="submit" class="btn btn-primary btn-lg">Lưu &amp; Chọn khách hàng</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal 5: Printable Receipt Modal
+       ====================================================================== -->
+  <div id="receipt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="receipt-modal-title">
+          <span class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+          <span id="receipt-header-text">Hóa đơn bán lẻ</span>
+        </h2>
+        <button type="button" class="modal-close-btn" data-close-modal="receipt-modal" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="receipt-printable" class="receipt-paper"></div>
+        <div class="receipt-actions" style="display:flex;gap:8px;">
+          <button id="print-receipt-btn" type="button" class="btn btn-outline" style="flex:1;">
+            <span class="material-symbols-outlined" aria-hidden="true">print</span>
+            <span>In hóa đơn</span>
+          </button>
+          <button id="done-receipt-btn" type="button" class="btn btn-primary" style="flex:1;">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal 6: Offline & Pending Queue Drawer ("Danh sách chờ gửi")
+       ====================================================================== -->
+  <div id="offline-queue-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="queue-modal-title">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-header">
+        <h2 id="queue-modal-title">
+          <span class="material-symbols-outlined" aria-hidden="true">cloud_sync</span>
+          <span>Danh sách chờ gửi</span>
+        </h2>
+        <button type="button" class="modal-close-btn" data-close-modal="offline-queue-modal" aria-label="Đóng">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="queue-modal-summary" class="queue-summary-strip tabular"></div>
+        <div id="queue-modal-actions" class="queue-toolbar-row">
+          <button id="queue-sync-all-btn" type="button" class="btn btn-primary btn-sm">
+            <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">sync</span>
+            <span>Gửi tất cả ngay</span>
+          </button>
+          <button id="queue-clear-synced-btn" type="button" class="btn btn-outline btn-sm">
+            <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">delete_sweep</span>
+            <span>Xóa mục đã gửi xong</span>
+          </button>
+        </div>
+        <div id="queue-modal-list" class="queue-items-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="pos-toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="pos-toast-icon" class="material-symbols-outlined" style="color:#86EFAC;" aria-hidden="true">check_circle</span>
+    <span id="pos-toast-msg"></span>
+  </div>
+
+  <script src="offline-queue.js"></script>
+  <script src="pos.js"></script>
+</body>
+</html>

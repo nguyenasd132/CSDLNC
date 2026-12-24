@@ -256,14 +256,11 @@
       const statusCls = st => st === 'Hoàn thành' ? 'badge-success' : (st === 'Đã hủy' ? 'badge-error' : (st === 'Đang giao 2h' || st === 'Đang lắp ráp' ? 'badge-info' : 'badge-warning'));
       const isActive = st => st !== 'Hoàn thành' && st !== 'Đã hủy';
 
-      function mySerials(orders) {
-        if (remoteProfile && Array.isArray(remoteProfile.serials) && remoteProfile.serials.length) {
+      function mySerials() {
+        if (remoteProfile && Array.isArray(remoteProfile.serials)) {
           return remoteProfile.serials;
         }
-        let all = [];
-        try { all = (JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}).serials || []; } catch (_) {}
-        const ids = new Set(orders.map(o => o.id));
-        return all.filter(s => ids.has(s.orderId) && (s.status === 'DaBan' || s.status === 'BaoHanh'));
+        return [];
       }
       function parseDMY(s) { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
 
@@ -298,11 +295,11 @@
         const cust = getSessionCustomer();
         if (!cust) return renderGuest();
         if (!skipFetch) syncRemoteProfile(cust.id);
-        const orders = (remoteProfile && remoteProfile.customer?.id === cust.id && Array.isArray(remoteProfile.orders) && remoteProfile.orders.length)
+        const orders = (remoteProfile && remoteProfile.customer?.id === cust.id && Array.isArray(remoteProfile.orders))
           ? remoteProfile.orders
-          : customerOrders(cust);
+          : [];
         const spend = customerSpend(orders);
-        const serials = mySerials(orders);
+        const serials = mySerials();
         const tier = calcTierBySpend(spend, cust.tier || 'Thành viên');
         if (tier !== cust.tier) {
           cust.tier = tier;
@@ -608,7 +605,7 @@
         const box = document.getElementById('cust-records-list');
         if (!box) return;
         if (personalRecordLoading) {
-          box.innerHTML = '<div class="acc-card muted" style="padding:24px;text-align:center;">Đang truy vấn hợp nhất PostgreSQL + MongoDB 7 + MinIO S3 trong phạm vi tài khoản của bạn...</div>';
+          box.innerHTML = '<div class="acc-card muted" style="padding:24px;text-align:center;">Đang tải hồ sơ kỹ thuật và ảnh bàn giao của bạn...</div>';
           return;
         }
         const items = (personalRecordResults && Array.isArray(personalRecordResults.results)) ? personalRecordResults.results : [];
@@ -639,9 +636,6 @@
                   </div>
                   <div class="fw-600" style="font-size:15px;">${esc(r.title || r.entityId)}</div>
                 </div>
-                <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                  ${(r.matchSources || []).map(src => `<span class="badge badge-success" style="font-size:11px;">${esc(src)}</span>`).join('')}
-                </div>
               </div>
               <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;" class="muted">
                 ${st.date ? `<span>Ngày đặt: <strong>${esc(st.date)}</strong></span>` : ''}
@@ -664,7 +658,6 @@
                       <img src="${esc(m.url)}" alt="${esc(m.caption || 'Ảnh kỹ thuật')}" style="width:52px;height:52px;object-fit:cover;border-radius:6px;flex-shrink:0;" />
                       <div style="min-width:0;">
                         <div class="fw-600" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${esc(m.caption || 'Ảnh bàn giao / bảo hành')}</div>
-                        <div class="mono muted" style="font-size:10.5px;">SHA-256: ${esc((m.sha256 || '').slice(0, 12))}…</div>
                       </div>
                     </a>
                   `).join('')}
@@ -683,7 +676,7 @@
                 <div>
                   <h2 style="margin:0;font-size:18px;font-weight:600;">Tra cứu hồ sơ kỹ thuật &amp; ảnh bàn giao của bạn</h2>
                   <p class="muted" style="margin:4px 0 0;font-size:12.5px;">
-                    Tìm toàn văn tiếng Việt trong nhật ký lắp ráp, đo nhiệt, biên bản bảo hành (MongoDB 7) &amp; ảnh thực tế (MinIO S3).
+                    Tìm trong nhật ký lắp ráp, đo nhiệt, biên bản bảo hành và ảnh thực tế của bạn.
                   </p>
                 </div>
                 <span class="badge badge-success" style="white-space:nowrap;">Phạm vi riêng tư · ${esc(cust.id)}</span>
@@ -793,9 +786,9 @@
         };
       }
 
-      root.addEventListener('click', (e) => {
+      root.addEventListener('click', async (e) => {
         if (e.target && e.target.closest('#acc-logout-btn')) {
-          storeLogout();
+          await storeLogout();
           showStoreToast('Đã đăng xuất.');
           render(true);
         }

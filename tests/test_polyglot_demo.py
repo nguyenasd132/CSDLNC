@@ -282,9 +282,10 @@ def run_demo_tests():
             card = page.locator('#order-unified-results-zone .unified-result-card[data-eid="DH-2611-083"]').first
             card.wait_for(state="visible", timeout=5000)
             card_txt = card.inner_text()
+            card_img_cnt = card.locator("img").count()
             check(
-                "Phạm Đức Mạnh" in card_txt and demo_token in card_txt and "SHA256:" in card_txt,
-                "UI Tab Đơn hàng hiển thị gộp: Khách hàng PG + Log Build PC MongoDB + Ảnh MinIO đính kèm",
+                "Phạm Đức Mạnh" in card_txt and demo_token in card_txt and card_img_cnt >= 1,
+                "UI Tab Đơn hàng hiển thị gộp: Khách hàng + Nhật ký Build PC + Ảnh đính kèm",
             )
             pause()
 
@@ -303,9 +304,10 @@ def run_demo_tests():
             rma_card = page.locator('#warranty-unified-results-zone .unified-result-card[data-eid="RMA-2611-12"]').first
             rma_card.wait_for(state="visible", timeout=5000)
             rma_txt = rma_card.inner_text()
+            rma_img_cnt = rma_card.locator("img").count()
             check(
-                "SN-NV4070S-7120" in rma_txt and "SHA256:" in rma_txt,
-                "UI Tab Bảo hành hiển thị hồ sơ RMA-2611-12 đầy đủ Serial PG + Chẩn đoán MongoDB + Ảnh lỗi MinIO",
+                "SN-NV4070S-7120" in rma_txt and rma_img_cnt >= 1,
+                "UI Tab Bảo hành hiển thị hồ sơ RMA-2611-12 đầy đủ Serial + Chẩn đoán + Ảnh lỗi",
             )
             pause()
 

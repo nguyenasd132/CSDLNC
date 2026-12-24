@@ -6,6 +6,7 @@ Admin ERP (Overview, Inventory CRUD, POS, Transfers, Partners, Branches, RMA),
 Cross-Page localStorage Sync, and Responsive Viewport Overflow Checks.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -16,6 +17,11 @@ from playwright.sync_api import sync_playwright
 PORT = 8105
 BASE_URL = f"http://127.0.0.1:{PORT}"
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_DIR not in sys.path:
+    sys.path.insert(0, REPO_DIR)
+
+from backend import seed_data  # noqa: E402
+
 HEADLESS = os.environ.get("HEADLESS", "1") != "0"
 
 
@@ -24,13 +30,53 @@ def wait_for_backend():
         try:
             with urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=2) as resp:
                 if resp.status == 200:
-                    req = urllib.request.Request(f"{BASE_URL}/api/cluster/reset", method="POST")
+                    login_payload = json.dumps(
+                        {
+                            "identifier": seed_data.DEMO_ADMIN_ACCOUNT["email"],
+                            "password": seed_data.DEMO_ADMIN_PASSWORD,
+                        }
+                    ).encode("utf-8")
+                    login_req = urllib.request.Request(
+                        f"{BASE_URL}/api/admin/login",
+                        data=login_payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(login_req, timeout=10) as lr:
+                        login_data = json.loads(lr.read().decode("utf-8"))
+                        admin_tok = login_data.get("token") or ""
+                    req = urllib.request.Request(
+                        f"{BASE_URL}/api/cluster/reset",
+                        headers={"X-Admin-Token": admin_tok},
+                        method="POST",
+                    )
                     with urllib.request.urlopen(req, timeout=30) as r2:
                         if r2.status == 200:
+                            try:
+                                lo_req = urllib.request.Request(
+                                    f"{BASE_URL}/api/admin/logout",
+                                    headers={"X-Admin-Token": admin_tok},
+                                    method="POST",
+                                )
+                                urllib.request.urlopen(lo_req, timeout=5).read()
+                            except Exception:
+                                pass
                             return
         except Exception:
             time.sleep(0.5)
     raise RuntimeError("FastAPI backend did not become ready in time")
+
+
+def admin_login_ui(page, identifier=None, password=None):
+    ident = identifier or seed_data.DEMO_ADMIN_ACCOUNT["email"]
+    pwd = password or seed_data.DEMO_ADMIN_PASSWORD
+    page.locator("#admin-login-identifier").wait_for(state="visible", timeout=5000)
+    page.locator("#admin-login-identifier").fill(ident)
+    page.locator("#admin-login-password").fill(pwd)
+    with page.expect_response(lambda r: "/api/admin/login" in r.url and r.status == 200):
+        page.locator("#admin-login-submit-btn").click()
+    page.locator("#app").wait_for(state="visible", timeout=10000)
+    page.locator(".kpi-grid, #view-container").first.wait_for(state="visible", timeout=10000)
 
 
 def wait_sync(page):
@@ -286,21 +332,20 @@ def run_tests():
             page.locator("#back-to-cart-btn").click()
             check(page.locator(".inc-btn").count() >= 1, "Back button returns to Step 1 cart items")
 
-            # Checkout with existing customer lookup
+            # Checkout with authenticated customer session (prefilled from KH-001 profile)
             page.locator("#checkout-btn").click()
-            page.locator("#co-find-input").fill("0908")
-            page.locator("#co-find-btn").click()
-            check(page.locator("#co-name").input_value() == "Lê Minh Quân", "Existing customer lookup fills name")
+            check(page.locator("#co-name").input_value() == "Lê Minh Quân", "Authenticated customer session prefills checkout name")
             page.locator("#checkout-btn").click()
+            wait_sync(page)
             confirm_text = page.locator("#cart-left-panel").inner_text()
             check("DH-WEB-" in confirm_text, "Order confirmation shows DH-WEB order ID")
             check(page.locator("#cart-count").inner_text() == "0", "Cart cleared to 0 after checkout")
             check(page.evaluate("() => totalStock('CPU-IN-14400F')") == cpu_before_cart - 1, "Purchasing Build PC deducts corresponding component inventory")
-            wait_sync(page)
 
             # Verify Track Orders modal on shop.html sees DH-WEB order
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
-            page.locator(".open-track-trigger").first.click()
+            with page.expect_response(lambda r: "/api/customer/orders" in r.url and r.status == 200):
+                page.locator(".open-track-trigger").first.click()
             check("DH-WEB-" in page.locator("#track-results").inner_text(), "Track Orders modal lists new DH-WEB order")
             page.locator("#store-modal-close").click()
 
@@ -309,10 +354,13 @@ def run_tests():
             # ------------------------------------------------------------------
             print("\n[Scenario 5] Admin ERP Dashboard (index.html)")
             page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            check(page.locator("#admin-login-screen").is_visible() and page.locator("#app").is_hidden(), "Unauthenticated index.html shows Admin sign-in screen")
+            admin_login_ui(page)
+            page.locator(".db-status-pill").get_by_text("3/3 máy chủ").wait_for(state="visible", timeout=8000)
 
             # Live Distributed PostgreSQL DB pill & Overview KPI checks
             pill_txt = page.locator(".db-status-pill").inner_text()
-            check("PostgreSQL 19 Phân tán" in pill_txt and "3/3 Nodes" in pill_txt, f"Live Distributed PostgreSQL status pill displayed ({pill_txt})")
+            check("Hệ thống hoạt động" in pill_txt and "3/3 máy chủ" in pill_txt, f"Live status pill displayed ({pill_txt})")
             check(page.locator(".kpi-grid .kpi-card").count() == 4, "Admin Overview renders 4 KPI cards")
 
             # Two-step transfer receive & cancel on Overview
@@ -322,10 +370,13 @@ def run_tests():
             check("phải khác nhau" in page.locator("#toast-msg").inner_text(), "Transfer rejects same source/dest branch")
             page.locator('#transfer-form select[name="to"]').select_option("HN01")
             page.locator('#transfer-form button[type="submit"]').click()
+            wait_sync(page)
             check("Đang vận chuyển" in page.locator("#view-container").inner_text(), "New transfer starts in Đang vận chuyển")
             page.locator(".complete-transfer-btn").first.click()
+            wait_sync(page)
             check("Đã xác nhận nhập kho" in page.locator("#toast-msg").inner_text() and "Đã nhập kho" in page.locator("#view-container").inner_text(), "Confirming transfer updates status to Đã nhập kho")
             page.locator(".cancel-transfer-btn").first.click()
+            wait_sync(page)
             check("Đã hủy" in page.locator("#view-container").inner_text(), "Cancelling pending transfer updates status to Đã hủy")
 
             # Add new SKU -> verify in Storefront -> Edit price -> F5 reload -> Verify FK protection on GPU-NV4070S -> Delete new SKU with confirm
@@ -361,6 +412,7 @@ def run_tests():
             check(page.locator("#sku-gallery-grid .img-thumb-item").count() >= 2, "Staff uploads component image in Inventory modal")
             page.locator("#new-serial-code").fill("SN-TEST-4070-9999")
             page.locator('#add-serial-form button[type="submit"]').click()
+            wait_sync(page)
             check("SN-TEST-4070-9999" in page.locator("#modal-body").inner_text(), "Manual Serial added to SKU")
             page.locator("#modal-close").click()
 
@@ -382,12 +434,15 @@ def run_tests():
             page.locator("#order-build-gallery .img-thumb-item").first.wait_for(state="visible", timeout=5000)
             check(page.locator("#order-build-gallery .img-thumb-item").count() == 1, "Technician uploads Build PC photo on order")
             page.locator("#ship-web-order-btn").click()
+            wait_sync(page)
             check("Đang giao 2h" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Website order shipped -> Đang giao 2h")
             page.locator('tr:has-text("DH-WEB-") .quick-complete-btn').first.click()
+            wait_sync(page)
             check("Hoàn thành" in page.locator('tr:has-text("DH-WEB-")').inner_text(), "Inline Hoàn tất completes DH-WEB order")
 
             # Cancel existing pending order DH-2611-080 -> verifies refund & status
             page.locator('tr:has-text("DH-2611-080") .cancel-order-btn').click()
+            wait_sync(page)
             check("Đã hủy" in page.locator('tr:has-text("DH-2611-080")').inner_text(), "Cancelling pending order updates status to Đã hủy")
 
             # Multi-line POS order creation -> verify persists after F5 reload!
@@ -398,12 +453,14 @@ def run_tests():
             page.locator("#pos-add-line-btn").click()
             check(page.locator(".pos-line-sku").count() == 2, "POS modal supports adding multiple product lines")
             page.locator('#pos-form button[type="submit"]').click()
+            wait_sync(page)
             check("2 SP" in page.locator("#view-container").inner_text(), "Multi-item POS order created in Orders table")
 
             # Verify Build PC photo + Completed status synced back to Storefront Track Orders
             wait_sync(page)
             page.goto(f"{BASE_URL}/shop.html", wait_until="networkidle")
-            page.locator(".open-track-trigger").first.click()
+            with page.expect_response(lambda r: "/api/customer/orders" in r.url and r.status == 200):
+                page.locator(".open-track-trigger").first.click()
             track_txt = page.locator("#track-results").inner_text()
             check("Hoàn thành" in track_txt and "Ảnh lắp ráp thực tế" in track_txt, "Completed status & Build PC photo synced to Storefront Track Orders")
             page.locator("#store-modal-close").click()
@@ -423,6 +480,7 @@ def run_tests():
             page.locator("#tpl-vga").fill("RTX 5080")
             page.locator("#tpl-price").fill("62990000")
             page.locator("#tpl-publish-btn").click()
+            wait_sync(page)
             check("PC Test RTX 5080 Phantom" in page.locator("#view-container").inner_text(), "Published PC template appears in Admin table")
             bom_after_pub = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             check(bom_after_pub["cpu"] == bom_before["cpu"] - 1 and bom_after_pub["gpu"] == bom_before["gpu"] - 1, "Publishing PC template to Storefront deducts BOM component stock")
@@ -431,6 +489,7 @@ def run_tests():
             page.locator(".edit-tpl-btn").first.click()
             page.locator("#tpl-price").fill("59990000")
             page.locator("#tpl-publish-btn").click()
+            wait_sync(page)
             check("59.990.000" in page.locator("#view-container").inner_text(), "Edited PC template price updated")
             bom_after_edit = page.evaluate("() => ({ cpu: getStock('CPU-AMD7800X3D', 'HCM01'), gpu: getStock('GPU-NV4070S', 'HCM01') })")
             check(bom_after_edit == bom_after_pub, "Editing PC template price without extra builds preserves component stock")
@@ -476,6 +535,7 @@ def run_tests():
             combo.locator("input").press("Enter")
             check(page.locator('#import-form select[name="sku"]').input_value() == "GPU-NV4070S", "Combobox Enter selects filtered component")
             page.locator('#import-form button[type="submit"]').click()
+            wait_sync(page)
             check("PN-2611-" in page.locator("#view-container").inner_text(), "NCC import creates PhieuNhapKho")
 
             # Branches & Staff CRUD (+ ERP account creation)
@@ -503,6 +563,8 @@ def run_tests():
             check("Lê Minh Quân" in page.locator("#rma-lookup-card").inner_text(), "RMA Serial lookup auto-JOINs customer")
             page.locator('#rma-form input[name="issue"]').fill("Lỗi quạt không quay")
             page.locator('#rma-form button[type="submit"]').click()
+            page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
+            wait_sync(page)
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "New RMA ticket added to Warranty table")
             page.locator(".rma-status-sel").first.select_option("Đã trả khách")
             wait_sync(page)
@@ -510,14 +572,22 @@ def run_tests():
             page.locator('.nav-btn[data-tab="warranty"]').click()
             check("Lỗi quạt không quay" in page.locator("#view-container").inner_text(), "RMA ticket & status survive F5 reload")
 
-            # RBAC: Matrix toggle while Admin -> Switch to Sales -> verify Topbar guards, auto-redirect & persistence across F5 -> Auth PIN restore
+            # RBAC: Matrix toggle while Admin -> Sign in as Tech staff -> verify Topbar guards, auto-redirect & persistence across F5 -> Sign in as Sales -> Admin restore
             page.locator('.nav-btn[data-tab="rbac"]').click()
             check(page.locator(".role-card").count() == 3, "RBAC renders 3 role cards")
             page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
             check(page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').is_checked(), "RBAC matrix checkbox toggles ON cleanly")
             page.locator('.perm-toggle[data-pid="overview"][data-role="sales"]').click()
-            page.locator('.role-switch-btn[data-role-switch="tech"]').click()
-            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Role switched to Tech")
+            wait_sync(page)
+
+            # Switch account via server login to seeded Tech staff (NV-02)
+            page.locator("#rbac-switch-account-btn").click()
+            page.locator("#staff-login-id").fill("NV-02")
+            page.locator("#admin-pin-input").fill(seed_data.DEMO_POS_STAFF_PASSWORD)
+            with page.expect_response(lambda r: "/api/admin/login" in r.url and r.status == 200):
+                page.locator('#admin-auth-form button[type="submit"]').click()
+            page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
+            check("KỸ THUẬT VIÊN PC" in page.locator("#sidebar-role-tag").inner_text(), "Role switched to Tech via server sign-in")
             check(page.locator("#open-pos-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar POS button hidden for Tech")
             check(page.locator("#open-transfer-btn").evaluate("el => el.classList.contains('hidden')"), "Topbar Transfer button hidden for Tech")
             check(page.locator('.nav-btn[data-tab="rbac"]').evaluate("el => el.classList.contains('locked')"), "RBAC tab locked for Tech")
@@ -531,22 +601,26 @@ def run_tests():
             page.locator("#switch-admin-auth-btn").click()
             page.locator("#staff-login-id").fill("test.nv@techtoyou.vn")
             page.locator("#admin-pin-input").fill("nvpass123")
-            page.locator('#admin-auth-form button[type="submit"]').click()
+            with page.expect_response(lambda r: "/api/admin/login" in r.url and r.status == 200):
+                page.locator('#admin-auth-form button[type="submit"]').click()
             page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
             wait_sync(page)
             role_tag_txt = page.locator("#sidebar-role-tag").inner_text()
             check("NHÂN VIÊN BÁN HÀNG" in role_tag_txt, f"Staff login switches to assigned RBAC role (got: {role_tag_txt})")
 
-            # Try clicking Admin profile without PIN -> requires auth modal -> wrong PIN blocked -> correct PIN restores Admin
+            # Try clicking Admin profile -> wrong admin password rejected -> real admin account restores Admin
             page.locator(".admin-profile").click()
-            page.locator("#staff-login-id").fill("")
+            page.locator("#staff-login-id").fill(seed_data.DEMO_ADMIN_ACCOUNT["email"])
             page.locator("#admin-pin-input").fill("wrongpin")
-            page.locator('#admin-auth-form button[type="submit"]').click()
-            check("Sai mật khẩu" in page.locator("#toast-msg").inner_text(), "Wrong Admin PIN rejected")
-            page.locator("#staff-login-id").fill("")
-            page.locator("#admin-pin-input").fill("admin123")
-            page.locator('#admin-auth-form button[type="submit"]').click()
-            check(page.locator(".nav-btn.locked").count() == 0, "Admin PIN auth restores full Admin privileges")
+            with page.expect_response(lambda r: "/api/admin/login" in r.url and r.status == 401):
+                page.locator('#admin-auth-form button[type="submit"]').click()
+            check(page.locator("#modal-root").is_visible(), "Wrong Admin password rejected")
+            page.locator("#staff-login-id").fill(seed_data.DEMO_ADMIN_ACCOUNT["email"])
+            page.locator("#admin-pin-input").fill(seed_data.DEMO_ADMIN_PASSWORD)
+            with page.expect_response(lambda r: "/api/admin/login" in r.url and r.status == 200):
+                page.locator('#admin-auth-form button[type="submit"]').click()
+            page.locator("#modal-root").wait_for(state="hidden", timeout=5000)
+            check(page.locator(".nav-btn.locked").count() == 0, "Admin auth restores full Admin privileges")
 
             # ------------------------------------------------------------------
             # SCENARIO 6: Responsive Overflow Checks (Desktop 1366 & Mobile 390)
@@ -618,6 +692,7 @@ def run_tests():
             fresh_page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR {fresh_page.url}: {err}"))
             fresh_page.on("console", lambda msg: console_errors.append(f"CONSOLE {msg.type} {fresh_page.url}: {msg.text}") if msg.type == "error" else None)
             fresh_page.goto(f"{BASE_URL}/index.html", wait_until="networkidle")
+            admin_login_ui(fresh_page)
             fresh_page.locator('.nav-btn[data-tab="orders"]').click()
             fresh_orders_txt = fresh_page.locator("#view-container").inner_text()
             check("DH-WEB-" in fresh_orders_txt and "Đã hủy" in fresh_orders_txt, "Fresh browser with empty localStorage loads persisted DH-WEB & cancelled order from PostgreSQL")
@@ -662,12 +737,14 @@ def run_tests():
             fresh_page.locator("#buy-now-btn").click()
             fresh_page.locator("#co-name").wait_for(state="visible")
             check(fresh_page.locator("#co-name").input_value() == "Khách Test Hồ Sơ" and "12 Nguyễn Huệ" in fresh_page.locator("#co-address").input_value(), "Checkout prefilled from logged-in profile")
-            with fresh_page.expect_response(lambda r: "/api/bridge/sync" in r.url and r.status == 200):
+            with fresh_page.expect_response(lambda r: "/api/orders/web" in r.url and r.status == 200):
                 fresh_page.locator('#checkout-form button[type="submit"]').click()
+            wait_sync(fresh_page)
             check("Hạng Kim Cương" in fresh_page.locator("#open-auth-btn").inner_text(), "Header auto-upgrades tier to Kim Cương after >= 100M order")
             fresh_page.goto(f"{BASE_URL}/account.html", wait_until="networkidle")
             check("Hạng Kim Cương" in fresh_page.locator("#account-root").inner_text() and "Bạn đang ở hạng cao nhất" in fresh_page.locator("#account-root").inner_text(), "Profile banner shows auto-upgraded Hạng Kim Cương & 100% progress")
             fresh_page.locator("#acc-logout-btn").click()
+            fresh_page.locator("#guest-login-btn").wait_for(state="visible", timeout=5000)
             check(fresh_page.locator("#guest-login-btn").is_visible(), "Logout returns to guest state")
             # Clear localStorage completely to prove backend PostgreSQL auth + profile persistence
             fresh_page.evaluate("() => localStorage.clear()")
@@ -676,7 +753,7 @@ def run_tests():
             li = fresh_page.locator("#form-login input")
             li.nth(0).fill(test_phone)
             li.nth(1).fill("saimatkhau")
-            with fresh_page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 200):
+            with fresh_page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 401):
                 fresh_page.locator('#form-login button[type="submit"]').click()
             check(not fresh_page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Wrong password keeps modal open")
             li.nth(1).fill("matkhau123")
@@ -720,7 +797,7 @@ def run_tests():
             fresh_page.locator("#order-mongo-tags").fill("cinebench-2024, atx3, build-pc")
             with fresh_page.expect_response(lambda r: "/api/unstructured/record" in r.url and r.status == 200):
                 fresh_page.locator('#order-unstructured-form button[type="submit"]').click()
-            check("MongoDB" in fresh_page.locator("#toast-msg").inner_text(), "Unstructured Build PC log saved to MongoDB")
+            check("Đã lưu nhật ký kỹ thuật" in fresh_page.locator("#toast-msg").inner_text(), "Unstructured Build PC log saved")
             fresh_page.locator("#modal-close").click()
 
             # Unified Federated Search across PostgreSQL + MongoDB + MinIO
@@ -731,18 +808,22 @@ def run_tests():
                 fresh_page.locator("#unified-search-btn").click()
             fresh_page.locator('.unified-result-card', has_text="DH-WEB-").first.wait_for(state="visible", timeout=5000)
             uni_txt1 = fresh_page.locator("#view-container").inner_text()
-            check("DH-WEB-" in uni_txt1 and "MongoDB" in uni_txt1 and "PostgreSQL" in uni_txt1, "Unified Search finds DH-WEB order via MongoDB technical note & joins PG + MinIO")
+            check("DH-WEB-" in uni_txt1 and "Cinebench" in uni_txt1, "Unified Search finds DH-WEB order via technical note")
 
             fresh_page.locator('.unified-chip[data-uq="rè quạt"]').click()
             fresh_page.locator('.unified-result-card[data-eid="RMA-2611-12"]').wait_for(state="visible", timeout=5000)
             uni_txt2 = fresh_page.locator("#view-container").inner_text()
-            check("RMA-2611-12" in uni_txt2 and "SN-NV4070S-7120" in uni_txt2 and "SHA256:" in uni_txt2, "Unified Search finds RMA-2611-12 by unstructured symptom with PG serial & MinIO SHA-256")
+            rma_img_cnt = fresh_page.locator('.unified-result-card[data-eid="RMA-2611-12"] img').count()
+            check("RMA-2611-12" in uni_txt2 and "SN-NV4070S-7120" in uni_txt2 and rma_img_cnt >= 1, "Unified Search finds RMA-2611-12 by unstructured symptom with serial & photo")
 
             # Verify SHA-256 Content Deduplication on repeated upload
             dedup_res = fresh_page.evaluate("""async () => {
               const b64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-              const r1 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel1.png', entityType:'product', entityId:'GPU-NV4070S', tags:['pixel'] }) }).then(r=>r.json());
-              const r2 = await fetch('/api/media/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dataUrl: b64, filename:'pixel2.png', entityType:'product', entityId:'CPU-AMD7800X3D', tags:['pixel'] }) }).then(r=>r.json());
+              const tok = sessionStorage.getItem('techtoyou_admin_token_v1') || '';
+              const hdrs = {'Content-Type':'application/json'};
+              if (tok) hdrs['X-Admin-Token'] = tok;
+              const r1 = await fetch('/api/media/upload', { method:'POST', headers: hdrs, body: JSON.stringify({ dataUrl: b64, filename:'pixel1.png', entityType:'product', entityId:'GPU-NV4070S', tags:['pixel'] }) }).then(r=>r.json());
+              const r2 = await fetch('/api/media/upload', { method:'POST', headers: hdrs, body: JSON.stringify({ dataUrl: b64, filename:'pixel2.png', entityType:'product', entityId:'CPU-AMD7800X3D', tags:['pixel'] }) }).then(r=>r.json());
               return { sameHash: r1.sha256 === r2.sha256, d1: r1.deduplicated, d2: r2.deduplicated, ref2: r2.refCount };
             }""")
             check(dedup_res["sameHash"] and dedup_res["d2"] and dedup_res["ref2"] >= 2, f"SHA-256 deduplicates identical uploads on MinIO ({dedup_res})")

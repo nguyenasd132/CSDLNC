@@ -323,10 +323,9 @@ VALUES (
 );
 
 -- Bảo hành cho đơn hàng 1 tại Chi nhánh 1
-INSERT INTO warranties (serial_number, order_item_id, branch_id, start_date, end_date, warranty_status, service_log)
+INSERT INTO warranties (serial_number, order_item_id, branch_id, start_date, end_date, warranty_status)
 VALUES (
-    'SN-ASUS-2026-99881', 1, 1, '2026-11-10', '2028-11-10', 'ACTIVE',
-    '[]'::jsonb
+    'SN-ASUS-2026-99881', 1, 1, '2026-11-10', '2028-11-10', 'ACTIVE'
 );
 
 -- Đơn hàng tại Chi nhánh 3 (TP.HCM Q1)

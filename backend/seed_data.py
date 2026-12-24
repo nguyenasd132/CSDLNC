@@ -11,6 +11,26 @@ STAFF = [
     {"id": "NV-06", "name": "Vũ Ngọc Ánh", "email": "anh.vu@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "sales", "branch": "HN01", "shift": "Ca sáng", "performance": "101% KPI"},
 ]
 
+# Demo value only — seeded Admin ERP password for local/demo environments (do not display on the sign-in screen).
+DEMO_ADMIN_PASSWORD = "admin123"
+DEMO_ADMIN_ACCOUNT = {
+    "staffId": "ADMIN",
+    "email": "admin@techtoyou.vn",
+    "branch": "ALL",
+}
+
+# Demo value only — seeded POS staff password for local/demo environments (do not display on the sign-in screen).
+DEMO_POS_STAFF_PASSWORD = "posdemo123"
+
+# One demo POS account per branch linked to real seeded staff in STAFF above.
+DEMO_POS_STAFF_ACCOUNTS = [
+    {"staffId": "NV-02", "email": "bao.nguyen@techtoyou.vn", "branch": "HCM01"},
+    {"staffId": "NV-06", "email": "anh.vu@techtoyou.vn", "branch": "HN01"},
+]
+
+# Demo value only — seeded password for local/demo customers with no password set yet.
+DEMO_CUSTOMER_PASSWORD = "123456"
+
 CUSTOMERS = [
     {"id": "KH-001", "name": "Lê Minh Quân", "phone": "0908 412 889", "email": "quan.le@gmail.com", "address": "42 Pasteur, Q.1, TP.HCM", "tier": "Vàng"},
     {"id": "KH-002", "name": "Phạm Đức Mạnh", "phone": "0912 773 204", "email": "manh.pham@outlook.com", "address": "18 Trần Thái Tông, Cầu Giấy, Hà Nội", "tier": "Bạc"},
@@ -163,7 +183,7 @@ ORDERS = [
     {"id": "DH-2611-084", "branch": "HCM01", "customerId": "KH-001", "staffId": "NV-02", "orderType": "Bán lẻ", "paymentMethod": "Chuyển khoản", "date": "28/11/2026 09:42", "status": "Hoàn thành", "items": [{"sku": "GPU-NV4070S", "qty": 1, "price": 17990000}, {"sku": "PSU-RM850E", "qty": 1, "price": 3190000}]},
     {"id": "DH-2611-083", "branch": "HN01",  "customerId": "KH-002", "staffId": "NV-06", "orderType": "Build PC", "paymentMethod": "Chuyển khoản", "date": "28/11/2026 09:15", "status": "Đang lắp ráp", "items": [{"sku": "CPU-AMD7800X3D", "qty": 1, "price": 10490000}, {"sku": "MB-B650TOMA", "qty": 1, "price": 5490000}, {"sku": "RAM-COR32D5", "qty": 1, "price": 3290000}]},
     {"id": "DH-2611-082", "branch": "HCM01", "customerId": "KH-003", "staffId": "NV-04", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "27/11/2026 17:30", "status": "Hoàn thành", "items": [{"sku": "LAP-ROG16G", "qty": 2, "price": 52990000}]},
-    {"id": "DH-2611-081", "branch": "HN01",  "customerId": "KH-004", "staffId": "NV-05", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "27/11/2026 15:10", "status": "Đang giao 2h", "items": [{"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}, {"sku": "SSD-SAM990P1T", "qty": 2, "price": 2890000}]},
+    {"id": "DH-2611-081", "branch": "HN01",  "customerId": "KH-004", "staffId": "NV-05", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "27/11/2026 15:10", "status": "Đang giao 2h", "deliveryAddress": "Tòa nhà Discovery Complex, 302 Cầu Giấy, Hà Nội", "items": [{"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}, {"sku": "SSD-SAM990P1T", "qty": 2, "price": 2890000}]},
     {"id": "DH-2611-080", "branch": "HN01",  "customerId": "KH-005", "staffId": "NV-06", "orderType": "Bán lẻ", "paymentMethod": "Thẻ / Trả góp", "date": "27/11/2026 11:05", "status": "Chờ xác nhận", "items": [{"sku": "CPU-INT14700K", "qty": 1, "price": 10890000}]},
     {"id": "DH-2611-085", "branch": "HCM01", "customerId": "KH-008", "staffId": "NV-04", "orderType": "Build PC", "paymentMethod": "Chuyển khoản", "date": "29/11/2026 10:20", "status": "Hoàn thành", "items": [{"sku": "TTY-PC-9800X3D", "qty": 1, "price": 67680000}, {"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}]},
     {"id": "DH-2611-086", "branch": "HN01",  "customerId": "KH-010", "staffId": "NV-05", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "29/11/2026 11:45", "status": "Hoàn thành", "items": [{"sku": "TTY-PC-14700K", "qty": 2, "price": 51680000}, {"sku": "RAM-KF-64D5", "qty": 2, "price": 7490000}]},
@@ -171,34 +191,46 @@ ORDERS = [
     {"id": "DH-2611-088", "branch": "HN01",  "customerId": "KH-009", "staffId": "NV-06", "orderType": "Bán lẻ", "paymentMethod": "Chuyển khoản", "date": "30/11/2026 09:05", "status": "Đang giao 2h", "items": [{"sku": "VGA-MSI-5080", "qty": 1, "price": 32990000}, {"sku": "PSU-AS-1000W", "qty": 1, "price": 5490000}]},
     {"id": "DH-2611-089", "branch": "HCM01", "customerId": "KH-006", "staffId": "NV-01", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "30/11/2026 13:30", "status": "Hoàn thành", "items": [{"sku": "LAP-LN-LOQ15", "qty": 1, "price": 26490000}, {"sku": "SSD-SS-2TB", "qty": 1, "price": 4890000}]},
     {"id": "DH-2611-090", "branch": "HN01",  "customerId": "KH-012", "staffId": "NV-06", "orderType": "Bán lẻ", "paymentMethod": "Tiền mặt", "date": "30/11/2026 15:40", "status": "Chờ xác nhận", "items": [{"sku": "LAP-AC-ANV15", "qty": 1, "price": 20990000}, {"sku": "COOL-TR-PA120", "qty": 1, "price": 890000}]},
+    # Historical completed orders matching the seeded warranty (RMA) serials, customers, and purchase dates
+    {"id": "DH-2603-001", "branch": "HCM01", "customerId": "KH-006", "staffId": "NV-02", "orderType": "Bán lẻ",       "paymentMethod": "Chuyển khoản", "date": "14/03/2026 10:15", "status": "Hoàn thành", "items": [{"sku": "GPU-NV4070S",   "qty": 1, "price": 17990000}]},
+    {"id": "DH-2608-002", "branch": "HN01",  "customerId": "KH-007", "staffId": "NV-06", "orderType": "Bán lẻ",       "paymentMethod": "Chuyển khoản", "date": "02/08/2026 14:20", "status": "Hoàn thành", "items": [{"sku": "MB-B650TOMA",   "qty": 1, "price": 5490000}]},
+    {"id": "DH-2606-003", "branch": "HCM01", "customerId": "KH-008", "staffId": "NV-04", "orderType": "Bán lẻ",       "paymentMethod": "Chuyển khoản", "date": "10/06/2026 11:30", "status": "Hoàn thành", "items": [{"sku": "PSU-RM850E",    "qty": 1, "price": 3190000}]},
+    {"id": "DH-2609-004", "branch": "HN01",  "customerId": "KH-009", "staffId": "NV-05", "orderType": "Bán lẻ",       "paymentMethod": "Chuyển khoản", "date": "19/09/2026 16:05", "status": "Hoàn thành", "items": [{"sku": "MON-LG27GP850", "qty": 1, "price": 7990000}]},
+    {"id": "DH-2605-005", "branch": "HCM01", "customerId": "KH-003", "staffId": "NV-01", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "12/05/2026 09:45", "status": "Hoàn thành", "items": [{"sku": "LAP-ROG16G",    "qty": 1, "price": 52990000}]},
+    {"id": "DH-2607-006", "branch": "HN01",  "customerId": "KH-010", "staffId": "NV-05", "orderType": "Doanh nghiệp", "paymentMethod": "Chuyển khoản", "date": "04/07/2026 15:10", "status": "Hoàn thành", "items": [{"sku": "SSD-SAM990P1T", "qty": 1, "price": 2890000}]},
+]
+
+ORDER_BUILD_PHOTOS = [
+    {"orderId": "DH-2611-085", "branch": "HCM01", "photoSeq": 1, "photoUrl": "assets/products/PC-BLACK.jpg"},
+    {"orderId": "DH-2611-083", "branch": "HN01",  "photoSeq": 1, "photoUrl": "assets/products/PC-WHITE.jpg"},
 ]
 
 SERIALS = [
-    {"serial": "SN-NV4070S-8821", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "DaBan",    "purchaseId": "PN-2611-01", "orderId": "DH-2611-084", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
-    {"serial": "SN-RM850E-4102",  "sku": "PSU-RM850E",     "branch": "HCM01", "status": "DaBan",    "purchaseId": "PN-2611-01", "orderId": "DH-2611-084", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2033"},
-    {"serial": "SN-7800X3D-1190", "sku": "CPU-AMD7800X3D", "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-02", "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
-    {"serial": "SN-B650-9033",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
-    {"serial": "SN-DDR5-7741",    "sku": "RAM-COR32D5",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "28/11/2026", "warrantyEnd": "28/11/2029"},
-    {"serial": "SN-ROG16-0041",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-ROG16-0042",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-LG27-5529",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-04", "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2028"},
-    {"serial": "SN-990P-2281",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
-    {"serial": "SN-990P-2282",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2031"},
-    {"serial": "SN-14700K-6712",  "sku": "CPU-INT14700K",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-080", "soldDate": "27/11/2026", "warrantyEnd": "27/11/2029"},
-    {"serial": "SN-5080-3301",    "sku": "VGA-MSI-5080",   "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-03", "orderId": "DH-2611-088", "soldDate": "30/11/2026", "warrantyEnd": "30/11/2029"},
-    {"serial": "SN-1000W-4402",   "sku": "PSU-AS-1000W",   "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-03", "orderId": "DH-2611-088", "soldDate": "30/11/2026", "warrantyEnd": "30/11/2036"},
-    {"serial": "SN-NV4070S-7120", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-084", "soldDate": "14/03/2026", "warrantyEnd": "14/03/2029"},
-    {"serial": "SN-B650-4418",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-083", "soldDate": "02/08/2026", "warrantyEnd": "02/08/2029"},
-    {"serial": "SN-RM850E-5510",  "sku": "PSU-RM850E",     "branch": "HCM01", "status": "BaoHanh",  "purchaseId": "PN-2611-01", "orderId": "DH-2611-084", "soldDate": "10/06/2026", "warrantyEnd": "10/06/2033"},
-    {"serial": "SN-LG27-6190",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "BaoHanh",  "purchaseId": "PN-2611-04", "orderId": "DH-2611-081", "soldDate": "19/09/2026", "warrantyEnd": "19/09/2028"},
-    {"serial": "SN-ROG16-0099",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-082", "soldDate": "12/05/2026", "warrantyEnd": "12/05/2028"},
-    {"serial": "SN-990P-3105",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2611-081", "soldDate": "04/07/2026", "warrantyEnd": "04/07/2031"},
-    {"serial": "SN-NV4070S-9001", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-01", "orderId": None, "soldDate": None, "warrantyEnd": None},
-    {"serial": "SN-NV4070S-9002", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-01", "orderId": None, "soldDate": None, "warrantyEnd": None},
-    {"serial": "SN-7800X3D-2001", "sku": "CPU-AMD7800X3D", "branch": "HN01",  "status": "TrongKho", "purchaseId": "PN-2611-02", "orderId": None, "soldDate": None, "warrantyEnd": None},
-    {"serial": "SN-DDR5-8001",    "sku": "RAM-COR32D5",    "branch": "HCM01", "status": "TrongKho", "purchaseId": None,         "orderId": None, "soldDate": None, "warrantyEnd": None},
-    {"serial": "SN-5080-9100",    "sku": "VGA-MSI-5080",   "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-03", "orderId": None, "soldDate": None, "warrantyEnd": None},
-    {"serial": "SN-LG27-9200",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "TrongKho", "purchaseId": "PN-2611-04", "orderId": None, "soldDate": None, "warrantyEnd": None},
+    {"serial": "SN-NV4070S-8821", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "DaBan",    "purchaseId": "PN-2611-01", "orderId": "DH-2611-084"},
+    {"serial": "SN-RM850E-4102",  "sku": "PSU-RM850E",     "branch": "HCM01", "status": "DaBan",    "purchaseId": "PN-2611-01", "orderId": "DH-2611-084"},
+    {"serial": "SN-7800X3D-1190", "sku": "CPU-AMD7800X3D", "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-02", "orderId": "DH-2611-083"},
+    {"serial": "SN-B650-9033",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083"},
+    {"serial": "SN-DDR5-7741",    "sku": "RAM-COR32D5",    "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-083"},
+    {"serial": "SN-ROG16-0041",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082"},
+    {"serial": "SN-ROG16-0042",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-082"},
+    {"serial": "SN-LG27-5529",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-04", "orderId": "DH-2611-081"},
+    {"serial": "SN-990P-2281",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081"},
+    {"serial": "SN-990P-2282",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-081"},
+    {"serial": "SN-14700K-6712",  "sku": "CPU-INT14700K",  "branch": "HN01",  "status": "DaBan",    "purchaseId": None,         "orderId": "DH-2611-080"},
+    {"serial": "SN-5080-3301",    "sku": "VGA-MSI-5080",   "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-03", "orderId": "DH-2611-088"},
+    {"serial": "SN-1000W-4402",   "sku": "PSU-AS-1000W",   "branch": "HN01",  "status": "DaBan",    "purchaseId": "PN-2611-03", "orderId": "DH-2611-088"},
+    {"serial": "SN-NV4070S-7120", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2603-001"},
+    {"serial": "SN-B650-4418",    "sku": "MB-B650TOMA",    "branch": "HN01",  "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2608-002"},
+    {"serial": "SN-RM850E-5510",  "sku": "PSU-RM850E",     "branch": "HCM01", "status": "BaoHanh",  "purchaseId": "PN-2611-01", "orderId": "DH-2606-003"},
+    {"serial": "SN-LG27-6190",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "BaoHanh",  "purchaseId": "PN-2611-04", "orderId": "DH-2609-004"},
+    {"serial": "SN-ROG16-0099",   "sku": "LAP-ROG16G",     "branch": "HCM01", "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2605-005"},
+    {"serial": "SN-990P-3105",    "sku": "SSD-SAM990P1T",  "branch": "HN01",  "status": "BaoHanh",  "purchaseId": None,         "orderId": "DH-2607-006"},
+    {"serial": "SN-NV4070S-9001", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-01", "orderId": None},
+    {"serial": "SN-NV4070S-9002", "sku": "GPU-NV4070S",    "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-01", "orderId": None},
+    {"serial": "SN-7800X3D-2001", "sku": "CPU-AMD7800X3D", "branch": "HN01",  "status": "TrongKho", "purchaseId": "PN-2611-02", "orderId": None},
+    {"serial": "SN-DDR5-8001",    "sku": "RAM-COR32D5",    "branch": "HCM01", "status": "TrongKho", "purchaseId": None,         "orderId": None},
+    {"serial": "SN-5080-9100",    "sku": "VGA-MSI-5080",   "branch": "HCM01", "status": "TrongKho", "purchaseId": "PN-2611-03", "orderId": None},
+    {"serial": "SN-LG27-9200",    "sku": "MON-LG27GP850",  "branch": "HN01",  "status": "TrongKho", "purchaseId": "PN-2611-04", "orderId": None},
 ]
 
 TRANSFERS = [
@@ -215,6 +247,79 @@ WARRANTIES = [
     {"id": "RMA-2611-14", "serial": "SN-LG27-6190",    "branch": "HN01",  "customerId": "KH-009", "issue": "Xuất hiện 2 điểm chết (dead pixel) góc phải màn hình Nano IPS", "receivedDate": "28/11/2026", "status": "Gửi hãng"},
     {"id": "RMA-2611-15", "serial": "SN-ROG16-0099",   "branch": "HCM01", "customerId": "KH-003", "issue": "Laptop quá nhiệt 96°C khi render, cần vệ sinh và tra keo Liquid Metal", "receivedDate": "29/11/2026", "status": "Hoàn tất"},
     {"id": "RMA-2611-16", "serial": "SN-990P-3105",    "branch": "HN01",  "customerId": "KH-010", "issue": "SSD giảm tốc độ ghi xuống 900MB/s, cần cập nhật firmware Samsung", "receivedDate": "30/11/2026", "status": "Chờ linh kiện"},
+]
+
+WARRANTY_HISTORY = [
+    {
+        "warrantyId": "RMA-2611-12", "branch": "HCM01", "entrySeq": 1,
+        "serviceId": "SRV-2611-12-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-04",
+        "note": "Quạt kêu rè ở tải >75%",
+        "diagnosis": "Kiểm tra ban đầu phát hiện bạc đạn quạt số 2 bị rơ",
+        "costCharged": 0, "loggedAt": "25/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-12", "branch": "HCM01", "entrySeq": 2,
+        "serviceId": "SRV-2611-12-02", "status": "Gửi hãng", "action": "SENT_TO_VENDOR", "actor": "NV-04",
+        "note": "Chuyển trung tâm bảo hành hãng thay cụm quạt chính hãng",
+        "diagnosis": "Cần thay quạt tản nhiệt GPU theo chính sách bảo hành",
+        "costCharged": 0, "loggedAt": "26/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-11", "branch": "HN01", "entrySeq": 1,
+        "serviceId": "SRV-2611-11-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-05",
+        "note": "Không nhận khe RAM B2",
+        "diagnosis": "Đang đo tín hiệu chân socket AM5 và khe DIMM B2",
+        "costCharged": 0, "loggedAt": "24/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-13", "branch": "HCM01", "entrySeq": 1,
+        "serviceId": "SRV-2611-13-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-04",
+        "note": "Sập nguồn đột ngột khi tải GPU 100%, phát tiếng coil whine",
+        "diagnosis": "Đang test tải 850W trên thiết bị đo nguồn chuyên dụng",
+        "costCharged": 0, "loggedAt": "28/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-14", "branch": "HN01", "entrySeq": 1,
+        "serviceId": "SRV-2611-14-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-05",
+        "note": "Xuất hiện 2 điểm chết (dead pixel) góc phải màn hình Nano IPS",
+        "diagnosis": "Xác nhận 2 điểm chết đủ điều kiện đổi tấm nền hãng",
+        "costCharged": 0, "loggedAt": "28/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-14", "branch": "HN01", "entrySeq": 2,
+        "serviceId": "SRV-2611-14-02", "status": "Gửi hãng", "action": "SENT_TO_VENDOR", "actor": "NV-05",
+        "note": "Gửi màn hình về trung tâm bảo hành LG",
+        "diagnosis": "Chờ hãng thay tấm nền Nano IPS chính hãng",
+        "costCharged": 0, "loggedAt": "29/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-15", "branch": "HCM01", "entrySeq": 1,
+        "serviceId": "SRV-2611-15-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-04",
+        "note": "Laptop quá nhiệt 96°C khi render, cần vệ sinh và tra keo Liquid Metal",
+        "diagnosis": "Keo tản nhiệt khô, bụi kín khe tản nhiệt GPU/CPU",
+        "costCharged": 0, "loggedAt": "29/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-15", "branch": "HCM01", "entrySeq": 2,
+        "serviceId": "SRV-2611-15-02", "status": "Hoàn tất", "action": "REPAIR_COMPLETED", "actor": "NV-04",
+        "note": "Đã vệ sinh và tra lại Liquid Metal, stress test 78°C ổn định",
+        "diagnosis": "Hoàn tất bảo dưỡng hệ thống tản nhiệt, sẵn sàng trả khách",
+        "costCharged": 0, "loggedAt": "30/11/2026", "returnDate": "30/11/2026",
+    },
+    {
+        "warrantyId": "RMA-2611-16", "branch": "HN01", "entrySeq": 1,
+        "serviceId": "SRV-2611-16-01", "status": "Đang kiểm tra", "action": "RECEIVED", "actor": "NV-05",
+        "note": "SSD giảm tốc độ ghi xuống 900MB/s, cần cập nhật firmware Samsung",
+        "diagnosis": "Phát hiện lỗi controller NAND suy giảm tốc độ ghi tuần tự",
+        "costCharged": 0, "loggedAt": "30/11/2026", "returnDate": None,
+    },
+    {
+        "warrantyId": "RMA-2611-16", "branch": "HN01", "entrySeq": 2,
+        "serviceId": "SRV-2611-16-02", "status": "Chờ linh kiện", "action": "AWAITING_PART", "actor": "NV-05",
+        "note": "Đặt ổ SSD 990 PRO đổi bảo hành từ kho hãng",
+        "diagnosis": "Cần đổi mới ổ SSD theo tiêu chuẩn bảo hành Samsung",
+        "costCharged": 0, "loggedAt": "01/12/2026", "returnDate": None,
+    },
 ]
 
 RBAC_PERMS = [

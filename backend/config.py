@@ -1,11 +1,60 @@
 import os
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote_plus
+
+
+def _load_dotenv_file() -> None:
+    """Load key=value pairs from workspace `.env` using stdlib only (does not override existing env vars)."""
+    env_path = Path(__file__).resolve().parent.parent / ".env"
+    if not env_path.is_file():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if not key:
+                continue
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            os.environ.setdefault(key, val)
+    except Exception:
+        pass
+
+
+_load_dotenv_file()
 
 IN_DOCKER = os.environ.get("TECHCORE_IN_DOCKER", "0") == "1"
-PG_USER = os.environ.get("PG_USER", "postgres")
-PG_PASS = os.environ.get("PG_PASS", "techcore_pass")
-PG_DB = os.environ.get("PG_DB", "techcore")
 
+PG_DB = os.environ.get("PG_DB") or os.environ.get("POSTGRES_DB") or "techcore"
+
+# Separate superuser/admin credential ONLY for bootstrap, schema DDL, FDW setup, and logical replication.
+PG_ADMIN_USER = (
+    os.environ.get("PG_ADMIN_USER")
+    or os.environ.get("POSTGRES_USER")
+    or "postgres"
+)
+PG_ADMIN_PASS = (
+    os.environ.get("PG_ADMIN_PASS")
+    or os.environ.get("POSTGRES_PASSWORD")
+    or "techcore_pass"
+)
+
+# Least-privilege application role used by runtime API connections.
+PG_APP_USER = os.environ.get("PG_APP_USER") or "techcore_app"
+PG_APP_PASS = os.environ.get("PG_APP_PASS") or "techcore_app_pass"
+
+# Backwards-compatible aliases pointing to the least-privilege application role.
+PG_USER = PG_APP_USER
+PG_PASS = PG_APP_PASS
+
+MONGO_USER = os.environ.get("MONGO_USER", "").strip()
+MONGO_PASS = os.environ.get("MONGO_PASS", "")
+MONGO_AUTH_SOURCE = os.environ.get("MONGO_AUTH_SOURCE", "admin").strip() or "admin"
 MONGO_REPLICA_SET = os.environ.get("MONGO_REPLICA_SET", "rs0")
 _DEFAULT_MONGO_MEMBERS = (
     "mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017"
@@ -17,15 +66,37 @@ MONGO_RS_MEMBERS = [
     for m in os.environ.get("MONGO_RS_MEMBERS", _DEFAULT_MONGO_MEMBERS).split(",")
     if m.strip()
 ]
-_DEFAULT_MONGO_URI = (
-    f"mongodb://{','.join(MONGO_RS_MEMBERS)}/?replicaSet={MONGO_REPLICA_SET}&readPreference=secondaryPreferred"
-)
-MONGO_URI = os.environ.get("MONGO_URI", _DEFAULT_MONGO_URI)
+
+
+def build_mongo_uri(hosts: str, replica_set: str = "", direct: bool = False) -> str:
+    auth_prefix = ""
+    if MONGO_USER:
+        auth_prefix = f"{quote_plus(MONGO_USER)}:{quote_plus(MONGO_PASS)}@"
+    params = []
+    if replica_set and not direct:
+        params.append(f"replicaSet={replica_set}")
+        params.append("readPreference=secondaryPreferred")
+    if MONGO_USER:
+        params.append(f"authSource={quote_plus(MONGO_AUTH_SOURCE)}")
+    qs = f"?{'&'.join(params)}" if params else ""
+    return f"mongodb://{auth_prefix}{hosts}/{qs}"
+
+
+_DEFAULT_MONGO_URI = build_mongo_uri(",".join(MONGO_RS_MEMBERS), replica_set=MONGO_REPLICA_SET)
+MONGO_URI = os.environ.get("MONGO_URI") or _DEFAULT_MONGO_URI
 MONGO_DB = os.environ.get("MONGO_DB", "techcore_docs")
 
 MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "minio:9000" if IN_DOCKER else "127.0.0.1:9000")
-MINIO_ACCESS_KEY = os.environ.get("MINIO_ACCESS_KEY", "techcore_minio")
-MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "techcore_minio_pass")
+MINIO_ACCESS_KEY = (
+    os.environ.get("MINIO_ACCESS_KEY")
+    or os.environ.get("MINIO_ROOT_USER")
+    or "techcore_minio"
+)
+MINIO_SECRET_KEY = (
+    os.environ.get("MINIO_SECRET_KEY")
+    or os.environ.get("MINIO_ROOT_PASSWORD")
+    or "techcore_minio_pass"
+)
 MINIO_BUCKET = os.environ.get("MINIO_BUCKET", "techcore-media")
 
 
@@ -49,18 +120,22 @@ BRANCH_ID_TO_CODE = {n.branch_id: n.code_id for n in BRANCH_NODES}
 BRANCH_ID_TO_NODE = {n.branch_id: n for n in BRANCH_NODES}
 
 
-def get_hq_dsn() -> dict:
+def get_hq_dsn(admin: bool = False) -> dict:
     return {
         "host": os.environ.get("PG_HOST_HQ", "pg-hq" if IN_DOCKER else "127.0.0.1"),
         "port": int(os.environ.get("PG_PORT_HQ", "5432" if IN_DOCKER else "55400")),
         "dbname": PG_DB,
-        "user": PG_USER,
-        "password": PG_PASS,
+        "user": PG_ADMIN_USER if admin else PG_APP_USER,
+        "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
         "connect_timeout": 3,
     }
 
 
-def get_branch_dsn(branch_id: int) -> dict:
+def get_hq_admin_dsn() -> dict:
+    return get_hq_dsn(admin=True)
+
+
+def get_branch_dsn(branch_id: int, admin: bool = False) -> dict:
     node = BRANCH_ID_TO_NODE[branch_id]
     env_host = os.environ.get(f"PG_HOST_CN{branch_id}")
     env_port = os.environ.get(f"PG_PORT_CN{branch_id}")
@@ -68,10 +143,14 @@ def get_branch_dsn(branch_id: int) -> dict:
         "host": env_host or (node.service if IN_DOCKER else "127.0.0.1"),
         "port": int(env_port or (5432 if IN_DOCKER else node.host_port)),
         "dbname": PG_DB,
-        "user": PG_USER,
-        "password": PG_PASS,
+        "user": PG_ADMIN_USER if admin else PG_APP_USER,
+        "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
         "connect_timeout": 3,
     }
+
+
+def get_branch_admin_dsn(branch_id: int) -> dict:
+    return get_branch_dsn(branch_id, admin=True)
 
 
 def get_hq_replication_target() -> tuple[str, int]:
