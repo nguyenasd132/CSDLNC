@@ -1449,7 +1449,7 @@ function renderOverview() {
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
           <div>
             <h2 style="margin:0;font-size:16px;font-weight:600;">Biểu đồ doanh thu 7 ngày (Triệu VNĐ)</h2>
-            <div class="muted">Tổng hợp bảng DonHang · ${branchName(state.branch)}</div>
+            <div class="muted">Tổng hợp đơn hàng · ${branchName(state.branch)}</div>
           </div>
           <span class="badge badge-neutral">Tuần 4 · T11/2026</span>
         </div>
@@ -1548,7 +1548,7 @@ function renderOverview() {
     <div class="card card-flush">
       <div class="card-head-subtle">
         <h2 style="margin:0;font-size:17px;font-weight:600;">Bảng dữ liệu Sản phẩm &amp; Tồn kho mới nhất</h2>
-        <button type="button" data-goto="inventory" class="link-btn quick-nav">Mở toàn bộ bảng CSDL →</button>
+        <button type="button" data-goto="inventory" class="link-btn quick-nav">Mở danh mục sản phẩm →</button>
       </div>
       <div class="table-wrap" style="border:none;border-radius:0;">
         <table>
@@ -1618,7 +1618,7 @@ function renderInventory() {
           </select>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="muted tabular fw-600">${filtered.length} bản ghi trong bảng SanPham</span>
+          <span class="muted tabular fw-600">${filtered.length} sản phẩm</span>
           ${canPerform('import-stock') ? `<button id="inv-import-btn" type="button" class="btn btn-outline btn-sm">+ Nhập kho NCC</button>` : ''}
           ${canInvCrud ? `<button id="add-product-btn" type="button" class="btn btn-primary btn-sm">+ Thêm sản phẩm</button>` : ''}
         </div>
@@ -2383,7 +2383,7 @@ function renderCluster() {
       return `
         <div class="card" style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 style="margin:0;font-size:15.5px;">Tầng Dữ liệu Phi cấu trúc &amp; Hợp nhất (MongoDB 9.0 + MinIO S3 + SHA-256)</h3>
+            <h3 style="margin:0;font-size:15.5px;">Tầng Dữ liệu Bán cấu trúc, Phi cấu trúc &amp; Hợp nhất (MongoDB 9.0 + MinIO S3 + SHA-256)</h3>
             <span class="badge ${mg.online && mn.online ? 'badge-success' : 'badge-warning'}">${mg.online && mn.online ? 'Polyglot Hợp nhất Sẵn sàng' : 'Chưa đầy đủ'}</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
@@ -3184,10 +3184,10 @@ function openPOSModal() {
   const posLines = [{ sku: PRODUCTS[0]?.sku || 'GPU-NV4070S', qty: 1 }];
   const posBranches = branchLocked ? BRANCHES.filter(b => b.id === staffBranch) : BRANCHES;
 
-  openModal('Tạo đơn bán hàng / Build PC (sp_TaoDonBanHang)', `
+  openModal('Tạo đơn bán hàng / Build PC', `
     <form id="pos-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
-        <div class="field-group"><label class="field-label">Chi nhánh bán (MaCN)</label><select id="pos-branch-sel" name="branch" class="select-input" ${branchLocked ? 'disabled' : ''}>${posBranches.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
+        <div class="field-group"><label class="field-label">Chi nhánh bán</label><select id="pos-branch-sel" name="branch" class="select-input" ${branchLocked ? 'disabled' : ''}>${posBranches.map(b => `<option value="${b.id}" ${b.id === defaultBranch ? 'selected' : ''}>${b.code} · ${b.name}</option>`).join('')}</select></div>
         <div class="field-group"><label class="field-label">Loại đơn</label><select name="orderType" class="select-input"><option>Bán lẻ</option><option>Build PC</option><option>Doanh nghiệp</option></select></div>
       </div>
 
@@ -3741,11 +3741,11 @@ function openStaffModal(sid) {
 
 function openAddProductModal() {
   if (!canPerform('manage-inventory')) {
-    showToast('Chỉ Quản trị viên được thêm sản phẩm mới vào bảng SanPham!', 'error');
+    showToast('Chỉ Quản trị viên được thêm sản phẩm mới!', 'error');
     return;
   }
   let uploadedGallery = [];
-  openModal('Thêm bản ghi sản phẩm mới (SanPham)', `
+  openModal('Thêm sản phẩm mới', `
     <form id="add-prod-form" style="display:flex;flex-direction:column;gap:12px;">
       <div class="form-grid-2">
         <div class="field-group"><label class="field-label">Mã SKU *</label><input name="sku" required placeholder="VGA-GB-5080" class="text-input mono" /></div>
@@ -3803,7 +3803,7 @@ function openAddProductModal() {
     const fd = new FormData(e.target);
     const sku = fd.get('sku').trim().toUpperCase();
     if (PRODUCTS.some(p => p.sku === sku)) {
-      showToast(`Mã SKU ${sku} đã tồn tại trong bảng SanPham!`, 'error');
+      showToast(`Mã SKU ${sku} đã tồn tại trong hệ thống!`, 'error');
       return;
     }
     const initQty = Math.max(0, Number(fd.get('stock')) || 0);
@@ -3822,7 +3822,7 @@ function openAddProductModal() {
     PRODUCTS.unshift(prod);
     INVENTORY[sku] = { HCM01: initQty, HN01: 0 };
     pushToBridge(prod, null, { scope: 'products' });
-    closeModal(); state.tab = 'inventory'; render(); showToast(`Đã lưu ${sku} vào bảng SanPham & đồng bộ Storefront!`);
+    closeModal(); state.tab = 'inventory'; render(); showToast(`Đã lưu sản phẩm ${sku} & đồng bộ lên Website!`);
   };
 }
 
@@ -4891,17 +4891,17 @@ function bindViewEvents() {
       const sku = btn.dataset.delSku;
       const refs = getProductRefs(sku);
       if (refs.length > 0) {
-        showToast(`Vi phạm khóa ngoại 3NF: không thể xóa ${sku} vì đang tham chiếu tại ${refs.join(', ')}!`, 'error');
+        showToast(`Vi phạm khóa ngoại: không thể xóa ${sku} vì đang tham chiếu tại ${refs.join(', ')}!`, 'error');
         return;
       }
-      openConfirmModal('Xác nhận xóa sản phẩm (SanPham)', `Bạn có chắc muốn xóa vĩnh viễn mã <strong>${escHtml(sku)}</strong> khỏi danh mục &amp; tồn kho?`, () => {
+      openConfirmModal('Xác nhận xóa sản phẩm', `Bạn có chắc muốn xóa vĩnh viễn mã <strong>${escHtml(sku)}</strong> khỏi danh mục &amp; tồn kho?`, () => {
         const idx = PRODUCTS.findIndex(p => p.sku === sku);
         if (idx !== -1) {
           PRODUCTS.splice(idx, 1);
           delete INVENTORY[sku];
           pushToBridge(null, sku, { scope: 'products' });
           render();
-          showToast(`Đã xóa bản ghi ${sku} khỏi bảng SanPham.`);
+          showToast(`Đã xóa sản phẩm ${sku}.`);
         }
       });
     };
