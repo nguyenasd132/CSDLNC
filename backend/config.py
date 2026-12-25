@@ -118,6 +118,43 @@ BRANCH_NODES = [
 CODE_TO_BRANCH_ID = {n.code_id: n.branch_id for n in BRANCH_NODES}
 BRANCH_ID_TO_CODE = {n.branch_id: n.code_id for n in BRANCH_NODES}
 BRANCH_ID_TO_NODE = {n.branch_id: n for n in BRANCH_NODES}
+BRANCH_CODE_TO_CODE_ID = {n.branch_code.upper(): n.code_id for n in BRANCH_NODES}
+
+
+def get_node_branch() -> str | None:
+    """Return the branch code_id (e.g. 'HCM01', 'HN01') this backend node is locked to, or None if unrestricted (HQ/ALL)."""
+    raw = (os.environ.get("NODE_BRANCH") or os.environ.get("TECHCORE_NODE_BRANCH") or "").strip().upper()
+    if not raw or raw in ("ALL", "HQ", "NONE", "*"):
+        return None
+    if raw in CODE_TO_BRANCH_ID:
+        return raw
+    if raw in BRANCH_CODE_TO_CODE_ID:
+        return BRANCH_CODE_TO_CODE_ID[raw]
+    if raw.isdigit() and int(raw) in BRANCH_ID_TO_CODE:
+        return BRANCH_ID_TO_CODE[int(raw)]
+    return raw
+
+
+def get_node_branch_info() -> dict | None:
+    """Return metadata for the locked branch node, or None when running unrestricted (HQ/ALL)."""
+    code_id = get_node_branch()
+    if not code_id:
+        return None
+    bid = CODE_TO_BRANCH_ID.get(code_id)
+    node = BRANCH_ID_TO_NODE.get(bid) if bid is not None else None
+    if node:
+        return {
+            "id": node.code_id,
+            "code": node.branch_code,
+            "name": node.name,
+            "branchId": node.branch_id,
+        }
+    return {
+        "id": code_id,
+        "code": code_id,
+        "name": code_id,
+        "branchId": None,
+    }
 
 
 def get_hq_dsn(admin: bool = False) -> dict:

@@ -5760,9 +5760,28 @@ if (toggleAdminPwBtn) {
   };
 }
 
+function applyAdminNodeBranchUi(healthData) {
+  const nb = healthData && healthData.nodeBranch ? String(healthData.nodeBranch).trim() : '';
+  const nbCode = healthData && healthData.nodeBranchCode ? String(healthData.nodeBranchCode).trim() : nb;
+  const nbName = healthData && healthData.nodeBranchName ? String(healthData.nodeBranchName).trim() : '';
+  const subEl = document.getElementById('admin-login-branch-sub');
+  const introEl = document.getElementById('admin-login-subtitle');
+  if (nb) {
+    if (subEl) subEl.textContent = `${nbCode}${nbName ? ' · ' + nbName.toUpperCase() : ''}`;
+    if (introEl) {
+      const label = nbName ? `${nbCode} (${nbName})` : nbCode;
+      introEl.textContent = `Máy chủ chi nhánh ${label} — dành cho nhân viên chi nhánh này và Quản trị viên hệ thống.`;
+    }
+  }
+}
+
 async function checkAdminBackendHealth() {
   try {
     const res = await fetch('/api/health', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      applyAdminNodeBranchUi(data);
+    }
     setAdminLoginConn(res.ok);
     return res.ok;
   } catch (_) {
@@ -5835,6 +5854,7 @@ async function bootstrapAdminAuth() {
     setAdminLoginConn(false);
     return;
   }
+  let bootstrapNotice = '';
   try {
     const res = await fetch('/api/admin/me', {
       cache: 'no-store',
@@ -5852,10 +5872,13 @@ async function bootstrapAdminAuth() {
         await hydrateAdminFromBackend();
         return;
       }
+    } else if (res.status === 403) {
+      const data = await res.json().catch(() => ({}));
+      bootstrapNotice = sanitizeAdminError(data.detail, '');
     }
   } catch (_) {}
   setStoredAdminToken('');
-  showAdminLoginScreen('');
+  showAdminLoginScreen(bootstrapNotice);
 }
 
 bootstrapAdminAuth();

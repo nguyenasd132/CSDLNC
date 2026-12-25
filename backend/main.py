@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.bootstrap import bootstrap_cluster, get_bootstrapped_nodes
-from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID
+from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID, get_node_branch_info
 from backend.pos_auth import (
     ADMIN_SESSION_TTL_SECONDS,
     CUSTOMER_SESSION_TTL_SECONDS,
@@ -600,7 +600,14 @@ class PosTransferCreateReq(BaseModel):
 
 @app.get("/api/health")
 def api_health():
-    return {"ok": True, "clusterBootstrapped": _cluster_ready.is_set()}
+    node_info = get_node_branch_info()
+    return {
+        "ok": True,
+        "clusterBootstrapped": _cluster_ready.is_set(),
+        "nodeBranch": node_info["id"] if node_info else None,
+        "nodeBranchCode": node_info["code"] if node_info else None,
+        "nodeBranchName": node_info["name"] if node_info else None,
+    }
 
 
 @app.get("/api/storefront/state")

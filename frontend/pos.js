@@ -875,7 +875,7 @@
         headers: authHeaders()
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         setOnline(true);
         handleUnauthorized(data.detail || data.message || '');
         return false;
@@ -943,10 +943,29 @@
     }
   }
 
+  function applyPosNodeBranchUi(healthData) {
+    const nb = healthData && healthData.nodeBranch ? String(healthData.nodeBranch).trim() : '';
+    const nbCode = healthData && healthData.nodeBranchCode ? String(healthData.nodeBranchCode).trim() : nb;
+    const nbName = healthData && healthData.nodeBranchName ? String(healthData.nodeBranchName).trim() : '';
+    const subEl = document.getElementById('login-branch-sub');
+    const introEl = document.getElementById('login-subtitle');
+    if (nb) {
+      if (subEl) subEl.textContent = `${nbCode}${nbName ? ' · ' + nbName.toUpperCase() : ''}`;
+      if (introEl) {
+        const label = nbName ? `${nbCode} (${nbName})` : nbCode;
+        introEl.textContent = `Chỉ nhân viên chi nhánh ${label} mới được đăng nhập quầy thu ngân này.`;
+      }
+    }
+  }
+
   async function probeServerHealth() {
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
       const ok = res.ok;
+      if (ok) {
+        const data = await res.json().catch(() => ({}));
+        applyPosNodeBranchUi(data);
+      }
       setOnline(ok);
       return ok;
     } catch (_) {
@@ -963,7 +982,7 @@
           cache: 'no-store',
           headers: authHeaders()
         });
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           const data = await res.json().catch(() => ({}));
           setOnline(true);
           handleUnauthorized(data.detail || data.message || '');
@@ -1080,6 +1099,7 @@
       posState.logoutBusy = false;
       if (btn) btn.disabled = false;
       showLoginScreen('Bạn đã đăng xuất khỏi quầy thu ngân. Mời nhân viên ca tiếp theo đăng nhập.');
+      probeServerHealth();
     }
   }
 
@@ -1143,6 +1163,10 @@
     const loaded = await fetchPosState(false);
     if (loaded) {
       syncOfflineQueues({ manual: false });
+      return;
+    }
+    if (!posState.authToken) {
+      await probeServerHealth();
       return;
     }
     if (!loaded && posState.authToken) {

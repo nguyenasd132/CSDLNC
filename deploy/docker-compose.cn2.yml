@@ -59,6 +59,7 @@ services:
     container_name: techcore-backend-cn2
     environment:
       TECHCORE_IN_DOCKER: "1"
+      NODE_BRANCH: "HN01"
       PG_ADMIN_USER: ${PG_ADMIN_USER:-${POSTGRES_USER:-postgres}}
       PG_ADMIN_PASS: ${PG_ADMIN_PASS:-${POSTGRES_PASSWORD:-techcore_pass}}
       PG_APP_USER: ${PG_APP_USER:-techcore_app}

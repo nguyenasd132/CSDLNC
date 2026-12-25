@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 import psycopg2
 
 from backend import seed_data
-from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID
+from backend.config import BRANCH_ID_TO_NODE, BRANCH_NODES, CODE_TO_BRANCH_ID, get_node_branch
 from backend.db import connect_branch, connect_hq, fetch_all, fetch_one
 from backend.service import ServiceError, customer_login, customer_register, staff_login
 
@@ -187,6 +187,33 @@ def is_system_admin(staff: Dict[str, Any]) -> bool:
     )
 
 
+def _format_branch_label(branch_code: str) -> str:
+    code = str(branch_code or "").strip().upper()
+    bid = CODE_TO_BRANCH_ID.get(code)
+    node = BRANCH_ID_TO_NODE.get(bid) if bid is not None else None
+    if node:
+        return f"{node.branch_code} ({node.name})"
+    return code
+
+
+def _enforce_node_branch(staff: Dict[str, Any], allow_system_admin: bool = False) -> None:
+    """When NODE_BRANCH is configured on a branch server, only allow staff of that branch (and optionally system ADMIN)."""
+    node_branch = get_node_branch()
+    if not node_branch:
+        return
+    if allow_system_admin and is_system_admin(staff):
+        return
+    staff_branch = str((staff or {}).get("branch") or "").strip().upper()
+    if staff_branch != node_branch:
+        node_label = _format_branch_label(node_branch)
+        staff_label = _format_branch_label(staff_branch) if staff_branch else "chi nhánh khác"
+        raise ServiceError(
+            f"Chỉ nhân viên chi nhánh {node_label} mới được truy cập máy chủ này. "
+            f"Tài khoản của bạn thuộc chi nhánh {staff_label}.",
+            403,
+        )
+
+
 def _issue_session(kind: str, ttl_seconds: int, payload: Dict[str, Any]) -> Dict[str, Any]:
     token = secrets.token_urlsafe(32)
     now_ok = time.monotonic()
@@ -239,6 +266,7 @@ def pos_login(identifier: str, password: str) -> Dict[str, Any]:
         )
 
     staff["branch"] = branch_code
+    _enforce_node_branch(staff, allow_system_admin=False)
     with _auth_lock:
         _failed_attempts.pop(lock_key, None)
         _failed_attempts.pop(f"pos_id:{raw_id.lower()}", None)
@@ -270,12 +298,16 @@ def validate_pos_session(token: Optional[str]) -> Dict[str, Any]:
             raise ServiceError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401)
         if sess.get("kind") != "pos":
             raise ServiceError("Tài khoản này không có quyền truy cập quầy thu ngân.", 403)
-        return {
-            "token": sess["token"],
-            "kind": "pos",
-            "staff": dict(sess["staff"]),
-            "expiresAt": sess["expires_at"],
-        }
+        staff_snapshot = dict(sess["staff"])
+        expires_at = sess["expires_at"]
+
+    _enforce_node_branch(staff_snapshot, allow_system_admin=False)
+    return {
+        "token": tok,
+        "kind": "pos",
+        "staff": staff_snapshot,
+        "expiresAt": expires_at,
+    }
 
 
 def revoke_pos_session(token: Optional[str]) -> bool:
@@ -311,6 +343,7 @@ def admin_login(identifier: str, password: str) -> Dict[str, Any]:
     if branch_code != "ALL" and branch_code not in CODE_TO_BRANCH_ID:
         raise ServiceError("Tài khoản không thuộc chi nhánh hợp lệ.", 403)
     staff["branch"] = branch_code
+    _enforce_node_branch(staff, allow_system_admin=True)
     perms = get_role_permissions(staff.get("rbacRole") or "sales")
 
     with _auth_lock:
@@ -350,6 +383,7 @@ def validate_admin_session(token: Optional[str]) -> Dict[str, Any]:
         expires_at = sess["expires_at"]
 
     live_staff = _refresh_staff_role(staff_snapshot)
+    _enforce_node_branch(live_staff, allow_system_admin=True)
     perms = get_role_permissions(live_staff.get("rbacRole") or "sales")
     return {
         "token": tok,

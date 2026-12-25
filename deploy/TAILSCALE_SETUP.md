@@ -93,3 +93,7 @@ Nếu muốn chứng minh **ngay cả khi tắt Máy 1 (HQ), chi nhánh ở Máy
 docker compose --env-file deploy/.env.tailscale -f deploy/docker-compose.cn1.yml --profile autonomy-web up -d --build
 ```
 Khi tắt Máy 1 (`docker compose -f deploy/docker-compose.hq.yml down` hoặc ngắt mạng Máy 1), mở `http://127.0.0.1:8080/index.html` trên Máy 2 → hệ thống tự chuyển sang **`LOCAL_AUTONOMY`**, vẫn hiển thị danh mục từ bản sao cục bộ trên `pg-cn1`, vẫn cho đăng nhập khách hàng và tạo đơn hàng tại chi nhánh `HCM01`!
+
+> **Phân quyền theo máy chủ chi nhánh (`NODE_BRANCH`):**
+> - Máy 2 (`deploy/docker-compose.cn1.yml`) khóa sẵn `NODE_BRANCH=HCM01`: chỉ nhân viên chi nhánh `HCM01` mới đăng nhập được vào quầy POS và trang quản trị tại đây (tài khoản `ADMIN` tổng vẫn truy cập được trang quản trị ERP, bị chặn ở POS).
+> - Máy 3 (`deploy/docker-compose.cn2.yml`) khóa sẵn `NODE_BRANCH=HN01`: chỉ nhân viên chi nhánh `HN01` mới đăng nhập được tại đây (tài khoản `ADMIN` tổng vẫn truy cập được trang quản trị ERP).
