@@ -1233,7 +1233,7 @@ def seed_global_hq(conn, force: bool = False):
         execute(
             conn,
             "TRUNCATE TABLE media_sync_outbox, media_link_tags, media_links, media_registry, "
-            "hq_warranty_history, hq_warranties, hq_branch_sync_receipts, transfers, rbac_perms, products, customer_history, customers, suppliers, branches "
+            "hq_warranty_history, hq_warranties, hq_branch_sync_receipts, transfer_serials, transfers, staff_registry, serial_registry, rbac_perms, products, customer_history, customers, suppliers, branches "
             "RESTART IDENTITY",
         )
 
@@ -2150,7 +2150,7 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
         return
 
     if force:
-        execute(conn, "TRUNCATE TABLE branch_transfer_ops, branch_hq_outbox, warranty_history, warranties, serials, purchase_order_items, purchase_orders, order_build_photos, order_items, orders, staff, branch_inventory")
+        execute(conn, "TRUNCATE TABLE branch_transfer_op_serials, branch_transfer_ops, branch_hq_outbox, warranty_history, warranties, serials, purchase_order_items, purchase_orders, order_build_photos, order_items, orders, staff, branch_inventory")
 
     if not has_inv or force:
         for sku, row in seed_data.INVENTORY.items():
