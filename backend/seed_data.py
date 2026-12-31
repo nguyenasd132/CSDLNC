@@ -1,3 +1,5 @@
+import os
+
 BRANCHES = [
     {"id": "HCM01", "code": "CN-HCM01", "name": "Quận 1, TP.HCM", "address": "128 Nguyễn Thị Minh Khai, Q.1, TP.HCM", "manager": "Trần Minh Khôi", "staffCount": 18, "target": 4200, "status": "Hoạt động", "hotline": "028.3939.6868"},
     {"id": "HN01",  "code": "CN-HN01",  "name": "Cầu Giấy, Hà Nội", "address": "215 Xuân Thủy, Cầu Giấy, Hà Nội", "manager": "Phạm Thu Hà", "staffCount": 16, "target": 3600, "status": "Hoạt động", "hotline": "024.3838.6868"},
@@ -6,30 +8,32 @@ BRANCHES = [
 STAFF = [
     {"id": "NV-01", "name": "Trần Minh Khôi", "email": "khoi.tran@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "admin", "branch": "HCM01", "shift": "Full-time", "performance": "112% KPI"},
     {"id": "NV-02", "name": "Nguyễn Gia Bảo", "email": "bao.nguyen@techtoyou.vn", "role": "Tư vấn Build PC", "rbacRole": "tech", "branch": "HCM01", "shift": "Ca sáng", "performance": "98% KPI"},
+    {"id": "NV-03", "name": "Lê Phương Linh", "email": "linh.le@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "sales", "branch": "HCM01", "shift": "Ca sáng", "performance": "105% KPI"},
     {"id": "NV-04", "name": "Trần Hữu Lộc", "email": "loc.tran@techtoyou.vn", "role": "Kỹ thuật viên lắp ráp", "rbacRole": "tech", "branch": "HCM01", "shift": "Ca chiều", "performance": "108% KPI"},
     {"id": "NV-05", "name": "Phạm Thu Hà", "email": "ha.pham@techtoyou.vn", "role": "Quản lý chi nhánh", "rbacRole": "sales", "branch": "HN01", "shift": "Full-time", "performance": "118% KPI"},
     {"id": "NV-06", "name": "Vũ Ngọc Ánh", "email": "anh.vu@techtoyou.vn", "role": "Tư vấn bán hàng", "rbacRole": "sales", "branch": "HN01", "shift": "Ca sáng", "performance": "101% KPI"},
 ]
 
-# Demo value only — seeded Admin ERP password for local/demo environments (do not display on the sign-in screen).
-DEMO_ADMIN_PASSWORD = "admin123"
+# Seeded Admin ERP password (override via SEED_ADMIN_PASSWORD in .env; never display on sign-in screen).
+DEMO_ADMIN_PASSWORD = (os.environ.get("SEED_ADMIN_PASSWORD") or "").strip() or "TechCore@Admin2026!"
 DEMO_ADMIN_ACCOUNT = {
     "staffId": "ADMIN",
     "email": "admin@techtoyou.vn",
     "branch": "ALL",
 }
 
-# Demo value only — seeded POS staff password for local/demo environments (do not display on the sign-in screen).
-DEMO_POS_STAFF_PASSWORD = "posdemo123"
+# Seeded POS/branch staff password (override via SEED_STAFF_PASSWORD in .env; never display on sign-in screen).
+DEMO_POS_STAFF_PASSWORD = (os.environ.get("SEED_STAFF_PASSWORD") or "").strip() or "TechCore@Pos2026!"
 
-# One demo POS account per branch linked to real seeded staff in STAFF above.
+# Seeded branch staff accounts (sales + tech per branch) linked to STAFF above.
 DEMO_POS_STAFF_ACCOUNTS = [
     {"staffId": "NV-02", "email": "bao.nguyen@techtoyou.vn", "branch": "HCM01"},
+    {"staffId": "NV-03", "email": "linh.le@techtoyou.vn", "branch": "HCM01"},
     {"staffId": "NV-06", "email": "anh.vu@techtoyou.vn", "branch": "HN01"},
 ]
 
-# Demo value only — seeded password for local/demo customers with no password set yet.
-DEMO_CUSTOMER_PASSWORD = "123456"
+# Seeded password for demo customers without an existing password_hash (override via SEED_CUSTOMER_PASSWORD).
+DEMO_CUSTOMER_PASSWORD = (os.environ.get("SEED_CUSTOMER_PASSWORD") or "").strip() or "TechCore@Cust2026!"
 
 CUSTOMERS = [
     {"id": "KH-001", "name": "Lê Minh Quân", "phone": "0908 412 889", "email": "quan.le@gmail.com", "address": "42 Pasteur, Q.1, TP.HCM", "tier": "Vàng"},

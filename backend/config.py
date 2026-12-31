@@ -52,20 +52,35 @@ PG_APP_PASS = os.environ.get("PG_APP_PASS") or "techcore_app_pass"
 PG_USER = PG_APP_USER
 PG_PASS = PG_APP_PASS
 
-MONGO_USER = os.environ.get("MONGO_USER", "").strip()
-MONGO_PASS = os.environ.get("MONGO_PASS", "")
-MONGO_AUTH_SOURCE = os.environ.get("MONGO_AUTH_SOURCE", "admin").strip() or "admin"
+_raw_mongo_user = os.environ.get("MONGO_USER")
+MONGO_USER = (
+    ""
+    if (_raw_mongo_user is not None and _raw_mongo_user.strip().lower() in ("none", "off", "disabled"))
+    else ((_raw_mongo_user or "").strip() or "techcore_mongo")
+)
+MONGO_PASS = os.environ.get("MONGO_PASS") if os.environ.get("MONGO_PASS") is not None else "techcore_mongo_pass"
+MONGO_AUTH_SOURCE = (os.environ.get("MONGO_AUTH_SOURCE") or "").strip() or "admin"
 MONGO_REPLICA_SET = os.environ.get("MONGO_REPLICA_SET", "rs0")
 _DEFAULT_MONGO_MEMBERS = (
     "mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017"
     if IN_DOCKER
     else "127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019"
 )
-MONGO_RS_MEMBERS = [
-    m.strip()
-    for m in os.environ.get("MONGO_RS_MEMBERS", _DEFAULT_MONGO_MEMBERS).split(",")
-    if m.strip()
-]
+
+
+def _clean_mongo_members(raw: str) -> list[str]:
+    members = []
+    for item in (raw or "").split(","):
+        m = item.strip()
+        if not m or m.startswith(":"):
+            continue
+        members.append(m)
+    return members
+
+
+MONGO_RS_MEMBERS = _clean_mongo_members(os.environ.get("MONGO_RS_MEMBERS", "")) or _clean_mongo_members(
+    _DEFAULT_MONGO_MEMBERS
+)
 
 
 def build_mongo_uri(hosts: str, replica_set: str = "", direct: bool = False) -> str:
@@ -83,10 +98,17 @@ def build_mongo_uri(hosts: str, replica_set: str = "", direct: bool = False) -> 
 
 
 _DEFAULT_MONGO_URI = build_mongo_uri(",".join(MONGO_RS_MEMBERS), replica_set=MONGO_REPLICA_SET)
-MONGO_URI = os.environ.get("MONGO_URI") or _DEFAULT_MONGO_URI
-MONGO_DB = os.environ.get("MONGO_DB", "techcore_docs")
+MONGO_URI = (os.environ.get("MONGO_URI") or "").strip() or _DEFAULT_MONGO_URI
+MONGO_DB = (os.environ.get("MONGO_DB") or "").strip() or "techcore_docs"
 
-MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "minio:9000" if IN_DOCKER else "127.0.0.1:9000")
+_raw_minio_ep = (os.environ.get("MINIO_ENDPOINT") or "").strip()
+MINIO_ENDPOINT = (
+    _raw_minio_ep
+    if (_raw_minio_ep and not _raw_minio_ep.startswith(":"))
+    else ("minio:9000" if IN_DOCKER else "127.0.0.1:9000")
+)
+_raw_minio_standby = (os.environ.get("MINIO_STANDBY_ENDPOINT") or "").strip()
+MINIO_STANDBY_ENDPOINT = _raw_minio_standby if (_raw_minio_standby and not _raw_minio_standby.startswith(":")) else ""
 MINIO_ACCESS_KEY = (
     os.environ.get("MINIO_ACCESS_KEY")
     or os.environ.get("MINIO_ROOT_USER")
@@ -97,7 +119,7 @@ MINIO_SECRET_KEY = (
     or os.environ.get("MINIO_ROOT_PASSWORD")
     or "techcore_minio_pass"
 )
-MINIO_BUCKET = os.environ.get("MINIO_BUCKET", "techcore-media")
+MINIO_BUCKET = (os.environ.get("MINIO_BUCKET") or "").strip() or "techcore-media"
 
 
 @dataclass(frozen=True)
@@ -157,14 +179,38 @@ def get_node_branch_info() -> dict | None:
     }
 
 
+def _pg_connect_timeout() -> int:
+    try:
+        return max(1, int(os.environ.get("PG_CONNECT_TIMEOUT", "2")))
+    except (TypeError, ValueError):
+        return 2
+
+
 def get_hq_dsn(admin: bool = False) -> dict:
+    env_host = (os.environ.get("PG_HOST_HQ") or "").strip()
+    env_port = (os.environ.get("PG_PORT_HQ") or "").strip()
     return {
-        "host": os.environ.get("PG_HOST_HQ", "pg-hq" if IN_DOCKER else "127.0.0.1"),
-        "port": int(os.environ.get("PG_PORT_HQ", "5432" if IN_DOCKER else "55400")),
+        "host": env_host or ("pg-hq" if IN_DOCKER else "127.0.0.1"),
+        "port": int(env_port or ("5432" if IN_DOCKER else "55400")),
         "dbname": PG_DB,
         "user": PG_ADMIN_USER if admin else PG_APP_USER,
         "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
-        "connect_timeout": 3,
+        "connect_timeout": _pg_connect_timeout(),
+    }
+
+
+def get_hq_standby_dsn(admin: bool = False) -> dict | None:
+    env_host = (os.environ.get("PG_HOST_HQ_STANDBY") or "").strip()
+    if not env_host:
+        return None
+    env_port = (os.environ.get("PG_PORT_HQ_STANDBY") or "").strip()
+    return {
+        "host": env_host,
+        "port": int(env_port or ("5432" if IN_DOCKER else "55403")),
+        "dbname": PG_DB,
+        "user": PG_ADMIN_USER if admin else PG_APP_USER,
+        "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
+        "connect_timeout": _pg_connect_timeout(),
     }
 
 
@@ -174,15 +220,15 @@ def get_hq_admin_dsn() -> dict:
 
 def get_branch_dsn(branch_id: int, admin: bool = False) -> dict:
     node = BRANCH_ID_TO_NODE[branch_id]
-    env_host = os.environ.get(f"PG_HOST_CN{branch_id}")
-    env_port = os.environ.get(f"PG_PORT_CN{branch_id}")
+    env_host = (os.environ.get(f"PG_HOST_CN{branch_id}") or "").strip()
+    env_port = (os.environ.get(f"PG_PORT_CN{branch_id}") or "").strip()
     return {
         "host": env_host or (node.service if IN_DOCKER else "127.0.0.1"),
         "port": int(env_port or (5432 if IN_DOCKER else node.host_port)),
         "dbname": PG_DB,
         "user": PG_ADMIN_USER if admin else PG_APP_USER,
         "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
-        "connect_timeout": 3,
+        "connect_timeout": _pg_connect_timeout(),
     }
 
 
@@ -192,10 +238,10 @@ def get_branch_admin_dsn(branch_id: int) -> dict:
 
 def get_hq_replication_target() -> tuple[str, int]:
     """Host & port that remote branch shards use to subscribe to pg-hq (e.g. Tailscale IP:55400)."""
-    repl_host = os.environ.get("PG_REPL_HOST_HQ") or os.environ.get("TS_IP_HQ")
-    repl_port = os.environ.get("PG_REPL_PORT_HQ")
+    repl_host = (os.environ.get("PG_REPL_HOST_HQ") or os.environ.get("TS_IP_HQ") or "").strip()
+    repl_port = (os.environ.get("PG_REPL_PORT_HQ") or "").strip()
     if repl_host:
-        return repl_host.strip(), int(repl_port or 55400)
+        return repl_host, int(repl_port or 55400)
     return "pg-hq", 5432
 
 
@@ -203,11 +249,14 @@ def get_branch_fdw_target(branch_id: int) -> tuple[str, int]:
     """Host & port that pg-hq uses via postgres_fdw to reach branch shard (e.g. Tailscale IP:55401/55402)."""
     node = BRANCH_ID_TO_NODE[branch_id]
     fdw_host = (
-        os.environ.get(f"PG_FDW_HOST_CN{branch_id}")
-        or os.environ.get(f"PG_HOST_CN{branch_id}")
-        or os.environ.get(f"TS_IP_CN{branch_id}")
+        (os.environ.get(f"PG_FDW_HOST_CN{branch_id}") or "").strip()
+        or (os.environ.get(f"PG_HOST_CN{branch_id}") or "").strip()
+        or (os.environ.get(f"TS_IP_CN{branch_id}") or "").strip()
     )
-    fdw_port = os.environ.get(f"PG_FDW_PORT_CN{branch_id}") or os.environ.get(f"PG_PORT_CN{branch_id}")
-    if fdw_host and fdw_host.strip() not in ("127.0.0.1", "localhost", node.service):
-        return fdw_host.strip(), int(fdw_port or node.host_port)
+    fdw_port = (
+        (os.environ.get(f"PG_FDW_PORT_CN{branch_id}") or "").strip()
+        or (os.environ.get(f"PG_PORT_CN{branch_id}") or "").strip()
+    )
+    if fdw_host and fdw_host not in ("127.0.0.1", "localhost", node.service):
+        return fdw_host, int(fdw_port or node.host_port)
     return node.service, 5432

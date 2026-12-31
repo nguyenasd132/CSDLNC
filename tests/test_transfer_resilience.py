@@ -295,7 +295,6 @@ class TestTwoStepStockTransferResilience(unittest.TestCase):
                 "qty",
                 "status",
                 "client_request_id",
-                "dispatched_serials",
                 "source_debited",
                 "dest_credited",
                 "source_cleaned",
@@ -304,13 +303,22 @@ class TestTwoStepStockTransferResilience(unittest.TestCase):
                 "retry_count",
             ):
                 self.assertTrue(_column_exists(hq, "transfers", col), f"pg-hq transfers missing `{col}`")
+            self.assertFalse(_column_exists(hq, "transfers", "dispatched_serials"), "pg-hq transfers should not store serial list in one cell")
+            for col in ("transfer_id", "serial_number", "sku", "purchase_id"):
+                self.assertTrue(_column_exists(hq, "transfer_serials", col), f"pg-hq transfer_serials missing `{col}`")
 
         for node in BRANCH_NODES:
             with connect_branch(node.branch_id) as cn:
-                for col in ("branch_id", "transfer_id", "op_type", "sku", "qty", "serials_json"):
+                for col in ("branch_id", "transfer_id", "op_type", "sku", "qty"):
                     self.assertTrue(
                         _column_exists(cn, "branch_transfer_ops", col),
                         f"{node.service} branch_transfer_ops missing `{col}`",
+                    )
+                self.assertFalse(_column_exists(cn, "branch_transfer_ops", "serials_json"))
+                for col in ("branch_id", "transfer_id", "op_type", "serial_number", "sku", "purchase_id"):
+                    self.assertTrue(
+                        _column_exists(cn, "branch_transfer_op_serials", col),
+                        f"{node.service} branch_transfer_op_serials missing `{col}`",
                     )
 
         # 1b. HQ least-privilege grants, CHECK/UNIQUE constraints, and sp_dieu_chuyen_kho guards

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.bootstrap import bootstrap_cluster, get_bootstrapped_nodes
 from backend.config import BRANCH_NODES, CODE_TO_BRANCH_ID, get_node_branch_info
+from backend.db import get_circuit_breaker_status
 from backend.pos_auth import (
     ADMIN_SESSION_TTL_SECONDS,
     CUSTOMER_SESSION_TTL_SECONDS,
@@ -57,13 +58,16 @@ from backend.service import (
     get_db_routines_status,
     get_entity_branch_and_owner,
     get_hq_warranties,
+    get_order_restock_journal_status,
     get_pos_state,
     get_scoped_bridge_state,
     get_storefront_state,
     get_stuck_transfers,
     get_warranty_history,
     import_stock_from_supplier,
+    lookup_warranty_indexed,
     receive_stock_transfer,
+    reconcile_order_restock_journal,
     reset_cluster_data,
     retry_stock_transfer,
     run_db_routine_demo,
@@ -86,6 +90,7 @@ from backend.unstructured import (
     get_unstructured_record,
     get_warranty_photos,
     get_warranty_photos_map,
+    is_replicated_product_media_hash,
     is_static_asset_hash,
     process_media_outbox,
     reconcile_media_refs,
@@ -607,7 +612,74 @@ def api_health():
         "nodeBranch": node_info["id"] if node_info else None,
         "nodeBranchCode": node_info["code"] if node_info else None,
         "nodeBranchName": node_info["name"] if node_info else None,
+        "circuitBreakers": get_circuit_breaker_status(),
     }
+
+
+@app.get("/api/auth/session")
+def api_auth_session(
+    kind: str = "admin",
+    request: Request = None,
+    x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+    x_pos_token: Optional[str] = Header(default=None, alias="X-POS-Token"),
+    x_customer_token: Optional[str] = Header(default=None, alias="X-Customer-Token"),
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    """Non-throwing session probe for browser bootstrap so unauthenticated page loads return HTTP 200 instead of HTTP 401."""
+    clean_kind = (kind or "admin").strip().lower()
+    if clean_kind == "admin":
+        tok = _extract_admin_token(request, x_admin_token, x_pos_token, x_customer_token, authorization)
+        if not tok:
+            return {"ok": True, "authenticated": False, "kind": "admin"}
+        try:
+            sess = validate_admin_session(tok)
+            return {
+                "ok": True,
+                "authenticated": True,
+                "kind": "admin",
+                "staff": sess["staff"],
+                "permissions": sess["permissions"],
+                "expiresAt": sess["expiresAt"],
+            }
+        except ServiceError as exc:
+            if exc.status_code == 403:
+                return {"ok": True, "authenticated": False, "kind": "admin", "forbidden": True, "detail": exc.message}
+            return {"ok": True, "authenticated": False, "kind": "admin"}
+    if clean_kind == "pos":
+        tok = _extract_pos_token(request, x_pos_token, x_admin_token, x_customer_token, authorization)
+        if not tok:
+            return {"ok": True, "authenticated": False, "kind": "pos"}
+        try:
+            sess = validate_pos_session(tok)
+            return {
+                "ok": True,
+                "authenticated": True,
+                "kind": "pos",
+                "staff": sess["staff"],
+                "permissions": sess.get("permissions") or {},
+                "posCapabilities": sess.get("posCapabilities") or {},
+                "expiresAt": sess["expiresAt"],
+            }
+        except ServiceError as exc:
+            if exc.status_code == 403:
+                return {"ok": True, "authenticated": False, "kind": "pos", "forbidden": True, "detail": exc.message}
+            return {"ok": True, "authenticated": False, "kind": "pos"}
+    if clean_kind == "customer":
+        tok = _extract_customer_token(request, x_customer_token, x_pos_token, x_admin_token, authorization)
+        if not tok:
+            return {"ok": True, "authenticated": False, "kind": "customer"}
+        try:
+            sess = validate_customer_session(tok)
+            return {
+                "ok": True,
+                "authenticated": True,
+                "kind": "customer",
+                "customer": sess["customer"],
+                "expiresAt": sess["expiresAt"],
+            }
+        except ServiceError:
+            return {"ok": True, "authenticated": False, "kind": "customer"}
+    return {"ok": True, "authenticated": False, "kind": clean_kind}
 
 
 @app.get("/api/storefront/state")
@@ -1463,7 +1535,7 @@ def api_media_get_by_hash(
     if len(clean) != 64:
         raise HTTPException(status_code=404, detail="Media object not found")
 
-    is_public = is_static_asset_hash(clean)
+    is_public = is_static_asset_hash(clean) or is_replicated_product_media_hash(clean)
     links: List[Dict[str, Any]] = []
     if not is_public:
         links = get_media_links_for_hash(clean)
@@ -1597,102 +1669,11 @@ def api_warranty_lookup(
     q: str = "",
     session: Dict[str, Any] = Depends(_require_admin_session),
 ):
-    """Read-only lookup across every branch: exact ticket code, serial or full phone number.
-    Uses live branch shards plus HQ warranty & photo replicas so tickets remain readable when
-    their originating branch is offline."""
+    """Indexed read-only lookup across every branch: exact ticket code, serial, or full phone number.
+    Queries PostgreSQL indexes directly on branch shards plus HQ warranty replicas without loading full bridge state."""
     _ensure_ready()
     _enforce_staff_perm(session, "warranty", "Bạn không có quyền tra cứu bảo hành.")
-    term = (q or "").strip().upper()
-    digits = "".join(c for c in term if c.isdigit())
-    is_phone = len(digits) >= 9 and all(c.isdigit() or c in " .-" for c in term)
-    empty = {"ok": True, "tickets": [], "devices": [], "offlineBranches": []}
-    if len(term) < 4:
-        return empty
-
-    state = _get_cached_bridge_state()
-    customers = {c.get("id"): c for c in state.get("customers") or []}
-    phone_ids = {
-        cid for cid, c in customers.items()
-        if is_phone and "".join(ch for ch in str(c.get("phone") or "") if ch.isdigit()) == digits
-    }
-    serials = list(state.get("serials") or [])
-    orders = {o.get("id"): o for o in state.get("orders") or []}
-
-    # Merge live shard warranties with HQ-copied warranties (live shard wins when online;
-    # HQ copy keeps tickets lookupable when originating branch is offline).
-    warranties_by_id: Dict[str, Dict[str, Any]] = {}
-    for w in (state.get("warranties") or []):
-        if w.get("id"):
-            warranties_by_id[w["id"]] = dict(w)
-
-    hq_tickets, hq_devices = get_hq_warranties()
-    for hw in hq_tickets:
-        if hw.get("id") and hw["id"] not in warranties_by_id:
-            warranties_by_id[hw["id"]] = dict(hw)
-
-    warranties = list(warranties_by_id.values())
-
-    try:
-        photos_map = get_warranty_photos_map()
-    except Exception:
-        photos_map = {}
-
-    hit_serials = {term} | {
-        str(w.get("serial") or "").upper() for w in warranties
-        if str(w.get("id") or "").upper() == term or w.get("customerId") in phone_ids
-    }
-    hit_serials |= {
-        str(s.get("serial") or "").upper() for s in serials
-        if (orders.get(s.get("orderId")) or {}).get("customerId") in phone_ids
-    }
-    hit_serials |= {
-        str(d.get("serial") or "").upper() for d in hq_devices
-        if d.get("customerId") in phone_ids
-    }
-
-    def person(cid):
-        c = customers.get(cid) or {}
-        return {"customerName": c.get("name") or "", "phone": c.get("phone") or ""}
-
-    tickets = [
-        {
-            **{k: w.get(k) for k in ("id", "serial", "branch", "issue", "status", "receivedDate")},
-            **person(w.get("customerId")),
-            "photos": photos_map.get(w.get("id")) or w.get("photos") or [],
-        }
-        for w in warranties
-        if str(w.get("id") or "").upper() == term
-        or str(w.get("serial") or "").upper() in hit_serials
-        or w.get("customerId") in phone_ids
-    ]
-    devices = []
-    seen_device_serials = set()
-    for s in serials:
-        sn_up = str(s.get("serial") or "").upper()
-        if sn_up not in hit_serials or not s.get("orderId"):
-            continue
-        order = orders.get(s.get("orderId")) or {}
-        seen_device_serials.add(sn_up)
-        devices.append({
-            **{k: s.get(k) for k in ("serial", "sku", "orderId", "soldDate", "warrantyEnd")},
-            "branch": order.get("branch") or s.get("branch"),
-            **person(order.get("customerId")),
-        })
-    for hd in hq_devices:
-        sn_up = str(hd.get("serial") or "").upper()
-        if sn_up not in hit_serials or sn_up in seen_device_serials or not hd.get("orderId"):
-            continue
-        seen_device_serials.add(sn_up)
-        devices.append({
-            **{k: hd.get(k) for k in ("serial", "sku", "orderId", "soldDate", "warrantyEnd", "branch")},
-            **person(hd.get("customerId")),
-        })
-    return {
-        "ok": True,
-        "tickets": tickets,
-        "devices": devices,
-        "offlineBranches": state.get("offlineBranches") or [],
-    }
+    return lookup_warranty_indexed(q=q, photos_map_fn=get_warranty_photos_map)
 
 
 @app.get("/api/unified/search")
@@ -1891,11 +1872,22 @@ def api_pos_logout(response: Response, token: str = Depends(_extract_pos_token))
     return {"ok": True}
 
 
+def _enforce_pos_cap(session: Dict[str, Any], cap: str, detail: str) -> None:
+    caps = session.get("posCapabilities")
+    if not isinstance(caps, dict):
+        from backend.pos_auth import get_pos_capabilities
+        caps = get_pos_capabilities(session.get("staff") or {}, session.get("permissions"))
+    if not caps.get(cap, False):
+        raise HTTPException(status_code=403, detail=detail)
+
+
 @app.get("/api/pos/me")
 def api_pos_me(session: Dict[str, Any] = Depends(_require_pos_session)):
     return {
         "ok": True,
         "staff": session["staff"],
+        "permissions": session.get("permissions") or {},
+        "posCapabilities": session.get("posCapabilities") or {},
         "expiresAt": session["expiresAt"],
     }
 
@@ -1904,7 +1896,10 @@ def api_pos_me(session: Dict[str, Any] = Depends(_require_pos_session)):
 def api_pos_state(session: Dict[str, Any] = Depends(_require_pos_session)):
     _ensure_ready()
     try:
-        return get_pos_state(session["staff"])
+        state = get_pos_state(session["staff"])
+        state["permissions"] = session.get("permissions") or {}
+        state["posCapabilities"] = session.get("posCapabilities") or {}
+        return state
     except ServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=exc.headers) from exc
 
@@ -1912,6 +1907,11 @@ def api_pos_state(session: Dict[str, Any] = Depends(_require_pos_session)):
 @app.post("/api/pos/orders")
 def api_pos_create_order(req: PosSaleReq, session: Dict[str, Any] = Depends(_require_pos_session)):
     _ensure_ready()
+    _enforce_pos_cap(
+        session,
+        "canSell",
+        "Kỹ thuật viên không có quyền lập hóa đơn bán hàng tại quầy POS. Vui lòng dùng tài khoản nhân viên bán hàng hoặc quản lý chi nhánh.",
+    )
     staff = session["staff"]
     try:
         res = create_pos_order(
@@ -1942,6 +1942,11 @@ def api_pos_update_order_status(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(
+        session,
+        "canSell",
+        "Kỹ thuật viên không có quyền cập nhật trạng thái đơn bán hàng tại quầy POS.",
+    )
     staff = session["staff"]
     try:
         res = update_order_status(
@@ -1964,6 +1969,11 @@ def api_pos_cancel_order(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(
+        session,
+        "canSell",
+        "Kỹ thuật viên không có quyền hủy đơn bán hàng tại quầy POS.",
+    )
     staff = session["staff"]
     try:
         res = cancel_order(
@@ -1991,6 +2001,7 @@ def api_pos_create_transfer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canTransferStock", "Kỹ thuật viên không có quyền tạo phiếu điều chuyển kho tại quầy POS.")
     staff = session["staff"]
     try:
         return create_stock_transfer(
@@ -2016,6 +2027,7 @@ def api_pos_dispatch_transfer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canTransferStock", "Kỹ thuật viên không có quyền xuất kho điều chuyển tại quầy POS.")
     staff = session["staff"]
     try:
         return dispatch_stock_transfer(
@@ -2035,6 +2047,7 @@ def api_pos_receive_transfer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canTransferStock", "Kỹ thuật viên không có quyền xác nhận nhập kho điều chuyển tại quầy POS.")
     staff = session["staff"]
     try:
         return receive_stock_transfer(
@@ -2054,6 +2067,7 @@ def api_pos_cancel_transfer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canTransferStock", "Kỹ thuật viên không có quyền hủy phiếu điều chuyển tại quầy POS.")
     staff = session["staff"]
     try:
         return cancel_stock_transfer(
@@ -2073,6 +2087,7 @@ def api_pos_retry_transfer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canTransferStock", "Kỹ thuật viên không có quyền thử lại phiếu điều chuyển tại quầy POS.")
     staff = session["staff"]
     try:
         return retry_stock_transfer(
@@ -2091,6 +2106,7 @@ def api_pos_create_customer(
     session: Dict[str, Any] = Depends(_require_pos_session),
 ):
     _ensure_ready()
+    _enforce_pos_cap(session, "canManageCustomers", "Kỹ thuật viên không có quyền tạo hồ sơ khách hàng mới tại quầy POS.")
     try:
         res = create_customer(
             name=req.name,
@@ -2103,6 +2119,25 @@ def api_pos_create_customer(
         return res
     except ServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=exc.headers) from exc
+
+
+@app.get("/api/cluster/restock-journal")
+def api_cluster_restock_journal(
+    limit: int = 20,
+    session: Dict[str, Any] = Depends(_require_admin_session),
+):
+    _ensure_ready()
+    _require_system_admin_session(session)
+    return get_order_restock_journal_status(limit=max(1, min(100, int(limit or 20))))
+
+
+@app.post("/api/cluster/restock-journal/reconcile")
+def api_cluster_restock_journal_reconcile(
+    session: Dict[str, Any] = Depends(_require_admin_session),
+):
+    _ensure_ready()
+    _require_system_admin_session(session)
+    return reconcile_order_restock_journal(limit=100)
 
 
 @app.get("/api/pos/warranties")

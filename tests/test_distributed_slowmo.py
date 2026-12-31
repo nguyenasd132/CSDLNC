@@ -525,7 +525,7 @@ def verify_hq_failover_autonomy(base_url: str, check):
 
         req_login = urllib.request.Request(
             f"{base_url}/api/customer/login",
-            data=json.dumps({"identifier": "0908 412 889", "password": "123456"}).encode("utf-8"),
+            data=json.dumps({"identifier": "0908 412 889", "password": seed_data.DEMO_CUSTOMER_PASSWORD}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )

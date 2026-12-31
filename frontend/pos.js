@@ -916,6 +916,28 @@
       if (OfflineQueue) {
         OfflineQueue.savePosSnapshot(posState.currentBranch, data).catch(() => {});
       }
+      if (typeof caches !== 'undefined' && Array.isArray(posState.products) && posState.products.length) {
+        (async () => {
+          try {
+            const cache = await caches.open('techtoyou-pos-assets-v1');
+            const seen = new Set();
+            for (const p of posState.products) {
+              const rawUrl = String((p && p.image) || '').trim();
+              if (!rawUrl || seen.has(rawUrl)) continue;
+              if (!rawUrl.startsWith('/api/media/hash/') && !rawUrl.startsWith('assets/') && !rawUrl.startsWith('/assets/')) continue;
+              seen.add(rawUrl);
+              const reqUrl = rawUrl.startsWith('/') ? rawUrl : '/' + rawUrl;
+              const hit = await cache.match(reqUrl);
+              if (!hit) {
+                const res = await fetch(reqUrl, { cache: 'default' });
+                if (res && res.ok) {
+                  await cache.put(reqUrl, res.clone());
+                }
+              }
+            }
+          } catch (_) {}
+        })();
+      }
 
       if (posState.loadedDraftBranch !== posState.currentBranch) {
         loadDraftsForBranch(posState.currentBranch);

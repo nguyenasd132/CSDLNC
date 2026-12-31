@@ -141,14 +141,14 @@ def main() -> int:
     adm1_code, adm1_body, _ = http_json(
         "POST",
         "/api/pos/login",
-        {"identifier": "admin", "password": "admin123"},
+        {"identifier": "admin", "password": seed_data.DEMO_ADMIN_PASSWORD},
     )
     check(adm1_code == 403 and not adm1_body.get("token"), f"Built-in ADMIN ('admin') rejected -> 403 (got {adm1_code})")
 
     adm2_code, adm2_body, _ = http_json(
         "POST",
         "/api/pos/login",
-        {"identifier": "admin@techtoyou.vn", "password": "admin123"},
+        {"identifier": "admin@techtoyou.vn", "password": seed_data.DEMO_ADMIN_PASSWORD},
     )
     check(
         adm2_code == 403 and not adm2_body.get("token"),
@@ -158,7 +158,7 @@ def main() -> int:
     empty_id_code, _, _ = http_json(
         "POST",
         "/api/pos/login",
-        {"identifier": "", "password": "admin123"},
+        {"identifier": "", "password": seed_data.DEMO_ADMIN_PASSWORD},
     )
     check(empty_id_code in (400, 401, 403), f"Empty identifier with admin password rejected (got {empty_id_code})")
 

@@ -367,11 +367,26 @@ def main() -> int:
         # ------------------------------------------------------------------
         print("\n[Test 4] POS cashier refused on ERP/admin/cluster/media APIs & server-enforced branch/pricing")
         pos_pw = seed_data.DEMO_POS_STAFF_PASSWORD
-        p1_code, p1_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-02", "password": pos_pw})
-        assert p1_code == 200 and p1_body.get("token"), f"POS NV-02 login failed: {p1_code} {p1_body}"
-        record_audit("POST /api/pos/login (NV-02)", p1_body)
+        p1_code, p1_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-03", "password": pos_pw})
+        assert p1_code == 200 and p1_body.get("token"), f"POS NV-03 login failed: {p1_code} {p1_body}"
+        record_audit("POST /api/pos/login (NV-03)", p1_body)
         pos_hcm_hdr = {"X-POS-Token": p1_body["token"]}
         tokens_to_revoke.append(("/api/pos/logout", pos_hcm_hdr))
+
+        p_tech_code, p_tech_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-02", "password": pos_pw})
+        assert p_tech_code == 200 and p_tech_body.get("token"), f"POS NV-02 (tech) login failed: {p_tech_code} {p_tech_body}"
+        pos_tech_hdr = {"X-POS-Token": p_tech_body["token"]}
+        tokens_to_revoke.append(("/api/pos/logout", pos_tech_hdr))
+        tech_sale_code, _, _ = http_json(
+            "POST",
+            "/api/pos/orders",
+            {"items": [{"sku": probe_sku, "qty": 1}], "paymentMethod": "Tiền mặt"},
+            headers=pos_tech_hdr,
+        )
+        check(
+            tech_sale_code == 403 and not (p_tech_body.get("posCapabilities") or {}).get("canSell"),
+            f"POS technician (NV-02) distinguished from sales and refused on POST /api/pos/orders -> 403 (got {tech_sale_code})",
+        )
 
         p2_code, p2_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-06", "password": pos_pw})
         assert p2_code == 200 and p2_body.get("token"), f"POS NV-06 login failed: {p2_code} {p2_body}"
@@ -398,7 +413,7 @@ def main() -> int:
             check(code == 403, f"POS cashier {method} {path} -> 403 (got {code})")
 
         ps_st_code, ps_st, _ = http_json("GET", "/api/pos/state", headers=pos_hcm_hdr)
-        record_audit("GET /api/pos/state (NV-02)", ps_st)
+        record_audit("GET /api/pos/state (NV-03)", ps_st)
         other_br_orders = [o.get("branch") for o in (ps_st.get("orders") or []) if o.get("branch") != "HCM01"]
         other_br_serials = [s.get("branch") for s in (ps_st.get("serials") or []) if s.get("branch") != "HCM01"]
         other_br_staff = [s.get("branch") for s in (ps_st.get("staff") or []) if s.get("branch") != "HCM01"]
@@ -423,13 +438,13 @@ def main() -> int:
             },
             headers=pos_hcm_hdr,
         )
-        record_audit("POST /api/pos/orders (NV-02)", pos_sale_body)
+        record_audit("POST /api/pos/orders (NV-03)", pos_sale_body)
         pos_ord = pos_sale_body.get("order") or {}
         pos_item_price = int(((pos_ord.get("items") or [{}])[0]).get("price") or 0)
         check(
             pos_sale_code == 200
             and pos_ord.get("branch") == "HCM01"
-            and pos_ord.get("staffId") == "NV-02"
+            and pos_ord.get("staffId") == "NV-03"
             and pos_item_price == real_price,
             f"POS sale enforces session branch/staff & real DB price (branch={pos_ord.get('branch')}, staff={pos_ord.get('staffId')}, price={pos_item_price} vs {real_price})",
         )

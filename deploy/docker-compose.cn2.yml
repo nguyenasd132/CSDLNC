@@ -40,7 +40,16 @@ services:
   mongo-cn2:
     image: mongo:9.0
     container_name: techcore-mongo-cn2
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    environment:
+      MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
+        chmod 400 /tmp/mongo.key &&
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "0.0.0.0:27019:27017"
     volumes:
@@ -67,25 +76,25 @@ services:
       PG_USER: ${PG_APP_USER:-techcore_app}
       PG_PASS: ${PG_APP_PASS:-techcore_app_pass}
       PG_DB: ${POSTGRES_DB:-techcore}
-      PG_HOST_HQ: ${TS_IP_HQ}
+      PG_HOST_HQ: ${TS_IP_HQ:-}
       PG_PORT_HQ: "55400"
-      PG_REPL_HOST_HQ: ${TS_IP_HQ}
+      PG_REPL_HOST_HQ: ${TS_IP_HQ:-}
       PG_REPL_PORT_HQ: "55400"
-      PG_HOST_CN1: ${TS_IP_CN1}
+      PG_HOST_CN1: ${TS_IP_CN1:-}
       PG_PORT_CN1: "55401"
-      PG_FDW_HOST_CN1: ${TS_IP_CN1}
+      PG_FDW_HOST_CN1: ${TS_IP_CN1:-}
       PG_FDW_PORT_CN1: "55401"
       PG_HOST_CN2: pg-cn2
       PG_PORT_CN2: "5432"
-      PG_FDW_HOST_CN2: ${TS_IP_CN2}
+      PG_FDW_HOST_CN2: ${TS_IP_CN2:-}
       PG_FDW_PORT_CN2: "55402"
-      MONGO_USER: ${MONGO_USER:-}
-      MONGO_PASS: ${MONGO_PASS:-}
+      MONGO_USER: ${MONGO_USER:-techcore_mongo}
+      MONGO_PASS: ${MONGO_PASS:-techcore_mongo_pass}
       MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
       MONGO_DB: ${MONGO_DB:-techcore_docs}
       MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
-      MONGO_RS_MEMBERS: ${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019
-      MINIO_ENDPOINT: ${TS_IP_HQ}:9000
+      MONGO_RS_MEMBERS: ${TS_IP_HQ:-mongo-hq}:27017,${TS_IP_CN1:-mongo-cn1}:27018,${TS_IP_CN2:-mongo-cn2}:27019
+      MINIO_ENDPOINT: ${TS_IP_HQ:-minio}:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}

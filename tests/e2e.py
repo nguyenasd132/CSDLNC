@@ -181,7 +181,7 @@ def run_tests():
             # Log in with seeded customer account and retry add-to-cart
             login_inputs = page.locator("#form-login input")
             login_inputs.nth(0).fill("0908 412 889")
-            login_inputs.nth(1).fill("123456")
+            login_inputs.nth(1).fill(seed_data.DEMO_CUSTOMER_PASSWORD)
             with page.expect_response(lambda r: "/api/customer/login" in r.url and r.status == 200):
                 page.locator('#form-login button[type="submit"]').click()
             check(page.locator("#auth-modal").evaluate("el => el.classList.contains('hidden')"), "Auth modal closes after login")
@@ -767,7 +767,7 @@ def run_tests():
             fresh_page.locator("#open-auth-btn").click()
             li2 = fresh_page.locator("#form-login input")
             li2.nth(0).fill("0908 412 889")
-            li2.nth(1).fill("123456")
+            li2.nth(1).fill(seed_data.DEMO_CUSTOMER_PASSWORD)
             with fresh_page.expect_response(lambda r: "/api/customer/KH-001/profile" in r.url and r.status == 200):
                 fresh_page.locator('#form-login button[type="submit"]').click()
             fresh_page.locator("#ov-orders .acc-ord-row").first.wait_for(state="visible")

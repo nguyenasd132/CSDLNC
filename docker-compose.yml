@@ -16,6 +16,10 @@ services:
       - max_wal_senders=10
       - -c
       - max_worker_processes=10
+      - -c
+      - enable_partitionwise_aggregate=on
+      - -c
+      - enable_partitionwise_join=on
     ports:
       - "55400:5432"
     volumes:
@@ -25,6 +29,38 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-techcore}"]
       interval: 3s
+      timeout: 3s
+      retries: 15
+
+  pg-hq-standby:
+    profiles: ["ha"]
+    image: postgres:19-alpine
+    container_name: techcore-pg-hq-standby
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-techcore_pass}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-techcore}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          rm -rf /var/lib/postgresql/data/*
+          pg_basebackup -h pg-hq -p 5432 -U "$$POSTGRES_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
+        fi
+        exec docker-entrypoint.sh postgres -c hot_standby=on
+    ports:
+      - "55403:5432"
+    volumes:
+      - pg_hq_standby_v19_data:/var/lib/postgresql/data
+    depends_on:
+      pg-hq:
+        condition: service_healthy
+    networks:
+      - techcore-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-techcore}"]
+      interval: 5s
       timeout: 3s
       retries: 15
 
@@ -85,7 +121,18 @@ services:
   mongo-hq:
     image: mongo:9.0
     container_name: techcore-mongo-hq
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-techcore_mongo}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASS:-techcore_mongo_pass}
+      MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
+        chmod 400 /tmp/mongo.key &&
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "27017:27017"
     volumes:
@@ -103,7 +150,16 @@ services:
   mongo-cn1:
     image: mongo:9.0
     container_name: techcore-mongo-cn1
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    environment:
+      MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
+        chmod 400 /tmp/mongo.key &&
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "27018:27017"
     volumes:
@@ -119,7 +175,16 @@ services:
   mongo-cn2:
     image: mongo:9.0
     container_name: techcore-mongo-cn2
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    environment:
+      MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
+        chmod 400 /tmp/mongo.key &&
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "27019:27017"
     volumes:
@@ -148,6 +213,23 @@ services:
     networks:
       - techcore-net
 
+  minio-standby:
+    profiles: ["ha"]
+    image: cgr.dev/chainguard/minio:latest
+    container_name: techcore-minio-standby
+    user: "0"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-techcore_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
+    command: server /data --console-address ":9001"
+    ports:
+      - "9002:9000"
+      - "9003:9001"
+    volumes:
+      - minio_standby_data:/data
+    networks:
+      - techcore-net
+
   backend:
     build: .
     container_name: techcore-backend
@@ -161,13 +243,15 @@ services:
       PG_USER: ${PG_APP_USER:-techcore_app}
       PG_PASS: ${PG_APP_PASS:-techcore_app_pass}
       PG_DB: ${POSTGRES_DB:-techcore}
-      MONGO_USER: ${MONGO_USER:-}
-      MONGO_PASS: ${MONGO_PASS:-}
+      PG_HOST_HQ_STANDBY: ${PG_HOST_HQ_STANDBY:-}
+      MONGO_USER: ${MONGO_USER:-techcore_mongo}
+      MONGO_PASS: ${MONGO_PASS:-techcore_mongo_pass}
       MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
       MONGO_DB: ${MONGO_DB:-techcore_docs}
       MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
       MONGO_RS_MEMBERS: mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017
       MINIO_ENDPOINT: minio:9000
+      MINIO_STANDBY_ENDPOINT: ${MINIO_STANDBY_ENDPOINT:-}
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
@@ -191,15 +275,85 @@ services:
     networks:
       - techcore-net
 
+  backend-cn1:
+    profiles: ["branch-nodes"]
+    build: .
+    container_name: techcore-backend-cn1
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      NODE_BRANCH: "HCM01"
+      PG_ADMIN_USER: ${PG_ADMIN_USER:-${POSTGRES_USER:-postgres}}
+      PG_ADMIN_PASS: ${PG_ADMIN_PASS:-${POSTGRES_PASSWORD:-techcore_pass}}
+      PG_APP_USER: ${PG_APP_USER:-techcore_app}
+      PG_APP_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_USER: ${PG_APP_USER:-techcore_app}
+      PG_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_DB: ${POSTGRES_DB:-techcore}
+      MONGO_USER: ${MONGO_USER:-techcore_mongo}
+      MONGO_PASS: ${MONGO_PASS:-techcore_mongo_pass}
+      MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
+      MONGO_DB: ${MONGO_DB:-techcore_docs}
+      MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
+      MONGO_RS_MEMBERS: mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
+      MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+    ports:
+      - "8081:8080"
+    depends_on:
+      pg-cn1:
+        condition: service_healthy
+      mongo-cn1:
+        condition: service_healthy
+    networks:
+      - techcore-net
+
+  backend-cn2:
+    profiles: ["branch-nodes"]
+    build: .
+    container_name: techcore-backend-cn2
+    environment:
+      TECHCORE_IN_DOCKER: "1"
+      NODE_BRANCH: "HN01"
+      PG_ADMIN_USER: ${PG_ADMIN_USER:-${POSTGRES_USER:-postgres}}
+      PG_ADMIN_PASS: ${PG_ADMIN_PASS:-${POSTGRES_PASSWORD:-techcore_pass}}
+      PG_APP_USER: ${PG_APP_USER:-techcore_app}
+      PG_APP_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_USER: ${PG_APP_USER:-techcore_app}
+      PG_PASS: ${PG_APP_PASS:-techcore_app_pass}
+      PG_DB: ${POSTGRES_DB:-techcore}
+      MONGO_USER: ${MONGO_USER:-techcore_mongo}
+      MONGO_PASS: ${MONGO_PASS:-techcore_mongo_pass}
+      MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
+      MONGO_DB: ${MONGO_DB:-techcore_docs}
+      MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
+      MONGO_RS_MEMBERS: mongo-hq:27017,mongo-cn1:27017,mongo-cn2:27017
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
+      MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+    ports:
+      - "8082:8080"
+    depends_on:
+      pg-cn2:
+        condition: service_healthy
+      mongo-cn2:
+        condition: service_healthy
+    networks:
+      - techcore-net
+
 networks:
   techcore-net:
     driver: bridge
 
 volumes:
   pg_hq_v19_data:
+  pg_hq_standby_v19_data:
   pg_cn1_v19_data:
   pg_cn2_v19_data:
   mongo_hq_v9_data:
   mongo_cn1_v9_data:
   mongo_cn2_v9_data:
   minio_data:
+  minio_standby_data:

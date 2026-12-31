@@ -916,23 +916,24 @@ function upsertCustomerInBridge(cust, token = '') {
 async function restoreCustomerSessionFromServer() {
   if (typeof window === 'undefined' || !window.location || !window.location.protocol.startsWith('http')) return null;
   try {
-    const r = await fetch('/api/customer/me', {
+    const r = await fetch('/api/auth/session?kind=customer', {
       cache: 'no-store',
       headers: customerAuthHeaders()
     });
     if (r.ok) {
       const data = await r.json().catch(() => ({}));
-      if (data && data.ok && data.customer) {
+      if (data && data.authenticated && data.customer) {
         const hadPrev = Boolean(getSessionCustomer());
         setCustomerSession(getStoredCustomerToken(), data.customer);
         renderAuthState();
         if (!hadPrev) window.dispatchEvent(new Event('tty-auth-change'));
         return data.customer;
       }
-    } else if (r.status === 401 && getSessionCustomer()) {
-      clearCustomerSession();
-      renderAuthState();
-      window.dispatchEvent(new Event('tty-auth-change'));
+      if (getSessionCustomer()) {
+        clearCustomerSession();
+        renderAuthState();
+        window.dispatchEvent(new Event('tty-auth-change'));
+      }
     }
   } catch (_) {}
   return null;

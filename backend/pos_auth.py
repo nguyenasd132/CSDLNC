@@ -237,6 +237,28 @@ def _issue_session(kind: str, ttl_seconds: int, payload: Dict[str, Any]) -> Dict
 # =============================================================================
 
 
+def get_pos_capabilities(staff: Dict[str, Any], perms: Optional[Dict[str, bool]] = None) -> Dict[str, bool]:
+    """
+    Distinguish POS capabilities between Sales/Admin vs Technician (`tech`):
+    - Sales & Branch Admin: full retail POS checkout, customer registration, stock transfers, and warranty intake.
+    - Technician (`tech`): warranty/RMA intake & service, serial/order lookup, and inventory view — NOT retail sales checkout or stock transfers.
+    """
+    role = str((staff or {}).get("rbacRole") or "sales").strip().lower()
+    p = perms if isinstance(perms, dict) else get_role_permissions(role)
+    is_admin = role == "admin"
+    can_sell = is_admin or bool(p.get("orders"))
+    can_customers = is_admin or bool(p.get("partners") or p.get("orders"))
+    can_transfers = is_admin or bool(p.get("orders"))
+    can_warranty = is_admin or bool(p.get("warranty")) or role == "tech"
+    return {
+        "canSell": can_sell,
+        "canManageCustomers": can_customers,
+        "canTransferStock": can_transfers,
+        "canWarranty": can_warranty,
+        "isTechnician": role == "tech",
+    }
+
+
 def pos_login(identifier: str, password: str) -> Dict[str, Any]:
     raw_id = str(identifier or "").strip()
     pw = str(password or "")
@@ -256,7 +278,7 @@ def pos_login(identifier: str, password: str) -> Dict[str, Any]:
     if not result or not result.get("ok"):
         _record_failed_attempt(lock_key, "Sai mã nhân viên/email hoặc mật khẩu.")
 
-    staff = dict(result.get("staff") or {})
+    staff = _refresh_staff_role(dict(result.get("staff") or {}))
     staff_id = str(staff.get("id") or "").strip()
     branch_code = str(staff.get("branch") or "").strip().upper()
     if staff_id.upper() == "ADMIN" or branch_code == "ALL" or branch_code not in CODE_TO_BRANCH_ID:
@@ -267,6 +289,8 @@ def pos_login(identifier: str, password: str) -> Dict[str, Any]:
 
     staff["branch"] = branch_code
     _enforce_node_branch(staff, allow_system_admin=False)
+    perms = get_role_permissions(staff.get("rbacRole") or "sales")
+    caps = get_pos_capabilities(staff, perms)
     with _auth_lock:
         _failed_attempts.pop(lock_key, None)
         _failed_attempts.pop(f"pos_id:{raw_id.lower()}", None)
@@ -278,6 +302,8 @@ def pos_login(identifier: str, password: str) -> Dict[str, Any]:
         "expiresAt": rec["expires_at"],
         "expiresInSeconds": POS_SESSION_TTL_SECONDS,
         "staff": dict(staff),
+        "permissions": perms,
+        "posCapabilities": caps,
     }
 
 
@@ -301,11 +327,16 @@ def validate_pos_session(token: Optional[str]) -> Dict[str, Any]:
         staff_snapshot = dict(sess["staff"])
         expires_at = sess["expires_at"]
 
-    _enforce_node_branch(staff_snapshot, allow_system_admin=False)
+    live_staff = _refresh_staff_role(staff_snapshot)
+    _enforce_node_branch(live_staff, allow_system_admin=False)
+    perms = get_role_permissions(live_staff.get("rbacRole") or "sales")
+    caps = get_pos_capabilities(live_staff, perms)
     return {
         "token": tok,
         "kind": "pos",
-        "staff": staff_snapshot,
+        "staff": live_staff,
+        "permissions": perms,
+        "posCapabilities": caps,
         "expiresAt": expires_at,
     }
 

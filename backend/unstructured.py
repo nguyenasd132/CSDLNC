@@ -27,38 +27,97 @@ from backend.config import (
     MINIO_BUCKET,
     MINIO_ENDPOINT,
     MINIO_SECRET_KEY,
+    MINIO_STANDBY_ENDPOINT,
     MONGO_DB,
     MONGO_REPLICA_SET,
     MONGO_RS_MEMBERS,
     MONGO_URI,
     build_mongo_uri,
+    get_node_branch,
 )
-from backend.db import connect_branch, connect_hq, connect_hq_admin, execute, fetch_all, fetch_one
+from backend.db import (
+    connect_branch,
+    connect_hq,
+    connect_hq_admin,
+    execute,
+    fetch_all,
+    fetch_one,
+    get_circuit_breaker,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+MEDIA_CACHE_DIR = BASE_DIR / ".media_cache"
 
 _mongo_client: Optional[MongoClient] = None
 _minio_client: Optional[Minio] = None
+_minio_standby_client: Optional[Minio] = None
 _outbox_lock = threading.Lock()
 _outbox_worker_started = False
 _static_asset_hash_lock = threading.Lock()
 _static_asset_hash_index: Optional[Dict[str, Tuple[Path, str]]] = None
 
 
-def _is_minio_reachable(timeout: float = 1.5) -> bool:
-    endpoint = (MINIO_ENDPOINT or "").strip()
-    if not endpoint:
+def _is_endpoint_reachable(endpoint: str, breaker_name: str, timeout: float = 1.5) -> bool:
+    ep = (endpoint or "").strip()
+    if not ep:
         return False
-    parsed = urlsplit(endpoint if "://" in endpoint else f"http://{endpoint}")
+    cb = get_circuit_breaker(breaker_name)
+    if not cb.allow_request():
+        return False
+    parsed = urlsplit(ep if "://" in ep else f"http://{ep}")
     host = parsed.hostname
     port = parsed.port or (443 if parsed.scheme == "https" else 9000)
     if not host:
         return False
     try:
         with socket.create_connection((host, port), timeout=timeout):
+            cb.record_success()
             return True
-    except OSError:
+    except OSError as exc:
+        cb.record_failure(str(exc))
         return False
+
+
+def _is_minio_reachable(timeout: float = 1.5) -> bool:
+    return _is_endpoint_reachable(MINIO_ENDPOINT, "minio", timeout=timeout)
+
+
+def _is_minio_standby_reachable(timeout: float = 1.5) -> bool:
+    if not MINIO_STANDBY_ENDPOINT:
+        return False
+    return _is_endpoint_reachable(MINIO_STANDBY_ENDPOINT, "minio-standby", timeout=timeout)
+
+
+def _save_local_media_cache(sha256: str, blob: bytes, mime: str) -> None:
+    """Content-addressed local disk cache so uploaded media stays readable if primary MinIO goes offline."""
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64 or not blob:
+        return
+    try:
+        bucket_dir = MEDIA_CACHE_DIR / clean[:2]
+        bucket_dir.mkdir(parents=True, exist_ok=True)
+        data_file = bucket_dir / f"{clean}.bin"
+        meta_file = bucket_dir / f"{clean}.mime"
+        if not data_file.exists():
+            data_file.write_bytes(blob)
+        meta_file.write_text(mime or "application/octet-stream", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _read_local_media_cache(sha256: str) -> Optional[Tuple[bytes, str]]:
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64:
+        return None
+    try:
+        data_file = MEDIA_CACHE_DIR / clean[:2] / f"{clean}.bin"
+        if not data_file.is_file():
+            return None
+        meta_file = MEDIA_CACHE_DIR / clean[:2] / f"{clean}.mime"
+        mime = meta_file.read_text(encoding="utf-8").strip() if meta_file.is_file() else "application/octet-stream"
+        return data_file.read_bytes(), mime or "application/octet-stream"
+    except Exception:
+        return None
 
 
 def _is_static_asset_path(val: Optional[str]) -> bool:
@@ -144,6 +203,20 @@ def get_minio_client() -> Minio:
             secure=False,
         )
     return _minio_client
+
+
+def get_minio_standby_client() -> Optional[Minio]:
+    global _minio_standby_client
+    if not MINIO_STANDBY_ENDPOINT:
+        return None
+    if _minio_standby_client is None:
+        _minio_standby_client = Minio(
+            MINIO_STANDBY_ENDPOINT,
+            access_key=MINIO_ACCESS_KEY,
+            secret_key=MINIO_SECRET_KEY,
+            secure=False,
+        )
+    return _minio_standby_client
 
 
 def _resolve_branch_id_and_code(branch_code: Optional[str]) -> Tuple[int, str]:
@@ -357,6 +430,10 @@ def ensure_unstructured_ready(force_reseed: bool = False):
             migrate_seeded_product_images_to_minio()
         except Exception as exc:
             print(f"[TechCore Product Media Seed Warning] {exc}")
+        try:
+            backfill_product_media_blobs()
+        except Exception as exc:
+            print(f"[TechCore Product Media Replicate Warning] {exc}")
 
     # Flush any pending outbox items from previous runs or migration
     if mongo_ok:
@@ -491,6 +568,17 @@ def _apply_outbox_event(event: Dict[str, Any]) -> None:
                 hq,
                 "DELETE FROM media_registry WHERE sha256 = %s AND ref_count = 0 AND pending_delete = TRUE",
                 (sha256,),
+            )
+            execute(
+                hq,
+                """
+                DELETE FROM product_media_blobs
+                WHERE sha256 = %s
+                  AND NOT EXISTS (
+                      SELECT 1 FROM media_links WHERE sha256 = %s AND entity_type = 'product'
+                  )
+                """,
+                (sha256, sha256),
             )
 
     elif ev_type == "UNSTRUCTURED_RECORD_DELETE":
@@ -661,6 +749,27 @@ def upload_media_object(
             tags=s3_tags,
         )
 
+    # Local content-addressed cache + optional standby MinIO mirror (reduces HQ MinIO SPOF)
+    _save_local_media_cache(sha256, blob, mime)
+    if MINIO_STANDBY_ENDPOINT and _is_minio_standby_reachable(timeout=1.0):
+        try:
+            sm = get_minio_standby_client()
+            if sm is not None:
+                if not sm.bucket_exists(MINIO_BUCKET):
+                    sm.make_bucket(MINIO_BUCKET)
+                try:
+                    sm.stat_object(MINIO_BUCKET, object_key)
+                except Exception:
+                    sm.put_object(
+                        MINIO_BUCKET,
+                        object_key,
+                        io.BytesIO(blob),
+                        length=len(blob),
+                        content_type=mime,
+                    )
+        except Exception:
+            pass
+
     # 2. Single PostgreSQL ACID transaction: media_registry + media_links + media_link_tags + media_sync_outbox
     outbox_payload = {
         "object_key": object_key,
@@ -760,6 +869,22 @@ def upload_media_object(
             """,
             (sha256, json.dumps(outbox_payload)),
         )
+
+        # Replicate public product images to all branch shards via pub_global_catalog -> product_media_blobs
+        if str(entity_type or "").strip().lower() == "product":
+            execute(
+                hq,
+                """
+                INSERT INTO product_media_blobs (sha256, mime_type, size_bytes, media_blob, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (sha256) DO UPDATE
+                SET mime_type = EXCLUDED.mime_type,
+                    size_bytes = EXCLUDED.size_bytes,
+                    media_blob = EXCLUDED.media_blob,
+                    updated_at = NOW()
+                """,
+                (sha256, mime, len(blob), psycopg2.Binary(blob)),
+            )
 
     # 3. Best-effort immediate outbox flush (if MongoDB is momentarily down, background worker retries)
     mongo_synced = False
@@ -1340,13 +1465,150 @@ def is_static_asset_hash(sha256: str) -> bool:
     return _get_static_asset_by_sha256(sha256) is not None
 
 
+def _ordered_branch_ids_for_node() -> List[int]:
+    """Prefer this node's own branch shard first (when NODE_BRANCH is set), then other shards."""
+    node_branch = get_node_branch()
+    ordered: List[int] = []
+    if node_branch and node_branch in CODE_TO_BRANCH_ID:
+        ordered.append(CODE_TO_BRANCH_ID[node_branch])
+    for bn in BRANCH_NODES:
+        if bn.branch_id not in ordered:
+            ordered.append(bn.branch_id)
+    return ordered
+
+
+def backfill_product_media_blobs() -> Dict[str, Any]:
+    """
+    Ensure every product image currently referenced in `media_links (entity_type='product')`
+    has its binary stored in `product_media_blobs` on `pg-hq` so PostgreSQL Logical Replication
+    replicates all product images to every branch shard (`pg-cn1`, `pg-cn2`).
+    """
+    synced = 0
+    try:
+        with connect_hq() as hq:
+            missing = fetch_all(
+                hq,
+                """
+                SELECT DISTINCT mr.sha256, mr.object_key, mr.mime_type
+                FROM media_registry mr
+                JOIN media_links ml ON ml.sha256 = mr.sha256
+                WHERE ml.entity_type = 'product'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM product_media_blobs pmb WHERE pmb.sha256 = mr.sha256
+                  )
+                """,
+            )
+    except Exception as exc:
+        return {"ok": False, "synced": 0, "error": str(exc)}
+
+    if not missing:
+        return {"ok": True, "synced": 0}
+
+    mc = get_minio_client() if _is_minio_reachable(timeout=1.5) else None
+    for row in missing:
+        sha = str(row.get("sha256") or "").strip().lower()
+        obj_key = row.get("object_key")
+        mime = str(row.get("mime_type") or "image/jpeg")
+        blob: Optional[bytes] = None
+        if mc is not None and obj_key:
+            try:
+                resp = mc.get_object(MINIO_BUCKET, obj_key)
+                try:
+                    blob = resp.read()
+                finally:
+                    resp.close()
+                    resp.release_conn()
+            except Exception:
+                blob = None
+        if blob is None:
+            cached = _read_local_media_cache(sha)
+            if cached:
+                blob, mime = cached
+        if blob is None:
+            static_hit = _get_static_asset_by_sha256(sha)
+            if static_hit:
+                blob, mime = static_hit
+        if not blob:
+            continue
+        try:
+            with connect_hq() as hq:
+                execute(
+                    hq,
+                    """
+                    INSERT INTO product_media_blobs (sha256, mime_type, size_bytes, media_blob, updated_at)
+                    VALUES (%s, %s, %s, %s, NOW())
+                    ON CONFLICT (sha256) DO NOTHING
+                    """,
+                    (sha, mime, len(blob), psycopg2.Binary(blob)),
+                )
+            synced += 1
+        except Exception:
+            continue
+    return {"ok": True, "synced": synced}
+
+
+def is_replicated_product_media_hash(sha256: str) -> bool:
+    """
+    Return True if `sha256` exists in the replicated `product_media_blobs` table.
+    Checks local branch shard(s) first so branch POS servers can authorize public product images
+    even when `pg-hq` and HQ MinIO are offline.
+    """
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64:
+        return False
+    for bid in _ordered_branch_ids_for_node():
+        try:
+            with connect_branch(bid) as cn:
+                if fetch_one(cn, "SELECT 1 AS ok FROM product_media_blobs WHERE sha256 = %s", (clean,)):
+                    return True
+        except Exception:
+            continue
+    try:
+        with connect_hq(read_only=True) as hq:
+            if fetch_one(hq, "SELECT 1 AS ok FROM product_media_blobs WHERE sha256 = %s", (clean,)):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _get_replicated_product_media_blob(sha256: str) -> Optional[Tuple[bytes, str]]:
+    """Read replicated product image binary from local branch shard(s) first, then HQ."""
+    clean = (sha256 or "").strip().lower()
+    if len(clean) != 64:
+        return None
+    for bid in _ordered_branch_ids_for_node():
+        try:
+            with connect_branch(bid) as cn:
+                r = fetch_one(cn, "SELECT media_blob, mime_type FROM product_media_blobs WHERE sha256 = %s", (clean,))
+                if r and r.get("media_blob") is not None:
+                    return bytes(r["media_blob"]), str(r.get("mime_type") or "image/jpeg")
+        except Exception:
+            continue
+    try:
+        with connect_hq(read_only=True) as hq:
+            r = fetch_one(hq, "SELECT media_blob, mime_type FROM product_media_blobs WHERE sha256 = %s", (clean,))
+            if r and r.get("media_blob") is not None:
+                return bytes(r["media_blob"]), str(r.get("mime_type") or "image/jpeg")
+    except Exception:
+        pass
+    return None
+
+
 def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
     clean = (sha256 or "").strip().lower()
     if len(clean) != 64:
         return None
+
+    # On branch-locked nodes (POS/branch autonomy), serve replicated product images directly from local shard first
+    if get_node_branch():
+        replicated_local = _get_replicated_product_media_blob(clean)
+        if replicated_local is not None:
+            return replicated_local
+
     row = None
     try:
-        with connect_hq() as hq:
+        with connect_hq(read_only=True) as hq:
             row = fetch_one(hq, "SELECT object_key, mime_type FROM media_registry WHERE sha256 = %s", (clean,))
     except Exception:
         row = None
@@ -1371,12 +1633,38 @@ def get_media_stream(sha256: str) -> Optional[Tuple[bytes, str]]:
             resp = mc.get_object(MINIO_BUCKET, object_key)
             try:
                 data = resp.read()
+                _save_local_media_cache(clean, data, mime)
                 return data, mime
             finally:
                 resp.close()
                 resp.release_conn()
         except Exception:
             pass
+
+    if object_key and MINIO_STANDBY_ENDPOINT and _is_minio_standby_reachable(timeout=1.5):
+        try:
+            sm = get_minio_standby_client()
+            if sm is not None:
+                resp = sm.get_object(MINIO_BUCKET, object_key)
+                try:
+                    data = resp.read()
+                    _save_local_media_cache(clean, data, mime)
+                    return data, mime
+                finally:
+                    resp.close()
+                    resp.release_conn()
+        except Exception:
+            pass
+
+    # Replicated product image fallback from branch shards / HQ PostgreSQL (works when MinIO & pg-hq are offline)
+    replicated_prod = _get_replicated_product_media_blob(clean)
+    if replicated_prod is not None:
+        _save_local_media_cache(clean, replicated_prod[0], replicated_prod[1])
+        return replicated_prod
+
+    cached = _read_local_media_cache(clean)
+    if cached is not None:
+        return cached
 
     # Branch-side queue fallback when media is stored on a branch shard awaiting HQ sync
     for bn in BRANCH_NODES:
@@ -2026,15 +2314,16 @@ def unified_search(
                 ent["branch"] = doc.get("branch_code") or ent["branch"]
                 ent["title"] = doc.get("title") or ent["title"]
                 ent["score"] = max(ent["score"], 1.0)
-                if "MongoDB ($text)" not in ent["matchSources"]:
-                    ent["matchSources"].append("MongoDB ($text)")
+                if "MongoDB (Gần đây)" not in ent["matchSources"]:
+                    ent["matchSources"].append("MongoDB (Gần đây)")
         except Exception:
             pass
 
-    # 2. Load PostgreSQL products ONCE (used for search and enrichment)
+    # 2. Load PostgreSQL products ONCE (used for search and enrichment) + real pg_trgm match set when kw is set
     pg_products_map: Dict[str, Dict[str, Any]] = {}
+    pg_trgm_hits: set = set()
     try:
-        with connect_hq() as hq:
+        with connect_hq(read_only=True) as hq:
             for row in fetch_all(
                 hq,
                 "SELECT sku, name, category, brand, price, image FROM products WHERE NOT is_deleted ORDER BY price DESC",
@@ -2047,6 +2336,14 @@ def unified_search(
                     "price": int(row["price"]) if row.get("price") is not None else 0,
                     "image": row.get("image") or "assets/products/PC-BLACK.jpg",
                 }
+            if kw:
+                like_pat = f"%{kw}%"
+                for row in fetch_all(
+                    hq,
+                    "SELECT sku FROM products WHERE NOT is_deleted AND (name ILIKE %s OR sku ILIKE %s)",
+                    (like_pat, like_pat),
+                ):
+                    pg_trgm_hits.add(row["sku"])
     except Exception:
         pass
 
@@ -2237,18 +2534,27 @@ def unified_search(
                 _term_matches_haystack(t, mongo_folded, mongo_compact) for t in terms
             )
             matched_media = any(_term_matches_haystack(t, media_folded, media_compact) for t in terms)
+            sha_haystack = "\n".join(str(m.get("sha256") or "").lower() for m in mlist)
+            matched_media_sha = bool(sha_haystack) and any(
+                _term_matches_haystack(t, sha_haystack, sha_haystack) for t in terms
+            )
             matched_pg = any(_term_matches_haystack(t, pg_folded, pg_compact) for t in terms)
 
             if matched_mongo:
                 ent["score"] = max(ent["score"], text_score if text_score > 0.0 else 1.0)
-                if "MongoDB ($text)" not in ent["matchSources"]:
-                    ent["matchSources"].append("MongoDB ($text)")
+                mongo_src = "MongoDB ($text)" if text_score > 0.0 else "MongoDB (Hồ sơ)"
+                if mongo_src not in ent["matchSources"]:
+                    ent["matchSources"].append(mongo_src)
             if matched_media:
                 ent["score"] = max(ent["score"], 2.0)
-                if "MinIO (SHA-256)" not in ent["matchSources"]:
-                    ent["matchSources"].append("MinIO (SHA-256)")
+                media_src = "MinIO (SHA-256)" if matched_media_sha else "MinIO (Media)"
+                if media_src not in ent["matchSources"]:
+                    ent["matchSources"].append(media_src)
             if matched_pg:
-                pg_src = "PostgreSQL (pg_trgm)" if etype == "product" else "PostgreSQL (Shard)"
+                if etype == "product":
+                    pg_src = "PostgreSQL (pg_trgm)" if eid in pg_trgm_hits else "PostgreSQL (Danh mục)"
+                else:
+                    pg_src = "PostgreSQL (Shard)"
                 ent["score"] = max(ent["score"], 1.5 if etype == "product" else 1.2)
                 if pg_src not in ent["matchSources"]:
                     ent["matchSources"].append(pg_src)
@@ -2256,8 +2562,10 @@ def unified_search(
     # 5. Enrich each matched entry with PG + MinIO + Mongo
     results = []
     for (etype, eid), ent in records_by_key.items():
+        data_sources: List[str] = []
         mongo_doc = mongo_by_entity.get((etype, eid))
         if mongo_doc:
+            data_sources.append("MongoDB")
             ent["branch"] = mongo_doc.get("branch_code") or ent["branch"]
             ent["title"] = mongo_doc.get("title") or ent["title"]
             ent["unstructured"] = {
@@ -2289,8 +2597,8 @@ def unified_search(
                     "caption": m.get("caption", ""),
                     "tags": m.get("tags", []),
                 })
-            if "MinIO (S3)" not in ent["matchSources"] and not any("MinIO" in s for s in ent["matchSources"]):
-                ent["matchSources"].append("MinIO (S3)")
+            if "MinIO (S3)" not in data_sources:
+                data_sources.append("MinIO (S3)")
 
         if etype == "order":
             o = orders_map.get(eid)
@@ -2319,8 +2627,8 @@ def unified_search(
                     "shardNode": o.get("_shardNode"),
                     "date": o.get("date"),
                 }
-                if not any("PostgreSQL" in s for s in ent["matchSources"]):
-                    ent["matchSources"].append("PostgreSQL (3NF)")
+                if "PostgreSQL (3NF)" not in data_sources:
+                    data_sources.append("PostgreSQL (3NF)")
         elif etype == "warranty":
             w = warranties_map.get(eid)
             if w:
@@ -2353,8 +2661,8 @@ def unified_search(
                             "caption": wp.get("caption") or "",
                             "tags": wp.get("tags") or [],
                         })
-                if not any("PostgreSQL" in s for s in ent["matchSources"]):
-                    ent["matchSources"].append("PostgreSQL (3NF)")
+                if "PostgreSQL (3NF)" not in data_sources:
+                    data_sources.append("PostgreSQL (3NF)")
         elif etype == "product":
             p = prods_by_sku.get(eid) or pg_products_map.get(eid)
             if p:
@@ -2370,8 +2678,10 @@ def unified_search(
                     "totalStock": sum(inv_row.values()),
                     "branchStock": inv_row,
                 }
-                if not any("PostgreSQL" in s for s in ent["matchSources"]):
-                    ent["matchSources"].append("PostgreSQL (3NF)")
+                if "PostgreSQL (3NF)" not in data_sources:
+                    data_sources.append("PostgreSQL (3NF)")
+
+        ent["dataSources"] = data_sources
 
         if allowed_entity_types is not None and etype not in allowed_entity_types:
             continue

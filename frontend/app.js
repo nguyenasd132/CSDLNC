@@ -5856,13 +5856,13 @@ async function bootstrapAdminAuth() {
   }
   let bootstrapNotice = '';
   try {
-    const res = await fetch('/api/admin/me', {
+    const res = await fetch('/api/auth/session?kind=admin', {
       cache: 'no-store',
       headers: adminAuthHeaders()
     });
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
-      if (data && data.ok && data.staff) {
+      if (data && data.authenticated && data.staff) {
         state.signedIn = true;
         state.sessionStaff = data.staff;
         state.serverPermissions = data.permissions || {};
@@ -5872,9 +5872,9 @@ async function bootstrapAdminAuth() {
         await hydrateAdminFromBackend();
         return;
       }
-    } else if (res.status === 403) {
-      const data = await res.json().catch(() => ({}));
-      bootstrapNotice = sanitizeAdminError(data.detail, '');
+      if (data && data.forbidden) {
+        bootstrapNotice = sanitizeAdminError(data.detail, '');
+      }
     }
   } catch (_) {}
   setStoredAdminToken('');

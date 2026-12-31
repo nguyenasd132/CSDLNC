@@ -24,6 +24,10 @@ services:
       - max_wal_senders=10
       - -c
       - max_worker_processes=10
+      - -c
+      - enable_partitionwise_aggregate=on
+      - -c
+      - enable_partitionwise_join=on
     ports:
       - "0.0.0.0:55400:5432"
     volumes:
@@ -39,7 +43,18 @@ services:
   mongo-hq:
     image: mongo:9.0
     container_name: techcore-mongo-hq
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-techcore_mongo}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASS:-techcore_mongo_pass}
+      MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
+        chmod 400 /tmp/mongo.key &&
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "0.0.0.0:27017:27017"
     volumes:
@@ -85,23 +100,23 @@ services:
       PG_HOST_HQ: pg-hq
       PG_PORT_HQ: "5432"
       # Địa chỉ Tailscale của Máy 1 để các Shard chi nhánh subscribe Logical Replication
-      PG_REPL_HOST_HQ: ${TS_IP_HQ}
+      PG_REPL_HOST_HQ: ${TS_IP_HQ:-}
       PG_REPL_PORT_HQ: "55400"
       # Địa chỉ Tailscale của 2 Shard chi nhánh (dùng cho cả Backend & postgres_fdw trên pg-hq)
-      PG_HOST_CN1: ${TS_IP_CN1}
+      PG_HOST_CN1: ${TS_IP_CN1:-}
       PG_PORT_CN1: "55401"
-      PG_FDW_HOST_CN1: ${TS_IP_CN1}
+      PG_FDW_HOST_CN1: ${TS_IP_CN1:-}
       PG_FDW_PORT_CN1: "55401"
-      PG_HOST_CN2: ${TS_IP_CN2}
+      PG_HOST_CN2: ${TS_IP_CN2:-}
       PG_PORT_CN2: "55402"
-      PG_FDW_HOST_CN2: ${TS_IP_CN2}
+      PG_FDW_HOST_CN2: ${TS_IP_CN2:-}
       PG_FDW_PORT_CN2: "55402"
-      MONGO_USER: ${MONGO_USER:-}
-      MONGO_PASS: ${MONGO_PASS:-}
+      MONGO_USER: ${MONGO_USER:-techcore_mongo}
+      MONGO_PASS: ${MONGO_PASS:-techcore_mongo_pass}
       MONGO_AUTH_SOURCE: ${MONGO_AUTH_SOURCE:-admin}
       MONGO_DB: ${MONGO_DB:-techcore_docs}
       MONGO_REPLICA_SET: ${MONGO_REPLICA_SET:-rs0}
-      MONGO_RS_MEMBERS: ${TS_IP_HQ}:27017,${TS_IP_CN1}:27018,${TS_IP_CN2}:27019
+      MONGO_RS_MEMBERS: ${TS_IP_HQ:-mongo-hq}:27017,${TS_IP_CN1:-mongo-cn1}:27018,${TS_IP_CN2:-mongo-cn2}:27019
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}

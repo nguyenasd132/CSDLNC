@@ -178,7 +178,7 @@ def main() -> int:
         tokens_to_revoke.append(("/api/admin/logout", admin_hdr))
 
         pos_pw = seed_data.DEMO_POS_STAFF_PASSWORD
-        p_hcm_code, p_hcm_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-02", "password": pos_pw})
+        p_hcm_code, p_hcm_body, _ = http_json("POST", "/api/pos/login", {"identifier": "NV-03", "password": pos_pw})
         assert p_hcm_code == 200 and p_hcm_body.get("token"), f"POS HCM01 login failed: {p_hcm_code}"
         pos_hcm_hdr = {"X-POS-Token": p_hcm_body["token"]}
         tokens_to_revoke.append(("/api/pos/logout", pos_hcm_hdr))
@@ -232,7 +232,7 @@ def main() -> int:
         replay_req_id = f"sync-replay-{run_tag}"
         order_payload = {
             "branch": "HN01",  # spoofed — server must enforce HCM01
-            "staffId": "NV-06",  # spoofed — server must enforce NV-02
+            "staffId": "NV-06",  # spoofed — server must enforce NV-03
             "customerName": f"Khách Đồng Bộ {run_tag}",
             "customerPhone": "0901234599",
             "paymentMethod": "Tiền mặt",
@@ -269,7 +269,7 @@ def main() -> int:
             billed_item_price == real_price
             and billed_total == real_price * 2
             and created_order.get("branch") == "HCM01"
-            and created_order.get("staffId") == "NV-02",
+            and created_order.get("staffId") == "NV-03",
             f"Server enforced real DB price/total & session branch/staff (price={billed_item_price} vs {real_price}, total={billed_total}, branch={created_order.get('branch')})",
         )
 

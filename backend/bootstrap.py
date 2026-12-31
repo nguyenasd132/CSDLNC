@@ -21,7 +21,7 @@ from backend.config import (
     get_hq_admin_dsn,
     get_hq_replication_target,
 )
-from backend.db import connect_hq_admin, connect_branch_admin, execute, fetch_one
+from backend.db import connect_hq_admin, connect_branch_admin, execute, fetch_all, fetch_one
 from backend import seed_data
 
 
@@ -189,10 +189,24 @@ CREATE TABLE IF NOT EXISTS rbac_perms (
     tech_allowed  BOOLEAN NOT NULL DEFAULT FALSE
 );
 
+CREATE TABLE IF NOT EXISTS product_media_blobs (
+    sha256      VARCHAR(64) PRIMARY KEY,
+    mime_type   TEXT NOT NULL,
+    size_bytes  BIGINT NOT NULL DEFAULT 0,
+    media_blob  BYTEA NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_specs_gin ON products USING gin (specifications jsonb_path_ops);
 CREATE INDEX IF NOT EXISTS idx_products_cat_price ON products (category, price);
 CREATE INDEX IF NOT EXISTS idx_products_fts_gin ON products USING gin (to_tsvector('simple', coalesce(name, '') || ' ' || coalesce(brand, '') || ' ' || coalesce(category, '')));
 CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (phone);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_phone_digits
+    ON customers ((regexp_replace(phone, '\\D', '', 'g')))
+    WHERE regexp_replace(phone, '\\D', '', 'g') <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_suppliers_tax_code
+    ON suppliers ((BTRIM(tax_code)))
+    WHERE BTRIM(tax_code) <> '';
 """
 
 HQ_COORDINATOR_SQL = """
@@ -214,7 +228,8 @@ CREATE TABLE IF NOT EXISTS media_registry (
 );
 ALTER TABLE media_registry ADD COLUMN IF NOT EXISTS pending_delete BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE media_registry ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
-CREATE INDEX IF NOT EXISTS idx_media_sha256_hash ON media_registry USING HASH (sha256);
+-- Drop redundant HASH index on media_registry(sha256): already covered by PRIMARY KEY (sha256)
+DROP INDEX IF EXISTS idx_media_sha256_hash;
 
 -- Single Source of Truth for entity <-> media object references (replaces manual ref_count drift)
 CREATE TABLE IF NOT EXISTS media_links (
@@ -267,7 +282,6 @@ CREATE TABLE IF NOT EXISTS transfers (
     status             TEXT NOT NULL,
     note               TEXT,
     client_request_id  VARCHAR(80),
-    dispatched_serials JSONB NOT NULL DEFAULT '[]'::jsonb,
     source_debited     BOOLEAN NOT NULL DEFAULT FALSE,
     dest_credited      BOOLEAN NOT NULL DEFAULT FALSE,
     source_cleaned     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -278,18 +292,82 @@ CREATE TABLE IF NOT EXISTS transfers (
 );
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS note TEXT;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);
-ALTER TABLE transfers ADD COLUMN IF NOT EXISTS dispatched_serials JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS source_debited BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS dest_credited BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS source_cleaned BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS last_error TEXT;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS stuck_since TIMESTAMPTZ;
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS retry_count INT NOT NULL DEFAULT 0;
+
+-- 1NF child table for serials attached to a stock transfer (replaces transfers.dispatched_serials JSONB array)
+CREATE TABLE IF NOT EXISTS transfer_serials (
+    transfer_id   VARCHAR(30) NOT NULL REFERENCES transfers (transfer_id) ON DELETE CASCADE,
+    serial_number VARCHAR(60) NOT NULL,
+    sku           VARCHAR(40) NOT NULL DEFAULT '',
+    purchase_id   VARCHAR(30),
+    PRIMARY KEY (transfer_id, serial_number)
+);
+CREATE INDEX IF NOT EXISTS idx_transfer_serials_sn ON transfer_serials (serial_number);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'transfers' AND column_name = 'dispatched_serials'
+    ) THEN
+        INSERT INTO transfer_serials (transfer_id, serial_number, sku, purchase_id)
+        SELECT
+            t.transfer_id,
+            BTRIM(COALESCE(elem->>'serial_number', elem #>> '{}', '')),
+            COALESCE(NULLIF(BTRIM(elem->>'sku'), ''), t.sku),
+            NULLIF(BTRIM(COALESCE(elem->>'purchase_id', '')), '')
+        FROM transfers t,
+             LATERAL jsonb_array_elements(COALESCE(t.dispatched_serials, '[]'::jsonb)) AS elem
+        WHERE BTRIM(COALESCE(elem->>'serial_number', elem #>> '{}', '')) <> ''
+        ON CONFLICT (transfer_id, serial_number) DO NOTHING;
+
+        ALTER TABLE transfers DROP COLUMN dispatched_serials;
+    END IF;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_client_req_id
     ON transfers (client_request_id)
     WHERE client_request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_transfers_status_updated
     ON transfers (status, updated_at DESC);
+
+-- Global chain-wide uniqueness registries for sharded staff_id and serial_number
+CREATE TABLE IF NOT EXISTS staff_registry (
+    staff_id   VARCHAR(20) PRIMARY KEY,
+    branch_id  INT NOT NULL REFERENCES branches (branch_id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_staff_registry_branch ON staff_registry (branch_id);
+
+CREATE TABLE IF NOT EXISTS serial_registry (
+    serial_number VARCHAR(60) PRIMARY KEY,
+    branch_id     INT NOT NULL REFERENCES branches (branch_id),
+    sku           VARCHAR(40) NOT NULL,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_serial_registry_branch_sku ON serial_registry (branch_id, sku);
+
+-- Durable compensation/restock journal for website multi-branch orders (resumes automatically after API crash)
+CREATE TABLE IF NOT EXISTS order_restock_journal (
+    journal_id    BIGSERIAL PRIMARY KEY,
+    order_id      VARCHAR(30) NOT NULL,
+    branch_id     INT NOT NULL,
+    sku           VARCHAR(40) NOT NULL,
+    qty           INT NOT NULL CHECK (qty > 0),
+    reason        VARCHAR(40) NOT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'DONE', 'FAILED')),
+    attempts      INT NOT NULL DEFAULT 0,
+    last_error    TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    processed_at  TIMESTAMPTZ,
+    UNIQUE (order_id, branch_id, sku, reason)
+);
+CREATE INDEX IF NOT EXISTS idx_order_restock_journal_status
+    ON order_restock_journal (status, journal_id);
 
 CREATE TABLE IF NOT EXISTS cluster_meta (
     meta_key   TEXT PRIMARY KEY,
@@ -544,19 +622,71 @@ CREATE TABLE IF NOT EXISTS branch_transfer_ops (
     op_type        VARCHAR(20) NOT NULL CHECK (op_type IN ('DISPATCH', 'RECEIVE', 'CANCEL_REFUND', 'DETACH_SERIALS')),
     sku            VARCHAR(40) NOT NULL,
     qty            INT NOT NULL CHECK (qty > 0),
-    serials_json   JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (branch_id, transfer_id, op_type)
 );
 
+-- 1NF child table for serials in branch_transfer_ops (replaces branch_transfer_ops.serials_json)
+CREATE TABLE IF NOT EXISTS branch_transfer_op_serials (
+    branch_id      INT NOT NULL CHECK (branch_id = {branch_id}),
+    transfer_id    VARCHAR(30) NOT NULL,
+    op_type        VARCHAR(20) NOT NULL,
+    serial_number  VARCHAR(60) NOT NULL,
+    sku            VARCHAR(40) NOT NULL DEFAULT '',
+    purchase_id    VARCHAR(30),
+    PRIMARY KEY (branch_id, transfer_id, op_type, serial_number),
+    FOREIGN KEY (branch_id, transfer_id, op_type)
+        REFERENCES branch_transfer_ops (branch_id, transfer_id, op_type)
+        ON DELETE CASCADE
+);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'branch_transfer_ops' AND column_name = 'serials_json'
+    ) THEN
+        INSERT INTO branch_transfer_op_serials (branch_id, transfer_id, op_type, serial_number, sku, purchase_id)
+        SELECT
+            op.branch_id,
+            op.transfer_id,
+            op.op_type,
+            BTRIM(COALESCE(elem->>'serial_number', elem #>> '{{}}', '')),
+            COALESCE(NULLIF(BTRIM(elem->>'sku'), ''), op.sku),
+            NULLIF(BTRIM(COALESCE(elem->>'purchase_id', '')), '')
+        FROM branch_transfer_ops op,
+             LATERAL jsonb_array_elements(COALESCE(op.serials_json, '[]'::jsonb)) AS elem
+        WHERE BTRIM(COALESCE(elem->>'serial_number', elem #>> '{{}}', '')) <> ''
+        ON CONFLICT (branch_id, transfer_id, op_type, serial_number) DO NOTHING;
+
+        ALTER TABLE branch_transfer_ops DROP COLUMN serials_json;
+    END IF;
+END $$;
+
+-- Branch-local staff credential cache (only this branch's staff) for Local Autonomy login when pg-hq is offline
+CREATE TABLE IF NOT EXISTS branch_staff_accounts (
+    branch_id     INT NOT NULL CHECK (branch_id = {branch_id}),
+    staff_id      VARCHAR(20) NOT NULL,
+    email         TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, staff_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_branch_staff_accounts_email
+    ON branch_staff_accounts (LOWER(email));
+
+-- Drop redundant index on order_build_photos: already covered by PRIMARY KEY (branch_id, order_id, photo_seq)
+DROP INDEX IF EXISTS idx_shard_order_build_photos_order;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shard_staff_id ON staff (staff_id);
 CREATE INDEX IF NOT EXISTS idx_shard_orders_status ON orders (branch_id, status);
 CREATE INDEX IF NOT EXISTS idx_shard_orders_customer ON orders (customer_id, customer_revision);
-CREATE INDEX IF NOT EXISTS idx_shard_order_build_photos_order ON order_build_photos (branch_id, order_id, photo_seq);
 CREATE INDEX IF NOT EXISTS idx_shard_inv_qty ON branch_inventory (branch_id, qty);
 CREATE INDEX IF NOT EXISTS idx_shard_po_items_sku ON purchase_order_items (branch_id, sku);
 CREATE INDEX IF NOT EXISTS idx_shard_serials_sku ON serials (sku, status);
+CREATE INDEX IF NOT EXISTS idx_shard_serials_upper_sn ON serials (UPPER(serial_number));
 CREATE INDEX IF NOT EXISTS idx_shard_serials_order ON serials (branch_id, order_id) WHERE order_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_shard_warranties_sn ON warranties (serial_number);
+CREATE INDEX IF NOT EXISTS idx_shard_warranties_upper_sn ON warranties (UPPER(serial_number));
 CREATE INDEX IF NOT EXISTS idx_shard_warranty_history_status ON warranty_history (branch_id, status);
 CREATE INDEX IF NOT EXISTS idx_branch_hq_outbox_status ON branch_hq_outbox (status, event_id);
 CREATE INDEX IF NOT EXISTS idx_branch_transfer_ops_tid ON branch_transfer_ops (transfer_id);
@@ -750,8 +880,13 @@ def grant_hq_app_privileges(conn) -> None:
             "customers": "SELECT, INSERT, UPDATE, DELETE",
             "customer_history": "SELECT, INSERT",
             "products": "SELECT, INSERT, UPDATE",
+            "product_media_blobs": "SELECT, INSERT, UPDATE, DELETE",
             "rbac_perms": "SELECT, UPDATE",
             "transfers": "SELECT, INSERT, UPDATE",
+            "transfer_serials": "SELECT, INSERT, UPDATE, DELETE",
+            "staff_registry": "SELECT, INSERT, UPDATE, DELETE",
+            "serial_registry": "SELECT, INSERT, UPDATE, DELETE",
+            "order_restock_journal": "SELECT, INSERT, UPDATE",
             "staff_accounts": "SELECT, INSERT, UPDATE",
             "media_registry": "SELECT, INSERT, UPDATE, DELETE",
             "media_links": "SELECT, INSERT, UPDATE, DELETE",
@@ -834,10 +969,12 @@ def grant_shard_app_privileges(conn) -> None:
             "customers": "SELECT",
             "customer_history": "SELECT",
             "products": "SELECT",
+            "product_media_blobs": "SELECT",
             "rbac_perms": "SELECT",
             # Branch-local operational tables
             "branch_inventory": "SELECT, INSERT, UPDATE, DELETE",
             "staff": "SELECT, INSERT, UPDATE, DELETE",
+            "branch_staff_accounts": "SELECT, INSERT, UPDATE, DELETE",
             "orders": "SELECT, INSERT, UPDATE",
             "order_items": "SELECT, INSERT, UPDATE",
             "order_build_photos": "SELECT, INSERT, DELETE",
@@ -848,6 +985,7 @@ def grant_shard_app_privileges(conn) -> None:
             "warranty_history": "SELECT, INSERT",
             "branch_hq_outbox": "SELECT, INSERT, UPDATE",
             "branch_transfer_ops": "SELECT, INSERT, UPDATE",
+            "branch_transfer_op_serials": "SELECT, INSERT, UPDATE, DELETE",
             "shard_audit_logs": "SELECT, INSERT",
         }
         for tbl, privs in table_grants.items():
@@ -2632,6 +2770,67 @@ def get_bootstrapped_nodes():
     return set(_bootstrapped_nodes)
 
 
+def _sync_shard_registries_and_accounts(cn_conn, hq_conn, branch_id: int) -> None:
+    """
+    Populate HQ chain-wide uniqueness registries (`staff_registry`, `serial_registry`)
+    from this branch shard and mirror ONLY this branch's staff credential hashes into
+    shard-local `branch_staff_accounts` so branch staff can still sign in when pg-hq is offline.
+    """
+    with cn_conn.cursor() as cur:
+        cur.execute("SELECT staff_id FROM staff WHERE branch_id = %s", (branch_id,))
+        staff_ids = [r[0] for r in cur.fetchall() if r and r[0]]
+        cur.execute("SELECT serial_number, sku FROM serials WHERE branch_id = %s", (branch_id,))
+        serial_rows = [(r[0], r[1]) for r in cur.fetchall() if r and r[0]]
+
+    for sid in staff_ids:
+        execute(
+            hq_conn,
+            """
+            INSERT INTO staff_registry (staff_id, branch_id, updated_at)
+            VALUES (%s, %s, NOW())
+            ON CONFLICT (staff_id) DO UPDATE SET branch_id = EXCLUDED.branch_id, updated_at = NOW()
+            """,
+            (sid, branch_id),
+        )
+
+    for sn, sku in serial_rows:
+        execute(
+            hq_conn,
+            """
+            INSERT INTO serial_registry (serial_number, branch_id, sku, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (serial_number) DO UPDATE
+            SET branch_id = EXCLUDED.branch_id, sku = EXCLUDED.sku, updated_at = NOW()
+            """,
+            (sn, branch_id, sku or ""),
+        )
+
+    if staff_ids:
+        with hq_conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT staff_id, email, password_hash
+                FROM staff_accounts
+                WHERE staff_id = ANY(%s)
+                """,
+                (staff_ids,),
+            )
+            acc_rows = cur.fetchall()
+        for sid, email, pw_hash in acc_rows:
+            if not sid or not email or not pw_hash:
+                continue
+            execute(
+                cn_conn,
+                """
+                INSERT INTO branch_staff_accounts (branch_id, staff_id, email, password_hash, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (branch_id, staff_id) DO UPDATE
+                SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash, updated_at = NOW()
+                """,
+                (branch_id, sid, str(email).strip().lower(), pw_hash),
+            )
+
+
 def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
     global _bootstrapped_nodes
     if force_reseed:
@@ -2647,6 +2846,11 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
             execute(hq, GLOBAL_TABLES_SQL)
             execute(hq, HQ_COORDINATOR_SQL)
             execute(hq, HQ_ROUTINES_SQL)
+            try:
+                execute(hq, sql.SQL("ALTER DATABASE {} SET enable_partitionwise_aggregate = on").format(sql.Identifier(PG_DB)))
+                execute(hq, sql.SQL("ALTER DATABASE {} SET enable_partitionwise_join = on").format(sql.Identifier(PG_DB)))
+            except Exception:
+                pass
             ensure_app_role(hq)
             seed_global_hq(hq, force=force_reseed)
             migrate_media_links_hq(hq)
@@ -2665,6 +2869,7 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                         customers (customer_id, name, phone, email, province, address, tier, current_revision, created_at),
                         customer_history,
                         products,
+                        product_media_blobs,
                         rbac_perms;
                     """,
                 )
@@ -2683,10 +2888,18 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                     WHERE pubname = 'pub_global_catalog' AND tablename = 'customer_history'
                     """,
                 )
+                pub_pmb = fetch_one(
+                    hq,
+                    """
+                    SELECT 1 AS ok FROM pg_publication_tables
+                    WHERE pubname = 'pub_global_catalog' AND tablename = 'product_media_blobs'
+                    """,
+                )
                 attnames = list(pub_cust["attnames"]) if (pub_cust and pub_cust.get("attnames")) else []
                 if (
                     not pub_cust
                     or not pub_ch
+                    or not pub_pmb
                     or "password_hash" in attnames
                     or "current_revision" not in attnames
                     or not attnames
@@ -2700,6 +2913,7 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                             customers (customer_id, name, phone, email, province, address, tier, current_revision, created_at),
                             customer_history,
                             products,
+                            product_media_blobs,
                             rbac_perms;
                         """,
                     )
@@ -2725,11 +2939,20 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                 seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
                 grant_shard_app_privileges(cn)
                 if "pg-hq" in online:
-                    try:
-                        with connect_hq_admin() as hq_hist:
-                            _sync_shard_warranty_history_to_hq(cn, hq_hist, node.branch_id)
-                    except Exception:
-                        pass
+                    import logging as _logging
+                    for _step in (_sync_shard_registries_and_accounts, _sync_shard_warranty_history_to_hq):
+                        try:
+                            with connect_hq_admin() as hq_hist:
+                                _step(cn, hq_hist, node.branch_id)
+                            cn.commit()
+                        except Exception as exc:
+                            try:
+                                cn.rollback()
+                            except Exception:
+                                pass
+                            _logging.getLogger(__name__).warning(
+                                "%s failed for branch %s: %s", _step.__name__, node.branch_id, exc
+                            )
 
             if "pg-hq" in online:
                 # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
@@ -2766,7 +2989,7 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                                 )
                             except Exception:
                                 pass
-                        # Refresh publication metadata; copy_data=true only when customer_history is newly added to the subscription
+                        # Refresh publication metadata; copy_data=true only when customer_history or product_media_blobs is newly added
                         try:
                             has_ch_rel = fetch_one(
                                 cn_auto,
@@ -2779,7 +3002,18 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                                   AND c.relname = 'customer_history'
                                 """,
                             )
-                            copy_flag = "false" if has_ch_rel else "true"
+                            has_pmb_rel = fetch_one(
+                                cn_auto,
+                                """
+                                SELECT 1 AS ok
+                                FROM pg_subscription s
+                                JOIN pg_subscription_rel sr ON sr.srsubid = s.oid
+                                JOIN pg_class c ON c.oid = sr.srrelid
+                                WHERE s.subname = 'sub_global_catalog'
+                                  AND c.relname = 'product_media_blobs'
+                                """,
+                            )
+                            copy_flag = "false" if (has_ch_rel and has_pmb_rel) else "true"
                             execute(
                                 cn_auto,
                                 f"ALTER SUBSCRIPTION sub_global_catalog REFRESH PUBLICATION WITH (copy_data = {copy_flag});",
