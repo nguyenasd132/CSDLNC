@@ -1,4 +1,5 @@
 import calendar
+from contextlib import contextmanager
 from datetime import date, datetime
 import hashlib
 import json
@@ -8,6 +9,7 @@ import time
 from typing import Optional, Tuple
 import psycopg2
 from psycopg2 import sql
+from psycopg2.extras import Json, execute_values
 from backend.config import (
     BRANCH_NODES,
     CODE_TO_BRANCH_ID,
@@ -21,7 +23,7 @@ from backend.config import (
     get_hq_admin_dsn,
     get_hq_replication_target,
 )
-from backend.db import connect_hq_admin, connect_branch_admin, execute, fetch_all, fetch_one
+from backend.db import connect_branch_admin, connect_hq_admin, execute, fetch_all, fetch_one
 from backend import seed_data
 
 
@@ -109,7 +111,33 @@ def derive_serial_warranty_dates(
         return None, None
     return sold_date, compute_warranty_end(sold_date, warranty_months)
 
-GLOBAL_TABLES_SQL = """
+# Biểu thức chuẩn hóa số điện thoại dùng chung cho chỉ mục và câu truy vấn (phải khớp từng ký tự
+# thì PostgreSQL mới dùng được chỉ mục biểu thức).
+PHONE_NORM_SQL = r"regexp_replace(phone, '\D', '', 'g')"
+PHONE_NORM_VALID_SQL = f"{PHONE_NORM_SQL} <> ''"
+
+COMMON_FUNCTIONS_SQL = r"""
+-- Đổi nhãn ngày 'dd/mm/yyyy ...' hoặc 'yyyy-mm-dd ...' sang kiểu DATE; ngày không hợp lệ trả về NULL.
+CREATE OR REPLACE FUNCTION fn_ngay_vn(p_label TEXT) RETURNS DATE AS $$
+DECLARE
+    m TEXT[];
+BEGIN
+    m := regexp_match(COALESCE(p_label, ''), '(\d{1,2})/(\d{1,2})/(\d{4})');
+    IF m IS NOT NULL THEN
+        RETURN make_date(m[3]::INT, m[2]::INT, m[1]::INT);
+    END IF;
+    m := regexp_match(COALESCE(p_label, ''), '(\d{4})-(\d{1,2})-(\d{1,2})');
+    IF m IS NOT NULL THEN
+        RETURN make_date(m[1]::INT, m[2]::INT, m[3]::INT);
+    END IF;
+    RETURN NULL;
+EXCEPTION WHEN datetime_field_overflow THEN
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE;
+"""
+
+GLOBAL_TABLES_SQL = COMMON_FUNCTIONS_SQL + """
 CREATE TABLE IF NOT EXISTS branches (
     branch_id   INT PRIMARY KEY,
     branch_code VARCHAR(15) NOT NULL UNIQUE,
@@ -200,13 +228,41 @@ CREATE TABLE IF NOT EXISTS product_media_blobs (
 CREATE INDEX IF NOT EXISTS idx_products_specs_gin ON products USING gin (specifications jsonb_path_ops);
 CREATE INDEX IF NOT EXISTS idx_products_cat_price ON products (category, price);
 CREATE INDEX IF NOT EXISTS idx_products_fts_gin ON products USING gin (to_tsvector('simple', coalesce(name, '') || ' ' || coalesce(brand, '') || ' ' || coalesce(category, '')));
-CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (phone);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_phone_digits
-    ON customers ((regexp_replace(phone, '\\D', '', 'g')))
-    WHERE regexp_replace(phone, '\\D', '', 'g') <> '';
-CREATE UNIQUE INDEX IF NOT EXISTS uq_suppliers_tax_code
-    ON suppliers ((BTRIM(tax_code)))
-    WHERE BTRIM(tax_code) <> '';
+-- Khóa duy nhất theo số điện thoại và mã số thuế. Nếu dữ liệu cũ còn dòng trùng thì chỉ cảnh báo, tạo chỉ mục
+-- thường để tra cứu, và thử lại ở lần khởi động sau (gộp khách trùng: python -m backend.maintenance khach-trung --gop).
+DO $$
+BEGIN
+    BEGIN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_phone_digits
+            ON customers ((regexp_replace(phone, '\\D', '', 'g')))
+            WHERE regexp_replace(phone, '\\D', '', 'g') <> '';
+        DROP INDEX IF EXISTS idx_customers_phone_digits;
+    EXCEPTION WHEN unique_violation THEN
+        RAISE WARNING 'customers: con so dien thoai trung, chua tao uq_customers_phone_digits';
+        CREATE INDEX IF NOT EXISTS idx_customers_phone_digits
+            ON customers ((regexp_replace(phone, '\\D', '', 'g')))
+            WHERE regexp_replace(phone, '\\D', '', 'g') <> '';
+    END;
+    BEGIN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_suppliers_tax_code
+            ON suppliers ((BTRIM(tax_code)))
+            WHERE BTRIM(tax_code) <> '';
+    EXCEPTION WHEN unique_violation THEN
+        RAISE WARNING 'suppliers: con ma so thue trung, chua tao uq_suppliers_tax_code';
+    END;
+END $$;
+DROP INDEX IF EXISTS idx_customers_phone;
+
+-- Phiên đăng nhập (chỉ lưu mã băm của token). Phiên quầy nằm ở nút chi nhánh, phiên quản trị và
+-- khách hàng nằm ở trụ sở, nên API khởi động lại không làm mất phiên.
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash VARCHAR(64) PRIMARY KEY,
+    kind       VARCHAR(20) NOT NULL CHECK (kind IN ('pos', 'admin', 'customer')),
+    payload    JSONB NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions (expires_at);
 """
 
 HQ_COORDINATOR_SQL = """
@@ -411,6 +467,9 @@ CREATE TABLE IF NOT EXISTS hq_warranties (
     status        TEXT,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE hq_warranties ADD COLUMN IF NOT EXISTS sold_on DATE GENERATED ALWAYS AS (fn_ngay_vn(sold_date)) STORED;
+ALTER TABLE hq_warranties ADD COLUMN IF NOT EXISTS warranty_end_on DATE GENERATED ALWAYS AS (fn_ngay_vn(warranty_end)) STORED;
+ALTER TABLE hq_warranties ADD COLUMN IF NOT EXISTS received_on DATE GENERATED ALWAYS AS (fn_ngay_vn(received_date)) STORED;
 CREATE INDEX IF NOT EXISTS idx_hq_warranties_serial ON hq_warranties (UPPER(serial_number));
 CREATE INDEX IF NOT EXISTS idx_hq_warranties_customer ON hq_warranties (customer_id);
 CREATE INDEX IF NOT EXISTS idx_hq_warranties_branch ON hq_warranties (branch_id);
@@ -678,15 +737,51 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_branch_staff_accounts_email
 DROP INDEX IF EXISTS idx_shard_order_build_photos_order;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_shard_staff_id ON staff (staff_id);
+
+-- Cột kiểu DATE sinh từ nhãn ngày hiển thị, dùng để lọc và sắp xếp theo thời gian
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS ordered_on DATE GENERATED ALWAYS AS (fn_ngay_vn(order_date_label)) STORED;
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ordered_on DATE GENERATED ALWAYS AS (fn_ngay_vn(po_date_label)) STORED;
+ALTER TABLE warranties ADD COLUMN IF NOT EXISTS received_on DATE GENERATED ALWAYS AS (fn_ngay_vn(received_date)) STORED;
+
+-- Nhật ký đơn website lấy hàng ở nhiều chi nhánh.
+-- web_order_sagas nằm ở chi nhánh chính của đơn, web_order_holds nằm ở từng chi nhánh đã trừ kho.
+-- Nhờ hai bảng này, API tắt giữa chừng thì lần chạy sau vẫn biết phải trả kho hay đã xong.
+CREATE TABLE IF NOT EXISTS web_order_sagas (
+    branch_id  INT NOT NULL CHECK (branch_id = {branch_id}),
+    order_id   VARCHAR(30) NOT NULL,
+    state      VARCHAR(20) NOT NULL CHECK (state IN ('OPEN', 'COMMITTED', 'ABORTED', 'CANCELLED')),
+    settled    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, order_id)
+);
+CREATE INDEX IF NOT EXISTS idx_web_order_sagas_open ON web_order_sagas (updated_at) WHERE NOT settled;
+
+CREATE TABLE IF NOT EXISTS web_order_holds (
+    branch_id  INT NOT NULL CHECK (branch_id = {branch_id}),
+    order_id   VARCHAR(30) NOT NULL,
+    sku        VARCHAR(40) NOT NULL,
+    qty        INT NOT NULL CHECK (qty > 0),
+    released   BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (branch_id, order_id, sku)
+);
+
 CREATE INDEX IF NOT EXISTS idx_shard_orders_status ON orders (branch_id, status);
 CREATE INDEX IF NOT EXISTS idx_shard_orders_customer ON orders (customer_id, customer_revision);
+-- Tra đơn của khách vãng lai theo số điện thoại
+CREATE INDEX IF NOT EXISTS idx_shard_orders_guest_phone
+    ON orders ((regexp_replace(order_metadata->>'guestPhone', '\\D', '', 'g')))
+    WHERE order_metadata ? 'guestPhone';
 CREATE INDEX IF NOT EXISTS idx_shard_inv_qty ON branch_inventory (branch_id, qty);
 CREATE INDEX IF NOT EXISTS idx_shard_po_items_sku ON purchase_order_items (branch_id, sku);
 CREATE INDEX IF NOT EXISTS idx_shard_serials_sku ON serials (sku, status);
 CREATE INDEX IF NOT EXISTS idx_shard_serials_upper_sn ON serials (UPPER(serial_number));
 CREATE INDEX IF NOT EXISTS idx_shard_serials_order ON serials (branch_id, order_id) WHERE order_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_shard_warranties_sn ON warranties (serial_number);
+DROP INDEX IF EXISTS idx_shard_warranties_sn; -- mọi truy vấn đều so sánh UPPER(serial_number)
 CREATE INDEX IF NOT EXISTS idx_shard_warranties_upper_sn ON warranties (UPPER(serial_number));
+CREATE INDEX IF NOT EXISTS idx_shard_warranties_customer ON warranties (customer_id);
 CREATE INDEX IF NOT EXISTS idx_shard_warranty_history_status ON warranty_history (branch_id, status);
 CREATE INDEX IF NOT EXISTS idx_branch_hq_outbox_status ON branch_hq_outbox (status, event_id);
 CREATE INDEX IF NOT EXISTS idx_branch_transfer_ops_tid ON branch_transfer_ops (transfer_id);
@@ -887,6 +982,7 @@ def grant_hq_app_privileges(conn) -> None:
             "staff_registry": "SELECT, INSERT, UPDATE, DELETE",
             "serial_registry": "SELECT, INSERT, UPDATE, DELETE",
             "order_restock_journal": "SELECT, INSERT, UPDATE",
+            "auth_sessions": "SELECT, INSERT, UPDATE, DELETE",
             "staff_accounts": "SELECT, INSERT, UPDATE",
             "media_registry": "SELECT, INSERT, UPDATE, DELETE",
             "media_links": "SELECT, INSERT, UPDATE, DELETE",
@@ -986,6 +1082,9 @@ def grant_shard_app_privileges(conn) -> None:
             "branch_hq_outbox": "SELECT, INSERT, UPDATE",
             "branch_transfer_ops": "SELECT, INSERT, UPDATE",
             "branch_transfer_op_serials": "SELECT, INSERT, UPDATE, DELETE",
+            "web_order_sagas": "SELECT, INSERT, UPDATE",
+            "web_order_holds": "SELECT, INSERT, UPDATE",
+            "auth_sessions": "SELECT, INSERT, UPDATE, DELETE",
             "shard_audit_logs": "SELECT, INSERT",
         }
         for tbl, privs in table_grants.items():
@@ -1030,7 +1129,7 @@ def seed_demo_pos_accounts(conn, force: bool = False):
             """
             INSERT INTO staff_accounts (staff_id, email, password_hash, updated_at)
             VALUES (%s, %s, %s, NOW())
-            ON CONFLICT (staff_id) DO NOTHING
+            ON CONFLICT DO NOTHING
             """,
             (staff_id, email, pw_hash),
         )
@@ -1586,6 +1685,133 @@ def migrate_media_links_hq(conn) -> dict:
     }
 
 
+def ensure_unique_index(conn, table: str, index_name: str, expr: str, where: str = "") -> bool:
+    """
+    Tạo chỉ mục duy nhất nếu dữ liệu hiện có không trùng. Nếu còn dòng trùng thì giữ nguyên dữ liệu,
+    in cảnh báo và thử lại ở lần khởi động sau (gộp khách trùng: python -m backend.maintenance).
+    """
+    if fetch_one(conn, "SELECT 1 AS ok FROM pg_indexes WHERE indexname = %s", (index_name,)):
+        return True
+    where_sql = f"WHERE {where}" if where else ""
+    dup = fetch_one(
+        conn,
+        f"SELECT COUNT(*) AS c FROM (SELECT 1 FROM {table} {where_sql} GROUP BY {expr} HAVING COUNT(*) > 1) d",
+    )
+    dup_groups = int((dup or {}).get("c") or 0)
+    if dup_groups:
+        print(f"[TechToYou Bootstrap] Chưa tạo được {index_name}: bảng {table} còn {dup_groups} nhóm giá trị trùng.")
+        return False
+    execute(conn, f"CREATE UNIQUE INDEX {index_name} ON {table} ({expr}) {where_sql}")
+    return True
+
+
+def ensure_hq_unique_constraints(conn) -> dict:
+    """Ràng buộc duy nhất trên toàn chuỗi, đặt tại bảng gốc ở trụ sở."""
+    return {
+        "customerPhone": ensure_unique_index(
+            conn, "customers", "uq_customers_phone_digits", PHONE_NORM_SQL, PHONE_NORM_VALID_SQL
+        ),
+        "supplierTax": ensure_unique_index(
+            conn, "suppliers", "uq_suppliers_tax_code", "(BTRIM(tax_code))", "BTRIM(tax_code) <> ''"
+        ),
+        "staffAccountEmail": ensure_unique_index(
+            conn, "staff_accounts", "uq_staff_accounts_email", "LOWER(email)", "email <> ''"
+        ),
+        "serial": ensure_unique_index(conn, "serial_registry", "uq_serial_registry_upper", "UPPER(serial_number)"),
+    }
+
+
+def _subscription_conninfo() -> str:
+    hq_repl_host, hq_repl_port = get_hq_replication_target()
+    return f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} user={PG_ADMIN_USER} password={PG_ADMIN_PASS}"
+
+
+def recover_lost_subscriptions() -> int:
+    """Kiểm tra mọi chi nhánh, gọi định kỳ từ luồng nền. Chi nhánh đang mất liên lạc thì bỏ qua, lần sau làm tiếp."""
+    fixed = 0
+    for node in BRANCH_NODES:
+        try:
+            fixed += recover_lost_subscription(node, _subscription_conninfo())
+        except psycopg2.Error as exc:
+            print(f"[TechToYou] Chưa chép lại được danh mục cho {node.service}: {exc}")
+    return fixed
+
+
+def recover_lost_subscription(node, sub_conninfo: str) -> bool:
+    """
+    max_slot_wal_keep_size giới hạn dung lượng WAL trụ sở giữ cho mỗi chi nhánh. Chi nhánh ngừng quá lâu
+    thì slot bị hủy; hàm này tạo lại đăng ký và chép lại danh mục. Danh mục cũ chỉ bị thay sau khi
+    slot mới đã sẵn sàng, trong cùng một giao dịch, nên việc bán hàng không bị ngắt.
+    """
+    slot = f"slot_cn{node.branch_id}_global"
+    with connect_hq_admin() as hq:
+        # Khóa tới hết hàm: backend trụ sở và backend chi nhánh không cùng sửa một slot
+        if not fetch_one(hq, "SELECT pg_try_advisory_xact_lock(hashtext(%s)) AS ok", (slot,))["ok"]:
+            return False
+        return _recover_lost_subscription_locked(hq, node, slot, sub_conninfo)
+
+
+def _recover_lost_subscription_locked(lock_conn, node, slot: str, sub_conninfo: str) -> bool:
+    st = fetch_one(lock_conn, "SELECT wal_status FROM pg_replication_slots WHERE slot_name = %s", (slot,))
+    with connect_branch_admin(node.branch_id) as cn:
+        has_sub = fetch_one(cn, "SELECT 1 AS ok FROM pg_subscription WHERE subname = 'sub_global_catalog'")
+        has_data = bool(
+            fetch_one(cn, "SELECT to_regclass('public.products') IS NOT NULL AS ok")["ok"]
+            and fetch_one(cn, "SELECT 1 AS ok FROM products LIMIT 1")
+        )
+    lost = bool(st and st.get("wal_status") == "lost")
+    # Đã có danh mục mà không còn đăng ký: lần chép lại trước bị ngắt giữa chừng
+    interrupted = not has_sub and has_data
+    if not lost and not interrupted:
+        return False
+    print(f"[TechToYou Bootstrap] {slot} đã bị hủy do quá hạn mức WAL, đang chép lại danh mục cho {node.service}.")
+    if has_sub:
+        with connect_branch_admin(node.branch_id, autocommit=True) as cn:
+            execute(cn, "ALTER SUBSCRIPTION sub_global_catalog DISABLE")
+            execute(cn, "ALTER SUBSCRIPTION sub_global_catalog SET (slot_name = NONE)")
+            execute(cn, "DROP SUBSCRIPTION sub_global_catalog")
+    with connect_hq_admin(autocommit=True) as hq:
+        execute(
+            hq,
+            "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = %s AND NOT active",
+            (slot,),
+        )
+    copy_columns = {
+        "branches": "*",
+        "suppliers": "*",
+        "customers": "customer_id, name, phone, email, province, address, tier, current_revision, created_at",
+        "customer_history": "*",
+        "products": "*",
+        "product_media_blobs": "*",
+        "rbac_perms": "*",
+    }
+    with connect_hq_admin() as hq, connect_branch_admin(node.branch_id) as cn:
+        with hq.cursor() as hcur, cn.cursor() as ccur:
+            # Khóa ghi danh mục trong lúc tạo slot và chép, nên không thay đổi nào bị sót hoặc phát lại hai lần
+            hcur.execute(f"LOCK TABLE {', '.join(copy_columns)} IN SHARE MODE")
+            with connect_hq_admin(autocommit=True) as hq_slot:
+                execute(hq_slot, "SELECT pg_create_logical_replication_slot(%s, 'pgoutput')", (slot,))
+            for tbl, cols in copy_columns.items():
+                hcur.execute(f"SELECT {cols} FROM {tbl}")
+                names = [d[0] for d in hcur.description]
+                rows = [
+                    tuple(Json(v) if isinstance(v, (dict, list)) else v for v in r) for r in hcur.fetchall()
+                ]
+                ccur.execute(f"DELETE FROM {tbl}")
+                if rows:
+                    execute_values(ccur, f"INSERT INTO {tbl} ({', '.join(names)}) VALUES %s", rows, page_size=500)
+    with connect_branch_admin(node.branch_id, autocommit=True) as cn:
+        execute(
+            cn,
+            f"""
+            CREATE SUBSCRIPTION sub_global_catalog CONNECTION '{sub_conninfo}'
+            PUBLICATION pub_global_catalog
+            WITH (slot_name = '{slot}', create_slot = false, enabled = true, copy_data = false)
+            """,
+        )
+    return True
+
+
 def migrate_purchase_order_items_shard(conn, branch_id: int) -> dict:
     """
     Idempotently migrate legacy `purchase_orders.items` (JSONB) into normalized
@@ -2138,19 +2364,48 @@ def _seed_shard_order_build_photos(conn, branch_id: int, code_id: str) -> None:
             )
 
 
+def _seed_staff_row(conn, branch_id: int, st: dict) -> None:
+    execute(
+        conn,
+        """
+        INSERT INTO staff (branch_id, staff_id, name, email, role_title, rbac_role, shift, performance)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (branch_id, staff_id) DO UPDATE SET
+          name = EXCLUDED.name, role_title = EXCLUDED.role_title, rbac_role = EXCLUDED.rbac_role
+        """,
+        (branch_id, st["id"], st["name"], st.get("email"), st["role"], st["rbacRole"], st["shift"], st["performance"]),
+    )
+
+
+def _ensure_branch_seller(conn, branch_id: int, code_id: str) -> None:
+    """
+    Kỹ thuật viên không còn bán hàng tại quầy. Chi nhánh có dữ liệu từ bản cũ mà chưa có nhân viên bán hàng nào
+    thì thêm nhân viên bán hàng mẫu, để quầy vẫn có người đăng nhập bán được.
+    """
+    if fetch_one(conn, "SELECT 1 AS ok FROM staff WHERE branch_id = %s AND rbac_role = 'sales' LIMIT 1", (branch_id,)):
+        return
+    accounts = {a["staffId"] for a in seed_data.DEMO_POS_STAFF_ACCOUNTS}
+    for st in seed_data.STAFF:
+        if st["branch"] == code_id and st["rbacRole"] == "sales" and st["id"] in accounts:
+            _seed_staff_row(conn, branch_id, st)
+            return
+
+
 def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
     has_inv = fetch_one(conn, "SELECT 1 AS ok FROM branch_inventory LIMIT 1")
     sentinel_order = "DH-2611-085" if code_id == "HCM01" else "DH-2611-086"
     has_v2 = fetch_one(conn, "SELECT 1 AS ok FROM orders WHERE order_id = %s LIMIT 1", (sentinel_order,))
     sentinel_warranty_order = "DH-2603-001" if code_id == "HCM01" else "DH-2608-002"
     has_v3 = fetch_one(conn, "SELECT 1 AS ok FROM orders WHERE order_id = %s LIMIT 1", (sentinel_warranty_order,))
+    if has_inv and not force:
+        _ensure_branch_seller(conn, branch_id, code_id)
     if has_inv and has_v2 and has_v3 and not force:
         _seed_shard_order_build_photos(conn, branch_id, code_id)
         _seed_shard_warranty_history(conn, branch_id, code_id)
         return
 
     if force:
-        execute(conn, "TRUNCATE TABLE branch_transfer_op_serials, branch_transfer_ops, branch_hq_outbox, warranty_history, warranties, serials, purchase_order_items, purchase_orders, order_build_photos, order_items, orders, staff, branch_inventory")
+        execute(conn, "TRUNCATE TABLE web_order_sagas, web_order_holds, branch_transfer_op_serials, branch_transfer_ops, branch_hq_outbox, warranty_history, warranties, serials, purchase_order_items, purchase_orders, order_build_photos, order_items, orders, staff, branch_inventory")
 
     if not has_inv or force:
         for sku, row in seed_data.INVENTORY.items():
@@ -2163,16 +2418,7 @@ def seed_branch_shard(conn, branch_id: int, code_id: str, force: bool = False):
 
         for st in seed_data.STAFF:
             if st["branch"] == code_id:
-                execute(
-                    conn,
-                    """
-                    INSERT INTO staff (branch_id, staff_id, name, email, role_title, rbac_role, shift, performance)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (branch_id, staff_id) DO UPDATE SET
-                      name = EXCLUDED.name, role_title = EXCLUDED.role_title, rbac_role = EXCLUDED.rbac_role
-                    """,
-                    (branch_id, st["id"], st["name"], st.get("email"), st["role"], st["rbacRole"], st["shift"], st["performance"]),
-                )
+                _seed_staff_row(conn, branch_id, st)
 
     for o in seed_data.ORDERS:
         if o["branch"] == code_id:
@@ -2342,6 +2588,22 @@ def setup_fdw_on_hq(conn):
                     """,
                 )
     execute(conn, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(80);")
+    # Đẩy phép đếm, cộng, nhóm và phép nối theo branch_id xuống từng chi nhánh, đọc hai chi nhánh song song
+    with conn.cursor() as cur:
+        for setting in ("enable_partitionwise_aggregate", "enable_partitionwise_join"):
+            cur.execute(sql.SQL("ALTER DATABASE {} SET {} = on").format(sql.Identifier(PG_DB), sql.Identifier(setting)))
+        for node in BRANCH_NODES:
+            for opt, val in (("use_remote_estimate", "true"), ("async_capable", "true"), ("fetch_size", "1000")):
+                cur.execute(
+                    "SELECT 1 FROM pg_foreign_server WHERE srvname = %s AND srvoptions::text LIKE %s",
+                    (f"srv_cn{node.branch_id}", f"%{opt}=%"),
+                )
+                verb = "SET" if cur.fetchone() else "ADD"
+                cur.execute(
+                    sql.SQL("ALTER SERVER {} OPTIONS (" + verb + " " + opt + " {})").format(
+                        sql.Identifier(f"srv_cn{node.branch_id}"), sql.Literal(val)
+                    )
+                )
 
 
 HQ_ROUTINES_SQL = """
@@ -2719,19 +2981,22 @@ BEGIN
 END;
 $$;
 
+DROP PROCEDURE IF EXISTS sp_tiep_nhan_bao_hanh(INT, VARCHAR, VARCHAR, VARCHAR, TEXT, TEXT);
 CREATE OR REPLACE PROCEDURE sp_tiep_nhan_bao_hanh(
     p_branch_id INT,
     p_warranty_id VARCHAR,
     p_serial_number VARCHAR,
     p_customer_id VARCHAR,
     p_issue TEXT,
-    p_received_date TEXT
+    p_received_date TEXT,
+    p_status TEXT DEFAULT 'Đang kiểm tra',
+    p_actor TEXT DEFAULT 'SYSTEM'
 ) LANGUAGE plpgsql AS $$
 DECLARE
     v_next_seq INT;
 BEGIN
     INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status)
-    VALUES (p_branch_id, p_warranty_id, p_serial_number, p_customer_id, p_issue, p_received_date, 'Đang kiểm tra')
+    VALUES (p_branch_id, p_warranty_id, p_serial_number, p_customer_id, p_issue, p_received_date, p_status)
     ON CONFLICT (branch_id, warranty_id) DO UPDATE SET issue = EXCLUDED.issue, status = EXCLUDED.status;
 
     SELECT COALESCE(MAX(entry_seq), 0) + 1
@@ -2747,14 +3012,18 @@ BEGIN
         p_warranty_id,
         v_next_seq,
         p_branch_id,
-        'Đang kiểm tra',
+        p_status,
         CASE WHEN v_next_seq = 1 THEN 'RECEIVED' ELSE 'UPDATED' END,
-        'SYSTEM',
+        COALESCE(p_actor, ''),
         COALESCE(p_issue, ''),
         COALESCE(p_received_date, '')
     );
 
-    UPDATE serials SET status = 'BaoHanh' WHERE branch_id = p_branch_id AND serial_number = p_serial_number;
+    UPDATE serials
+    SET status = CASE WHEN p_status IN ('Đã trả khách', 'Đã đổi mới') THEN 'DaBan' ELSE 'BaoHanh' END
+    WHERE branch_id = p_branch_id
+      AND UPPER(serial_number) = UPPER(p_serial_number)
+      AND status <> 'TrongKho';
 
     INSERT INTO shard_audit_logs (branch_id, target_table, entity_id, action, detail)
     VALUES (p_branch_id, 'warranties', p_warranty_id, 'SP_CREATE_RMA', jsonb_build_object('serial', p_serial_number, 'customer_id', p_customer_id));
@@ -2831,6 +3100,26 @@ def _sync_shard_registries_and_accounts(cn_conn, hq_conn, branch_id: int) -> Non
             )
 
 
+@contextmanager
+def _single_bootstrap(online):
+    """
+    Ba máy có thể khởi động cùng lúc. Khóa này để từng backend lần lượt tạo bảng, hàm và đăng ký nhân bản,
+    tránh lỗi trùng khi cùng tạo một đối tượng. Khóa đặt ở trụ sở, hoặc ở chi nhánh khi trụ sở chưa chạy.
+    """
+    if "pg-hq" in online:
+        holder = connect_hq_admin(autocommit=True)
+    else:
+        node = next(n for n in BRANCH_NODES if n.service in online)
+        holder = connect_branch_admin(node.branch_id, autocommit=True)
+    with holder as conn:
+        try:
+            execute(conn, "SET lock_timeout = '120s'")
+            execute(conn, "SELECT pg_advisory_lock(hashtext('techcore_bootstrap'))")
+        except psycopg2.errors.LockNotAvailable:
+            print("[TechToYou Bootstrap] Chờ máy khác khởi tạo quá 120 giây, tiếp tục không chờ.")
+        yield
+
+
 def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
     global _bootstrapped_nodes
     if force_reseed:
@@ -2839,7 +3128,12 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
     online = wait_for_nodes(timeout_sec=timeout_sec, allow_partial=True)
     if not online:
         raise RuntimeError("No PostgreSQL nodes are reachable (pg-hq and all branch shards offline)")
+    with _single_bootstrap(online):
+        return _bootstrap_online_nodes(online, force_reseed)
 
+
+def _bootstrap_online_nodes(online, force_reseed: bool):
+    global _bootstrapped_nodes
     # 1. Initialize pg-hq global schema, routines, app role, seed, and Logical Replication Publication
     if "pg-hq" in online and (force_reseed or "pg-hq" not in _bootstrapped_nodes):
         with connect_hq_admin() as hq:
@@ -2918,6 +3212,7 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                         """,
                     )
 
+            ensure_hq_unique_constraints(hq)
             setup_fdw_on_hq(hq)
             grant_hq_app_privileges(hq)
         _bootstrapped_nodes.add("pg-hq")
@@ -2934,6 +3229,7 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
                 execute(cn, shard_tables_sql(node.branch_id))
                 migrate_purchase_order_items_shard(cn, node.branch_id)
                 migrate_warranty_history_shard(cn, node.branch_id)
+                ensure_unique_index(cn, "serials", "uq_shard_serials_upper", "UPPER(serial_number)")
                 execute(cn, SHARD_ROUTINES_SQL)
                 ensure_app_role(cn)
                 seed_branch_shard(cn, node.branch_id, node.code_id, force=force_reseed)
@@ -2956,11 +3252,8 @@ def bootstrap_cluster(force_reseed: bool = False, timeout_sec: int = 12):
 
             if "pg-hq" in online:
                 # CREATE SUBSCRIPTION requires autocommit=True (cannot run inside transaction block)
-                hq_repl_host, hq_repl_port = get_hq_replication_target()
-                sub_conninfo = (
-                    f"host={hq_repl_host} port={hq_repl_port} dbname={PG_DB} "
-                    f"user={PG_ADMIN_USER} password={PG_ADMIN_PASS}"
-                )
+                sub_conninfo = _subscription_conninfo()
+                recover_lost_subscription(node, sub_conninfo)
                 with connect_branch_admin(node.branch_id, autocommit=True) as cn_auto:
                     sub = fetch_one(cn_auto, "SELECT subconninfo FROM pg_subscription WHERE subname = 'sub_global_catalog'")
                     if not sub:

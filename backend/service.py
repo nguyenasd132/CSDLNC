@@ -28,6 +28,20 @@ from backend.db import (
     get_circuit_breaker_status,
 )
 from backend import seed_data
+from backend.consistency import (
+    abort_web_saga,
+    cancel_web_saga,
+    claim_staff,
+    commit_web_saga,
+    ensure_hq_customer,
+    find_customer_by_phone,
+    find_customers_by_phone,
+    open_web_saga,
+    record_web_hold,
+    recover_web_sagas,
+    relink_customer_on_shard,
+    settle_web_saga,
+)
 from backend.bootstrap import (
     bootstrap_cluster,
     compute_warranty_end,
@@ -839,6 +853,8 @@ def get_bridge_state() -> Dict[str, Any]:
     staff_acc_ids = set()
     try:
         with connect_hq(read_only=True) as hq:
+            if fetch_one(hq, "SELECT pg_is_in_recovery() AS r")["r"]:
+                hq_online, catalog_source = False, "pg-hq-standby"  # Nút dự phòng chỉ đọc được, chưa ghi được
             branches_rows = fetch_all(hq, "SELECT * FROM branches ORDER BY branch_id")
             suppliers_rows = fetch_all(hq, "SELECT * FROM suppliers ORDER BY supplier_id")
             customers_rows = fetch_all(hq, "SELECT * FROM customers ORDER BY created_at DESC, customer_id")
@@ -1375,9 +1391,13 @@ def get_storefront_state() -> Dict[str, Any]:
     }
 
 
-def get_scoped_bridge_state(session_staff: Dict[str, Any], permissions: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
+def get_scoped_bridge_state(
+    session_staff: Dict[str, Any],
+    permissions: Optional[Dict[str, bool]] = None,
+    state: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Return bridge state filtered strictly by the authenticated staff member's role, permissions, and branch."""
-    state = get_bridge_state()
+    state = get_bridge_state() if state is None else state
     role = str((session_staff or {}).get("rbacRole") or "sales").strip().lower()
     branch_scope = str((session_staff or {}).get("branch") or "").strip().upper()
     is_admin = role == "admin"
@@ -1660,6 +1680,22 @@ def _sync_hq_catalogs(payload: Dict[str, Any], allow_admin_writes: bool = True) 
                 )
 
 
+def _claim_payload_staff(staff_list: List[Dict[str, Any]], allow_move: bool) -> None:
+    """Mỗi mã nhân viên chỉ thuộc một chi nhánh. Chỉ quản trị toàn hệ thống được chuyển chi nhánh."""
+    seen: Dict[str, str] = {}
+    for s in staff_list:
+        sid, code = str(s.get("id") or "").strip(), str(s.get("branch") or "").strip().upper()
+        if not sid or code not in CODE_TO_BRANCH_ID:
+            continue
+        if seen.setdefault(sid, code) != code:
+            raise ServiceError(f"Mã nhân viên {sid} đang được gán cho hai chi nhánh.", 409)
+    with connect_hq() as hq:
+        for sid, code in seen.items():
+            other = claim_staff(hq, sid, CODE_TO_BRANCH_ID[code], allow_move=allow_move)
+            if other is not None:
+                raise ServiceError(f"Mã nhân viên {sid} đã thuộc chi nhánh {BRANCH_ID_TO_CODE.get(other, other)}.", 409)
+
+
 def sync_bridge_state(
     payload: Dict[str, Any],
     session_staff: Optional[Dict[str, Any]] = None,
@@ -1694,9 +1730,18 @@ def sync_bridge_state(
     offline_branches: List[str] = []
     hq_online = True
     try:
+        if is_admin and isinstance(payload.get("staff"), list):
+            _claim_payload_staff(payload["staff"], allow_move=is_all_branches)
         _sync_hq_catalogs(payload, allow_admin_writes=is_admin)
     except ServiceError:
         raise
+    except psycopg2.errors.UniqueViolation as exc:
+        constraint = getattr(getattr(exc, "diag", None), "constraint_name", "") or ""
+        label = {
+            "uq_customers_phone_digits": "Số điện thoại khách hàng",
+            "uq_suppliers_tax_code": "Mã số thuế nhà cung cấp",
+        }.get(constraint, "Dữ liệu")
+        raise ServiceError(f"{label} đã có trong hệ thống. Vui lòng kiểm tra lại.", 409) from exc
     except Exception:
         hq_online = False
 
@@ -1907,11 +1952,15 @@ def _sync_customer_tiers_from_shards() -> None:
                     with connect_branch(bn.branch_id) as cn:
                         for o in fetch_all(
                             cn,
-                            "SELECT customer_id, status, total FROM orders WHERE status <> 'Đã hủy' AND customer_id IS NOT NULL",
+                            """
+                            SELECT customer_id, SUM(total) AS spend FROM orders
+                            WHERE status <> 'Đã hủy' AND customer_id IS NOT NULL
+                            GROUP BY customer_id
+                            """,
                         ):
                             cid = o.get("customer_id")
                             if cid in by_id:
-                                by_id[cid] += int(float(o.get("total") or 0))
+                                by_id[cid] += int(float(o.get("spend") or 0))
                 except Exception:
                     pass
             for c in custs:
@@ -1967,8 +2016,7 @@ def customer_register(name: str, phone: str, password: str, email: str = "", pro
 
     pw_hash = _hash_password(password)
     with connect_hq() as hq:
-        rows = fetch_all(hq, "SELECT * FROM customers")
-        existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
+        existing = find_customer_by_phone(hq, norm)
         if existing and (existing.get("password_hash") or "").strip():
             return {"ok": False, "message": "Số điện thoại này đã có tài khoản. Vui lòng đăng nhập."}
 
@@ -1988,16 +2036,20 @@ def customer_register(name: str, phone: str, password: str, email: str = "", pro
             )
             row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (existing["customer_id"],))
         else:
-            cid = f"KH-{str(int(time.time() * 1000))[-6:]}"
+            seq = fetch_one(hq, "SELECT nextval('seq_customer_id') AS v")["v"]
+            cid = f"KH-{int(seq):05d}"
             execute(
                 hq,
                 """
                 INSERT INTO customers (customer_id, name, phone, email, province, address, password_hash, tier)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, 'Thành viên')
+                ON CONFLICT DO NOTHING
                 """,
                 (cid, name, phone, email.strip(), province.strip(), address.strip(), pw_hash),
             )
             row = fetch_one(hq, "SELECT * FROM customers WHERE customer_id = %s", (cid,))
+            if not row:
+                return {"ok": False, "message": "Số điện thoại này vừa được đăng ký. Vui lòng đăng nhập."}
     return {"ok": True, "customer": _cust_dict(row)}
 
 
@@ -2010,15 +2062,12 @@ def customer_login(identifier: str, password: str) -> Dict[str, Any]:
         return {"ok": False, "message": "Vui lòng nhập đầy đủ số điện thoại/email và mật khẩu."}
     # Password hashes exist ONLY on pg-hq (never replicated to branch shards)
     with connect_hq() as hq:
-        rows = fetch_all(hq, "SELECT * FROM customers")
-    cust = next(
-        (
-            r for r in rows
-            if (len(norm) >= 8 and _norm_phone(r.get("phone")) == norm)
-            or ("@" in raw and str(r.get("email") or "").lower() == email_l)
-        ),
-        None,
-    )
+        if "@" in raw:
+            rows = fetch_all(hq, "SELECT * FROM customers WHERE LOWER(email) = %s ORDER BY created_at", (email_l,))
+        else:
+            rows = find_customers_by_phone(hq, norm) if len(norm) >= 8 else []
+    # Dữ liệu cũ có thể còn hồ sơ trùng: ưu tiên hồ sơ đã có mật khẩu
+    cust = next((r for r in rows if (r.get("password_hash") or "").strip()), rows[0] if rows else None)
     if not cust:
         return {"ok": False, "message": "Không tìm thấy tài khoản. Vui lòng kiểm tra lại hoặc đăng ký mới."}
     stored_pw = (cust.get("password_hash") or "").strip()
@@ -2154,9 +2203,7 @@ def update_customer_profile(customer_id: str, name: str, phone: str, email: str 
     if len(norm) < 9 or len(norm) > 11:
         return {"ok": False, "message": "Số điện thoại không hợp lệ."}
     with connect_hq() as hq:
-        rows = fetch_all(hq, "SELECT customer_id, phone FROM customers")
-        dup = next((r for r in rows if r["customer_id"] != customer_id and _norm_phone(r.get("phone")) == norm), None)
-        if dup:
+        if any(r["customer_id"] != customer_id for r in find_customers_by_phone(hq, norm, "customer_id")):
             return {"ok": False, "message": "Số điện thoại đã thuộc về khách hàng khác."}
         execute(
             hq,
@@ -2342,6 +2389,10 @@ def staff_set_account(staff_id: str, email: str, password: str) -> Dict[str, Any
         return {"ok": False, "message": "Mật khẩu nhân viên tối thiểu 4 ký tự."}
     pw_hash = _hash_password(password)
     with connect_hq() as hq:
+        if email and fetch_one(
+            hq, "SELECT 1 AS ok FROM staff_accounts WHERE LOWER(email) = %s AND staff_id <> %s", (email, staff_id)
+        ):
+            return {"ok": False, "message": "Email này đã dùng cho tài khoản nhân viên khác."}
         execute(
             hq,
             """
@@ -2683,9 +2734,7 @@ def create_customer(
 
     try:
         with connect_hq() as hq:
-            rows = fetch_all(hq, "SELECT customer_id, phone FROM customers")
-            dup = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
-            if dup:
+            if find_customer_by_phone(hq, norm, "customer_id"):
                 raise ServiceError("Số điện thoại này đã tồn tại trong danh sách khách hàng.", 409)
             seq = fetch_one(hq, "SELECT nextval('seq_customer_id') AS v")["v"]
             cid = f"KH-{int(seq):05d}"
@@ -2701,6 +2750,8 @@ def create_customer(
             return {"ok": True, "customer": _cust_dict(row)}
     except ServiceError:
         raise
+    except psycopg2.errors.UniqueViolation as exc:
+        raise ServiceError("Số điện thoại này đã tồn tại trong danh sách khách hàng.", 409) from exc
     except psycopg2.OperationalError as exc:
         raise ServiceError("Không kết nối được tới máy chủ để thêm khách hàng mới.", 503) from exc
     except psycopg2.Error as exc:
@@ -2781,11 +2832,9 @@ def _resolve_or_create_customer(
     try:
         with connect_hq() as hq:
             if norm:
-                rows = fetch_all(
-                    hq,
-                    "SELECT customer_id, name, phone, address, current_revision FROM customers",
+                existing = find_customer_by_phone(
+                    hq, norm, "customer_id, name, phone, address, current_revision"
                 )
-                existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
                 if existing:
                     return {
                         "customer_id": existing["customer_id"],
@@ -2803,11 +2852,16 @@ def _resolve_or_create_customer(
                     """
                     INSERT INTO customers (customer_id, name, phone, email, address, tier)
                     VALUES (%s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (customer_id) DO NOTHING
+                    ON CONFLICT DO NOTHING
                     RETURNING customer_id, name, phone, address, current_revision
                     """,
                     (new_cid, name or "Khách lẻ", phone or "-", email or "-", address, tier),
                 )
+                if not inserted and norm:  # Quầy khác vừa tạo cùng số điện thoại
+                    inserted = find_customer_by_phone(
+                        hq, norm, "customer_id, name, phone, address, current_revision"
+                    )
+                    new_cid = (inserted or {}).get("customer_id") or new_cid
                 rev = max(1, int((inserted or {}).get("current_revision") or 1))
                 return {
                     "customer_id": new_cid,
@@ -2822,11 +2876,9 @@ def _resolve_or_create_customer(
         try:
             with connect_branch(branch_id) as cn:
                 if norm:
-                    rows = fetch_all(
-                        cn,
-                        "SELECT customer_id, name, phone, address, current_revision FROM customers",
+                    existing = find_customer_by_phone(
+                        cn, norm, "customer_id, name, phone, address, current_revision"
                     )
-                    existing = next((r for r in rows if _norm_phone(r.get("phone")) == norm), None)
                     if existing:
                         return {
                             "customer_id": existing["customer_id"],
@@ -3103,38 +3155,6 @@ def get_entity_branch_and_owner(entity_type: str, entity_id: str) -> Optional[Di
     return None
 
 
-def _enqueue_order_restock_journal(
-    entries: List[Tuple[int, str, int]],
-    order_id: str,
-    reason: str,
-) -> bool:
-    """Persist pending stock-restoration entries in HQ `order_restock_journal` before applying them."""
-    by_branch: Dict[int, Dict[str, int]] = {}
-    for bid, sku, qty in entries:
-        if qty > 0:
-            bmap = by_branch.setdefault(int(bid), {})
-            bmap[str(sku)] = bmap.get(str(sku), 0) + int(qty)
-    if not by_branch:
-        return True
-    try:
-        with connect_hq() as hq:
-            for bid in sorted(by_branch.keys()):
-                for sku in sorted(by_branch[bid].keys()):
-                    execute(
-                        hq,
-                        """
-                        INSERT INTO order_restock_journal (order_id, branch_id, sku, qty, reason, status)
-                        VALUES (%s, %s, %s, %s, %s, 'PENDING')
-                        ON CONFLICT (order_id, branch_id, sku, reason) DO NOTHING
-                        """,
-                        (order_id, bid, sku, by_branch[bid][sku], reason),
-                    )
-        return True
-    except Exception as exc:
-        print(f"[TechCore Restock Journal Warning] Could not persist journal for {order_id}: {exc}")
-        return False
-
-
 def _apply_single_restock_entry(
     branch_id: int,
     sku: str,
@@ -3142,8 +3162,22 @@ def _apply_single_restock_entry(
     order_id: str,
     reason: str,
     release_serials: bool = False,
-) -> None:
+) -> bool:
+    """Cộng trả kho một dòng nhật ký. Trả về False nếu dòng này đã được cộng trước đó."""
     with connect_branch(branch_id) as ccn:
+        # Dòng ghi vết nằm chung giao dịch với lệnh cộng kho nên dùng được làm dấu "đã trả": API tắt ngay sau khi
+        # cộng kho, hoặc hai luồng cùng chạy, thì kho vẫn chỉ được cộng một lần.
+        execute(ccn, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"restock:{order_id}:{branch_id}:{sku}:{reason}",))
+        if fetch_one(
+            ccn,
+            """
+            SELECT 1 AS ok FROM shard_audit_logs
+            WHERE branch_id = %s AND target_table = 'branch_inventory' AND entity_id = %s
+              AND detail->>'order_id' = %s AND detail->>'reason' = %s
+            """,
+            (branch_id, sku, order_id, reason),
+        ):
+            return False
         execute(
             ccn,
             """
@@ -3174,10 +3208,15 @@ def _apply_single_restock_entry(
                 """,
                 (branch_id, order_id),
             )
+    return True
 
 
-def reconcile_order_restock_journal(limit: int = 50, max_attempts: int = 10) -> Dict[str, Any]:
-    """Drain pending `order_restock_journal` entries so interrupted website order restocks resume safely."""
+def reconcile_order_restock_journal(limit: int = 50) -> Dict[str, Any]:
+    """
+    Làm nốt các dòng còn lại trong `order_restock_journal`. Đơn mới dùng nhật ký đặt tại chi nhánh
+    (`web_order_sagas`, `web_order_holds`), bảng này chỉ còn các dòng ghi từ phiên bản trước.
+    Chi nhánh mất liên lạc bao lâu cũng được trả kho khi nối lại, nên không có giới hạn số lần thử.
+    """
     processed = 0
     failed = 0
     try:
@@ -3187,11 +3226,11 @@ def reconcile_order_restock_journal(limit: int = 50, max_attempts: int = 10) -> 
                 """
                 SELECT journal_id, order_id, branch_id, sku, qty, reason, attempts
                 FROM order_restock_journal
-                WHERE status = 'PENDING' AND attempts < %s
-                ORDER BY journal_id ASC
+                WHERE status IN ('PENDING', 'FAILED')
+                ORDER BY attempts ASC, journal_id ASC
                 LIMIT %s
                 """,
-                (max_attempts, limit),
+                (limit,),
             )
     except Exception as exc:
         return {"ok": False, "processed": 0, "failed": 0, "error": str(exc)}
@@ -3220,18 +3259,16 @@ def reconcile_order_restock_journal(limit: int = 50, max_attempts: int = 10) -> 
                 )
             processed += 1
         except Exception as exc:
-            next_attempts = int(row.get("attempts") or 0) + 1
-            next_status = "FAILED" if next_attempts >= max_attempts else "PENDING"
             try:
                 with connect_hq() as hq:
                     execute(
                         hq,
                         """
                         UPDATE order_restock_journal
-                        SET status = %s, attempts = %s, last_error = %s
+                        SET status = 'PENDING', attempts = attempts + 1, last_error = %s
                         WHERE journal_id = %s
                         """,
-                        (next_status, next_attempts, str(exc)[:500], jid),
+                        (str(exc)[:500], jid),
                     )
             except Exception:
                 pass
@@ -3240,57 +3277,44 @@ def reconcile_order_restock_journal(limit: int = 50, max_attempts: int = 10) -> 
 
 
 def get_order_restock_journal_status(limit: int = 20) -> Dict[str, Any]:
+    """Tình trạng trả kho của đơn website lấy hàng ở nhiều chi nhánh, đọc từ nhật ký tại từng chi nhánh."""
+    counts = {"pending": 0, "done": 0, "failed": 0}
+    recent: List[Dict[str, Any]] = []
+    offline: List[str] = []
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                row = fetch_one(
+                    cn,
+                    """
+                    SELECT COUNT(*) FILTER (WHERE NOT settled) AS pending, COUNT(*) FILTER (WHERE settled) AS done
+                    FROM web_order_sagas WHERE branch_id = %s AND state IN ('ABORTED', 'CANCELLED')
+                    """,
+                    (bn.branch_id,),
+                )
+                counts["pending"] += int(row["pending"] or 0)
+                counts["done"] += int(row["done"] or 0)
+                for r in fetch_all(
+                    cn,
+                    """
+                    SELECT order_id, branch_id, state, settled, created_at, updated_at
+                    FROM web_order_sagas WHERE branch_id = %s ORDER BY updated_at DESC LIMIT %s
+                    """,
+                    (bn.branch_id, limit),
+                ):
+                    r["created_at"] = r["created_at"].isoformat()
+                    r["updated_at"] = r["updated_at"].isoformat()
+                    recent.append(r)
+        except psycopg2.Error:
+            offline.append(bn.code_id)
     try:
         with connect_hq(read_only=True) as hq:
-            counts_rows = fetch_all(hq, "SELECT status, COUNT(*) AS cnt FROM order_restock_journal GROUP BY status")
-            recent = fetch_all(
-                hq,
-                """
-                SELECT journal_id, order_id, branch_id, sku, qty, reason, status, attempts, last_error, created_at, processed_at
-                FROM order_restock_journal
-                ORDER BY journal_id DESC
-                LIMIT %s
-                """,
-                (limit,),
-            )
-        counts = {r["status"]: int(r["cnt"]) for r in counts_rows}
-        for r in recent:
-            if r.get("created_at"):
-                r["created_at"] = r["created_at"].isoformat()
-            if r.get("processed_at"):
-                r["processed_at"] = r["processed_at"].isoformat()
-        return {
-            "ok": True,
-            "counts": {
-                "pending": counts.get("PENDING", 0),
-                "done": counts.get("DONE", 0),
-                "failed": counts.get("FAILED", 0),
-            },
-            "recent": recent,
-        }
-    except Exception as exc:
-        return {"ok": False, "counts": {"pending": 0, "done": 0, "failed": 0}, "recent": [], "error": str(exc)}
-
-
-def _compensate_branch_debits(debits: List[Tuple[int, str, int]], order_id: str, reason: str) -> None:
-    if not debits:
-        return
-    journaled = _enqueue_order_restock_journal(debits, order_id, reason)
-    if journaled:
-        reconcile_order_restock_journal(limit=100)
-        return
-    # Fallback when pg-hq itself is unavailable: best-effort direct restore
-    by_branch: Dict[int, Dict[str, int]] = {}
-    for bid, sku, qty in debits:
-        if qty > 0:
-            bmap = by_branch.setdefault(bid, {})
-            bmap[sku] = bmap.get(sku, 0) + qty
-    for bid in sorted(by_branch.keys()):
-        try:
-            for sku in sorted(by_branch[bid].keys()):
-                _apply_single_restock_entry(bid, sku, by_branch[bid][sku], order_id, reason, release_serials=False)
-        except Exception as exc:
-            print(f"[TechCore Compensation Warning] Failed to restore CN{bid} for {order_id}: {exc}")
+            old = fetch_one(hq, "SELECT COUNT(*) AS c FROM order_restock_journal WHERE status <> 'DONE'")
+            counts["pending"] += int(old["c"] or 0)
+    except psycopg2.Error:
+        offline.append("HQ")
+    recent.sort(key=lambda r: r["updated_at"], reverse=True)
+    return {"ok": not offline, "counts": counts, "recent": recent[:limit], "offlineNodes": offline}
 
 
 def _locate_order_shard(order_id: str, branch_hint: Optional[str] = None) -> int:
@@ -3573,7 +3597,6 @@ def create_web_order(
     inproc_lock = _get_request_lock(f"web:{primary_branch_id}:{req_id}") if req_id else None
 
     def _run_web_checkout() -> Dict[str, Any]:
-        committed_debits: List[Tuple[int, str, int]] = []
         allocations: Dict[str, List[Dict[str, Any]]] = {sku: [] for sku in sorted_skus}
         remaining: Dict[str, int] = dict(grouped_qty)
         order_id = ""
@@ -3583,6 +3606,8 @@ def create_web_order(
         discount = 0
         total = 0
         need_cross_branch = False
+        duplicate_result: Optional[Dict[str, Any]] = None
+        created_result: Dict[str, Any] = {}
 
         # Phase 1: check idempotency & lock primary branch
         try:
@@ -3676,14 +3701,15 @@ def create_web_order(
                     # Cross-branch path: take what primary has and release locks before touching other shards
                     need_cross_branch = True
                     primary_takes: List[Tuple[str, int]] = []
+                    open_web_saga(cn, primary_branch_id, order_id)
                     for sku in sorted_skus:
                         take = min(avail_primary[sku], remaining[sku])
                         if take > 0:
                             execute(cn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (primary_branch_id, sku, take, order_id))
+                            record_web_hold(cn, primary_branch_id, order_id, sku, take)
                             primary_takes.append((sku, take))
             if need_cross_branch:
                 for sku, take in primary_takes:
-                    committed_debits.append((primary_branch_id, sku, take))
                     allocations[sku].append({"branch": primary_code, "branch_id": primary_branch_id, "qty": take})
                     remaining[sku] -= take
         except ServiceError:
@@ -3714,12 +3740,12 @@ def create_web_order(
                             take = min(avail, remaining[sku])
                             if take > 0:
                                 execute(ocn, "CALL sp_xuat_kho_ban_hang(%s, %s, %s, %s)", (ob.branch_id, sku, take, order_id))
+                                record_web_hold(ocn, ob.branch_id, order_id, sku, take)
                                 branch_takes.append((sku, take))
                 except psycopg2.OperationalError:
                     # Secondary branch offline; check if remaining branches can cover or fail & compensate below
                     continue
                 for sku, take in branch_takes:
-                    committed_debits.append((ob.branch_id, sku, take))
                     allocations[sku].append({"branch": ob.code_id, "branch_id": ob.branch_id, "qty": take})
                     remaining[sku] -= take
 
@@ -3743,57 +3769,70 @@ def create_web_order(
                         (primary_branch_id, req_id),
                     )
                     if existing:
-                        _compensate_branch_debits(committed_debits, order_id, "duplicate_client_request_id")
+                        abort_web_saga(cn, primary_branch_id, order_id)
                         ord_dict, _ = _load_order_with_details(cn, primary_branch_id, existing)
-                        return {"ok": True, "idempotent": True, "order": ord_dict}
+                        duplicate_result = {"ok": True, "idempotent": True, "order": ord_dict}
+                if duplicate_result is None and not commit_web_saga(cn, primary_branch_id, order_id):
+                    raise ServiceError("Yêu cầu đặt hàng đã quá thời gian xử lý. Vui lòng đặt lại.", 409)
 
-                meta = {
-                    "channel": "Website",
-                    "promoCode": promo_norm,
-                    "discount": discount,
-                    "shipping": shipping,
-                    "crossBranch": True,
-                    **guest_meta_extra,
-                }
-                execute(
-                    cn,
-                    """
-                    INSERT INTO orders (
-                        branch_id, order_id, customer_id, customer_revision, delivery_address,
-                        staff_id, order_type, payment_method, order_date_label, status,
-                        total, source, order_metadata, client_request_id
-                    )
-                    VALUES (%s, %s, %s, %s, %s, NULL, 'Website', %s, %s, 'Chờ xác nhận', %s, 'web', %s::jsonb, %s)
-                    """,
-                    (
-                        primary_branch_id, order_id, resolved_cid, resolved_rev, delivery_addr_to_store,
-                        payment_method or "COD", now_lbl, total, json.dumps(meta), req_id,
-                    ),
-                )
-                for sku in sorted_skus:
-                    p = prod_map[sku]
-                    up = int(float(p["price"]))
-                    pname = p["name"]
-                    snap = {
-                        "sku": sku,
-                        "name": pname,
-                        "unit_price": up,
-                        "warranty": int(p.get("warranty") or 36),
-                        "allocations": allocations[sku],
+                if duplicate_result is None:
+                    meta = {
+                        "channel": "Website",
+                        "promoCode": promo_norm,
+                        "discount": discount,
+                        "shipping": shipping,
+                        "crossBranch": True,
+                        **guest_meta_extra,
                     }
                     execute(
                         cn,
                         """
-                        INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
-                        VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                        INSERT INTO orders (
+                            branch_id, order_id, customer_id, customer_revision, delivery_address,
+                            staff_id, order_type, payment_method, order_date_label, status,
+                            total, source, order_metadata, client_request_id
+                        )
+                        VALUES (%s, %s, %s, %s, %s, NULL, 'Website', %s, %s, 'Chờ xác nhận', %s, 'web', %s::jsonb, %s)
                         """,
-                        (primary_branch_id, order_id, sku, grouped_qty[sku], up, json.dumps(snap)),
+                        (
+                            primary_branch_id, order_id, resolved_cid, resolved_rev, delivery_addr_to_store,
+                            payment_method or "COD", now_lbl, total, json.dumps(meta), req_id,
+                        ),
                     )
-                created_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (primary_branch_id, order_id))
-                order_dict, _ = _load_order_with_details(cn, primary_branch_id, created_row)
-                return {"ok": True, "idempotent": False, "order": order_dict}
+                    for sku in sorted_skus:
+                        p = prod_map[sku]
+                        up = int(float(p["price"]))
+                        pname = p["name"]
+                        snap = {
+                            "sku": sku,
+                            "name": pname,
+                            "unit_price": up,
+                            "warranty": int(p.get("warranty") or 36),
+                            "allocations": allocations[sku],
+                        }
+                        execute(
+                            cn,
+                            """
+                            INSERT INTO order_items (branch_id, order_id, sku, qty, unit_price, item_snapshot)
+                            VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                            """,
+                            (primary_branch_id, order_id, sku, grouped_qty[sku], up, json.dumps(snap)),
+                        )
+                    created_row = fetch_one(cn, "SELECT * FROM orders WHERE branch_id = %s AND order_id = %s", (primary_branch_id, order_id))
+                    order_dict, _ = _load_order_with_details(cn, primary_branch_id, created_row)
+                    created_result = {"ok": True, "idempotent": False, "order": order_dict}
+            if duplicate_result is not None:
+                settle_web_saga(primary_branch_id, order_id, "duplicate_client_request_id")
+                return duplicate_result
+            return created_result
         except Exception as exc:
-            _compensate_branch_debits(committed_debits, order_id, str(exc))
+            # Trả kho ngay nếu được. Nếu mất liên lạc hoặc API tắt tại đây, recover_web_sagas làm tiếp.
+            try:
+                with connect_branch(primary_branch_id) as acn:
+                    abort_web_saga(acn, primary_branch_id, order_id)
+                settle_web_saga(primary_branch_id, order_id, str(exc))
+            except psycopg2.Error as comp_exc:
+                print(f"[TechToYou] Đơn {order_id} chờ trả kho: {comp_exc}")
             if isinstance(exc, ServiceError):
                 raise
             if isinstance(exc, psycopg2.Error):
@@ -3878,7 +3917,7 @@ def cancel_order(order_id: str, branch: Optional[str] = None, restrict_to_branch
         expected_branch_id = _resolve_branch_id(branch or "")
         if primary_branch_id != expected_branch_id:
             raise ServiceError("Đơn hàng này không thuộc chi nhánh bạn đang trực.", 403)
-    remote_restores: Dict[int, Dict[str, int]] = {}
+    has_remote = False
 
     try:
         with connect_branch(primary_branch_id) as cn:
@@ -3895,29 +3934,23 @@ def cancel_order(order_id: str, branch: Optional[str] = None, restrict_to_branch
                         abid = int(a.get("branch_id") or CODE_TO_BRANCH_ID.get(str(a.get("branch") or ""), 0))
                         aqty = int(a.get("qty") or 0)
                         if abid and abid != primary_branch_id and aqty > 0:
-                            bmap = remote_restores.setdefault(abid, {})
-                            bmap[it["sku"]] = bmap.get(it["sku"], 0) + aqty
+                            has_remote = True
 
             # sp_hoan_kho_huy_don locks the order row FOR UPDATE, rejects already-cancelled or completed orders,
             # restores primary_branch_id's recorded allocation, frees DaBan serials, and marks status = 'Đã hủy'.
             execute(cn, "CALL sp_hoan_kho_huy_don(%s, %s)", (primary_branch_id, order_id))
+            if has_remote:
+                cancel_web_saga(cn, primary_branch_id, order_id)
     except psycopg2.Error as exc:
         raise ServiceError(_pg_err_msg(exc), 409) from exc
 
-    # Restore any cross-branch allocations recorded on the order items via durable order_restock_journal
-    if remote_restores:
-        restore_entries = [
-            (rbid, sku, qty)
-            for rbid in sorted(remote_restores.keys())
-            for sku, qty in sorted(remote_restores[rbid].items())
-            if qty > 0
-        ]
-        journaled = _enqueue_order_restock_journal(restore_entries, order_id, "CANCEL_ORDER_REMOTE")
-        if journaled:
-            reconcile_order_restock_journal(limit=100)
-        else:
-            for rbid, sku, qty in restore_entries:
-                _apply_single_restock_entry(rbid, sku, qty, order_id, "CANCEL_ORDER_REMOTE", release_serials=True)
+    # Trả phần hàng đã lấy ở chi nhánh khác. Chi nhánh nào đang mất liên lạc thì luồng nền trả sau.
+    restock_pending = False
+    if has_remote:
+        try:
+            restock_pending = not settle_web_saga(primary_branch_id, order_id, "cancel_order")
+        except psycopg2.Error:
+            restock_pending = True
 
     _sync_customer_tiers_from_shards()
     return {
@@ -3925,6 +3958,7 @@ def cancel_order(order_id: str, branch: Optional[str] = None, restrict_to_branch
         "orderId": order_id,
         "branch": BRANCH_ID_TO_CODE[primary_branch_id],
         "status": "Đã hủy",
+        "restockPending": restock_pending,
     }
 
 
@@ -5327,32 +5361,45 @@ def add_manual_serial(serial_number: str, sku: str, branch: str) -> Dict[str, An
     if not sn or not sku_clean:
         raise ServiceError("Vui lòng nhập đầy đủ mã Serial và mã SKU.", 400)
 
-    # Chain-wide uniqueness enforcement via HQ serial_registry PK (atomic under concurrency)
+    # Serial sinh tự động khi bán hoặc nhập kho chỉ vào sổ đăng ký ở lần khởi động sau, nên hỏi các chi nhánh trước.
+    offline_shards = 0
+    for bn in BRANCH_NODES:
+        try:
+            with connect_branch(bn.branch_id) as cn:
+                if fetch_one(cn, "SELECT 1 AS ok FROM serials WHERE UPPER(serial_number) = %s", (sn,)):
+                    raise ServiceError(f"Mã Serial {sn} đã tồn tại trên toàn hệ thống!", 409)
+        except psycopg2.OperationalError:
+            offline_shards += 1
+
+    # Khóa chính của serial_registry ở trụ sở chặn trùng khi hai chi nhánh nhập cùng lúc.
     hq_registered = False
     try:
         with connect_hq() as hq:
-            execute(
+            claimed = fetch_one(
                 hq,
                 """
                 INSERT INTO serial_registry (serial_number, branch_id, sku, updated_at)
-                VALUES (%s, %s, %s, NOW())
+                VALUES (%s, %s, %s, NOW()) ON CONFLICT DO NOTHING RETURNING serial_number
                 """,
                 (sn, branch_id, sku_clean),
             )
+            if claimed is None:
+                # Còn dòng đăng ký nhưng không chi nhánh nào giữ serial: serial đã bị xóa lúc trụ sở mất liên lạc.
+                # Dòng vừa được giữ chỗ trong vài giây trước thì coi là đang nhập ở nơi khác.
+                claimed = None if offline_shards else fetch_one(
+                    hq,
+                    """
+                    UPDATE serial_registry SET branch_id = %s, sku = %s, updated_at = NOW()
+                    WHERE UPPER(serial_number) = %s AND updated_at < NOW() - INTERVAL '1 minute'
+                    RETURNING serial_number
+                    """,
+                    (branch_id, sku_clean, sn),
+                )
+            if claimed is None:
+                raise ServiceError(f"Mã Serial {sn} đã tồn tại trên toàn hệ thống!", 409)
             hq_registered = True
-    except psycopg2.IntegrityError as exc:
-        raise ServiceError(f"Mã Serial {sn} đã tồn tại trên toàn hệ thống!", 409) from exc
     except psycopg2.OperationalError:
-        # Local Autonomy fallback when pg-hq is unreachable: check online shards
-        for bn in BRANCH_NODES:
-            try:
-                with connect_branch(bn.branch_id) as cn:
-                    if fetch_one(cn, "SELECT 1 AS ok FROM serials WHERE UPPER(serial_number) = %s", (sn,)):
-                        raise ServiceError(f"Mã Serial {sn} đã tồn tại!", 409)
-            except ServiceError:
-                raise
-            except Exception:
-                pass
+        pass  # Trụ sở mất liên lạc: chi nhánh vẫn nhập được, sổ đăng ký được bổ sung khi khởi động lại
 
     try:
         with connect_branch(branch_id) as cn:
@@ -5671,50 +5718,52 @@ def create_warranty_ticket(
                 "SELECT status, issue FROM warranties WHERE branch_id = %s AND warranty_id = %s FOR UPDATE",
                 (bid, wid),
             )
-            execute(
-                cn,
-                """
-                INSERT INTO warranties (branch_id, warranty_id, serial_number, customer_id, issue, received_date, status)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (branch_id, warranty_id) DO UPDATE SET
-                    serial_number = EXCLUDED.serial_number,
-                    customer_id = COALESCE(EXCLUDED.customer_id, warranties.customer_id),
-                    issue = EXCLUDED.issue,
-                    status = EXCLUDED.status
-                """,
-                (bid, wid, sn_clean, resolved_cid, issue_clean, rec_date, st_val),
-            )
             if prev_row is None:
-                appended_hist = _append_warranty_history_row(
+                # Phiếu mới: thủ tục ghi phiếu, dòng lịch sử đầu tiên và trạng thái serial trong một giao dịch
+                execute(
                     cn,
-                    branch_id=bid,
-                    warranty_id=wid,
-                    status=st_val,
-                    action="RECEIVED",
-                    actor=actor_clean,
-                    note=issue_clean,
-                    logged_at=rec_date,
-                    received_branch_id=bid,
+                    "CALL sp_tiep_nhan_bao_hanh(%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (bid, wid, sn_clean, resolved_cid, issue_clean, rec_date, st_val, actor_clean),
                 )
-            elif (prev_row.get("status") or "") != st_val or (prev_row.get("issue") or "") != issue_clean:
-                act = "STATUS_CHANGED" if (prev_row.get("status") or "") != st_val else "UPDATED"
-                appended_hist = _append_warranty_history_row(
+                appended_hist = fetch_one(
                     cn,
-                    branch_id=bid,
-                    warranty_id=wid,
-                    status=st_val,
-                    action=act,
-                    actor=actor_clean,
-                    note=issue_clean,
-                    logged_at=_today_label(),
-                    received_branch_id=bid,
+                    """
+                    SELECT branch_id, warranty_id, entry_seq, service_id, received_branch_id, status, action, actor,
+                           note, diagnosis, cost_charged, logged_at, return_date, created_at
+                    FROM warranty_history
+                    WHERE branch_id = %s AND warranty_id = %s ORDER BY entry_seq DESC LIMIT 1
+                    """,
+                    (bid, wid),
                 )
-            next_sn_status = "DaBan" if st_val in ("Đã trả khách", "Đã đổi mới") else "BaoHanh"
-            execute(
-                cn,
-                "UPDATE serials SET status = %s WHERE branch_id = %s AND UPPER(serial_number) = UPPER(%s) AND status <> 'TrongKho'",
-                (next_sn_status, bid, sn_clean),
-            )
+            else:
+                execute(
+                    cn,
+                    """
+                    UPDATE warranties
+                    SET serial_number = %s, customer_id = COALESCE(%s, customer_id), issue = %s, status = %s
+                    WHERE branch_id = %s AND warranty_id = %s
+                    """,
+                    (sn_clean, resolved_cid, issue_clean, st_val, bid, wid),
+                )
+                if (prev_row.get("status") or "") != st_val or (prev_row.get("issue") or "") != issue_clean:
+                    act = "STATUS_CHANGED" if (prev_row.get("status") or "") != st_val else "UPDATED"
+                    appended_hist = _append_warranty_history_row(
+                        cn,
+                        branch_id=bid,
+                        warranty_id=wid,
+                        status=st_val,
+                        action=act,
+                        actor=actor_clean,
+                        note=issue_clean,
+                        logged_at=_today_label(),
+                        received_branch_id=bid,
+                    )
+                next_sn_status = "DaBan" if st_val in ("Đã trả khách", "Đã đổi mới") else "BaoHanh"
+                execute(
+                    cn,
+                    "UPDATE serials SET status = %s WHERE branch_id = %s AND UPPER(serial_number) = UPPER(%s) AND status <> 'TrongKho'",
+                    (next_sn_status, bid, sn_clean),
+                )
     except psycopg2.OperationalError as exc:
         raise ServiceError(f"Chi nhánh {bcode} đang ngoại tuyến, không thể lưu phiếu bảo hành.", 503) from exc
     except psycopg2.Error as exc:
@@ -5982,23 +6031,35 @@ def delete_warranty_ticket(warranty_id: str, branch: Optional[str] = None) -> Di
     return {"ok": True, "warrantyId": wid}
 
 
-def get_hq_warranties() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def get_hq_warranties(
+    serials: Optional[List[str]] = None,
+    customer_ids: Optional[List[str]] = None,
+    warranty_id: str = "",
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     Read warranty tickets (and cached device serial info) replicated to headquarters (`hq_warranties`)
     so cross-branch read-only lookup continues working even when the originating branch is offline.
+    When any filter is given, only matching tickets are read (by index).
     """
+    filtered = serials is not None or customer_ids is not None or bool(warranty_id)
+    where = (
+        "WHERE UPPER(hw.serial_number) = ANY(%s) OR hw.customer_id = ANY(%s) OR hw.warranty_id = %s" if filtered else ""
+    )
+    params = (list(serials or []), list(customer_ids or []), warranty_id) if filtered else None
     tickets: List[Dict[str, Any]] = []
     devices: List[Dict[str, Any]] = []
     try:
         with connect_hq() as hq:
             rows = fetch_all(
                 hq,
-                """
+                f"""
                 SELECT hw.*, p.warranty AS product_warranty
                 FROM hq_warranties hw
                 LEFT JOIN products p ON p.sku = hw.sku
+                {where}
                 ORDER BY hw.updated_at DESC, hw.warranty_id DESC
                 """,
+                params,
             )
         for r in rows:
             bcode = str(r.get("branch_code") or BRANCH_ID_TO_CODE.get(int(r.get("branch_id") or 1), "HCM01")).strip().upper()
@@ -6242,7 +6303,16 @@ def flush_branch_hq_outbox(
 
                 try:
                     if ev_type == "POS_ORDER_SYNC":
+                        cid = str(payload.get("customer_id") or "").strip()
+                        cname = str(payload.get("customer_name") or "").strip()
+                        cphone = str(payload.get("customer_phone") or "").strip()
+                        cemail = str(payload.get("customer_email") or "").strip()
+                        official_cid, official_rev = cid, 1
                         with connect_hq() as hq:
+                            # Khách tạo lúc mất mạng: gộp vào hồ sơ đã có cùng số điện thoại (nếu có).
+                            # Chạy cả khi tin đã nhận trước đó, để lần gửi lại vẫn sửa được mã khách trên đơn.
+                            if cid and (cname or cphone):
+                                official_cid, official_rev = ensure_hq_customer(hq, cid, cname, cphone, cemail)
                             inserted = fetch_one(
                                 hq,
                                 """
@@ -6256,20 +6326,6 @@ def flush_branch_hq_outbox(
                                 (idem_key, bn.branch_id, ev_type, entity_id, json.dumps(payload)),
                             )
                             if inserted:
-                                cid = str(payload.get("customer_id") or "").strip()
-                                cname = str(payload.get("customer_name") or "").strip()
-                                cphone = str(payload.get("customer_phone") or "").strip()
-                                cemail = str(payload.get("customer_email") or "").strip()
-                                if cid and (cname or cphone):
-                                    execute(
-                                        hq,
-                                        """
-                                        INSERT INTO customers (customer_id, name, phone, email, address, tier)
-                                        VALUES (%s, %s, %s, %s, '', 'Thành viên')
-                                        ON CONFLICT (customer_id) DO NOTHING
-                                        """,
-                                        (cid, cname or "Khách lẻ", cphone or "-", cemail or "-"),
-                                    )
                                 execute(
                                     hq,
                                     """
@@ -6284,6 +6340,7 @@ def flush_branch_hq_outbox(
                                 skipped_duplicate += 1
 
                         with connect_branch(bn.branch_id) as cn_done:
+                            relink_customer_on_shard(cn_done, bn.branch_id, cid, official_cid, official_rev)
                             execute(
                                 cn_done,
                                 """
@@ -6382,6 +6439,11 @@ def flush_branch_hq_outbox(
                         "failed": failed,
                     }
                 except Exception as exc:
+                    from backend.unstructured import is_connectivity_error
+
+                    if is_connectivity_error(exc):
+                        deferred += 1
+                        continue
                     next_attempts = attempts + 1
                     next_status = "FAILED" if next_attempts >= max_attempts else "PENDING"
                     try:
@@ -6702,10 +6764,23 @@ def start_branch_hq_sync_worker(interval_sec: float = 5.0) -> None:
     _branch_hq_worker_started = True
 
     def _loop():
+        from backend.bootstrap import recover_lost_subscriptions
+
+        next_slot_check = time.monotonic() + 60
         while True:
             time.sleep(interval_sec)
+            if time.monotonic() >= next_slot_check:
+                next_slot_check = time.monotonic() + 60
+                try:
+                    recover_lost_subscriptions()
+                except Exception:
+                    pass
             try:
                 flush_branch_hq_outbox(limit=50)
+            except Exception:
+                pass
+            try:
+                recover_web_sagas()
             except Exception:
                 pass
             try:

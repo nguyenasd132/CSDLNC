@@ -8,3 +8,6 @@ docs
 deploy
 database
 tests
+.media_cache
+**/.env
+**/.env.*

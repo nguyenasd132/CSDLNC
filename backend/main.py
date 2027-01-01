@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 from pathlib import Path
@@ -80,6 +81,7 @@ from backend.service import (
     update_order_photos,
     update_order_status,
 )
+from backend.lookup import lookup_state
 from backend.unstructured import (
     customer_safe_search,
     ensure_unstructured_ready,
@@ -147,12 +149,24 @@ def _ensure_ready():
                         raise
 
 
+# Giá trị mẫu trong mã nguồn, dùng để nhắc người triển khai đổi mật khẩu
+_SECRET_DEFAULTS = {
+    "PG_ADMIN_PASS": "techcore_pass",
+    "PG_APP_PASS": "techcore_app_pass",
+    "MONGO_PASS": "techcore_mongo_pass",
+    "MINIO_SECRET_KEY": "techcore_minio_pass",
+}
+
+
 @app.on_event("startup")
 def on_startup():
     try:
         _ensure_ready()
     except Exception as exc:
         print(f"[TechCore Startup Warning] Cluster bootstrap deferred: {exc}")
+    default_secrets = [k for k in _SECRET_DEFAULTS if os.environ.get(k) in (None, "", _SECRET_DEFAULTS[k])]
+    if default_secrets:
+        print(f"[TechToYou] Đang dùng mật khẩu mẫu cho: {', '.join(default_secrets)}. Đặt giá trị riêng trong .env khi chạy thật.")
     start_media_outbox_worker(interval_sec=5.0)
     start_branch_hq_sync_worker(interval_sec=5.0)
 
@@ -1705,14 +1719,19 @@ def api_unified_search(
         raise HTTPException(status_code=403, detail="Bạn không có quyền tra cứu loại hồ sơ này.")
 
     req_branch = (branch or "ALL").strip().upper()
+    # Số điện thoại hoặc mã đầy đủ: tra thẳng bằng chỉ mục. Không thấy thì tìm theo nhiều từ khóa.
+    exact = lookup_state(q) if req_et.lower() != "product" else None
+    if exact is not None and not (exact["orders"] or exact["warranties"]):
+        exact = None
+
     if staff_branch != "ALL":
         if req_branch != "ALL" and req_branch != staff_branch:
             raise HTTPException(status_code=403, detail="Bạn không có quyền tra cứu dữ liệu của chi nhánh khác.")
         effective_branch = staff_branch
-        bridge = get_scoped_bridge_state(staff, perms)
+        bridge = get_scoped_bridge_state(staff, perms, state=exact)
     else:
         effective_branch = req_branch
-        bridge = _get_cached_bridge_state()
+        bridge = exact if exact is not None else _get_cached_bridge_state()
 
     return unified_search(
         q=q,
@@ -1720,6 +1739,7 @@ def api_unified_search(
         entity_type=req_et,
         bridge_state=bridge,
         allowed_entity_types=allowed_types,
+        exact_only=exact is not None,
     )
 
 

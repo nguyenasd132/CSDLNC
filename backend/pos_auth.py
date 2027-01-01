@@ -1,3 +1,5 @@
+import hashlib
+import json
 import math
 import re
 import secrets
@@ -9,7 +11,7 @@ import psycopg2
 
 from backend import seed_data
 from backend.config import BRANCH_ID_TO_NODE, BRANCH_NODES, CODE_TO_BRANCH_ID, get_node_branch
-from backend.db import connect_branch, connect_hq, fetch_all, fetch_one
+from backend.db import connect_branch, connect_hq, execute, fetch_all, fetch_one
 from backend.service import ServiceError, customer_login, customer_register, staff_login
 
 POS_SESSION_TTL_SECONDS = 12 * 3600  # 12 hours
@@ -24,6 +26,91 @@ _auth_lock = threading.Lock()
 # Maps token -> {"token": str, "kind": "pos"|"admin"|"customer", ...}
 _sessions: Dict[str, Dict[str, Any]] = {}
 _failed_attempts: Dict[str, Dict[str, Any]] = {}
+
+
+# Phiên đã đăng xuất nhưng chưa xóa được ở CSDL vì nút đó đang mất liên lạc
+_revoked_hashes: set = set()
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _session_store(token: str):
+    """
+    Nơi lưu phiên, đọc từ tiền tố của token: phiên quầy ở nút chi nhánh ('p1.', 'p2.') nên vẫn dùng được
+    khi mất liên lạc với trụ sở; phiên quản trị và khách hàng ('h.') ở trụ sở.
+    """
+    prefix = token.split(".", 1)[0] if "." in token else ""
+    if prefix == "h":
+        return connect_hq()
+    if prefix[:1] == "p" and prefix[1:].isdigit() and int(prefix[1:]) in BRANCH_ID_TO_NODE:
+        return connect_branch(int(prefix[1:]))
+    return None
+
+
+def _save_session(record: Dict[str, Any]) -> None:
+    """Lưu mã băm của token cùng thông tin phiên. Lỗi CSDL không chặn đăng nhập: phiên vẫn có trong bộ nhớ."""
+    store = _session_store(record["token"])
+    if store is None:
+        return
+    payload = {k: record[k] for k in ("staff", "customer") if k in record}
+    try:
+        with store as conn:
+            execute(
+                conn,
+                """
+                INSERT INTO auth_sessions (token_hash, kind, payload, expires_at)
+                VALUES (%s, %s, %s::jsonb, to_timestamp(%s))
+                ON CONFLICT (token_hash) DO UPDATE SET payload = EXCLUDED.payload
+                """,
+                (_token_hash(record["token"]), record["kind"], json.dumps(payload), record["expires_at"]),
+            )
+            execute(conn, "DELETE FROM auth_sessions WHERE expires_at < NOW()")
+    except psycopg2.Error as exc:
+        print(f"[TechToYou] Chưa lưu được phiên đăng nhập: {exc}")
+
+
+def _restore_session(token: str) -> None:
+    """Nạp lại phiên từ CSDL khi bộ nhớ không có (API vừa khởi động lại)."""
+    if len(token) > 200:
+        return
+    digest = _token_hash(token)
+    with _auth_lock:
+        if token in _sessions or digest in _revoked_hashes:
+            return
+    store = _session_store(token)
+    if store is None:
+        return
+    try:
+        with store as conn:
+            row = fetch_one(
+                conn,
+                """
+                SELECT kind, payload, EXTRACT(EPOCH FROM expires_at)::BIGINT AS expires_at
+                FROM auth_sessions WHERE token_hash = %s AND expires_at > NOW()
+                """,
+                (digest,),
+            )
+    except psycopg2.Error:
+        return
+    if not row:
+        return
+    remaining = int(row["expires_at"]) - time.time()
+    now_mono = time.monotonic()
+    with _auth_lock:
+        if digest not in _revoked_hashes:
+            _sessions.setdefault(
+                token,
+                {
+                    "token": token,
+                    "kind": row["kind"],
+                    "created_mono": now_mono,
+                    "expires_mono": now_mono + remaining,
+                    "expires_at": int(row["expires_at"]),
+                    **dict(row["payload"] or {}),
+                },
+            )
 
 
 def _prune_locked(now_mono: float) -> None:
@@ -215,7 +302,9 @@ def _enforce_node_branch(staff: Dict[str, Any], allow_system_admin: bool = False
 
 
 def _issue_session(kind: str, ttl_seconds: int, payload: Dict[str, Any]) -> Dict[str, Any]:
-    token = secrets.token_urlsafe(32)
+    branch_id = CODE_TO_BRANCH_ID.get(str((payload.get("staff") or {}).get("branch") or ""))
+    prefix = f"p{branch_id}" if kind == "pos" and branch_id else "h"
+    token = f"{prefix}.{secrets.token_urlsafe(32)}"
     now_ok = time.monotonic()
     expires_at_epoch = int(time.time() + ttl_seconds)
     record = {
@@ -229,6 +318,7 @@ def _issue_session(kind: str, ttl_seconds: int, payload: Dict[str, Any]) -> Dict
     with _auth_lock:
         _prune_locked(now_ok)
         _sessions[token] = record
+    _save_session(record)
     return record
 
 
@@ -311,12 +401,13 @@ def validate_pos_session(token: Optional[str]) -> Dict[str, Any]:
     tok = str(token or "").strip()
     if not tok:
         raise ServiceError("Vui lòng đăng nhập để sử dụng quầy thu ngân.", 401)
+    _restore_session(tok)
     now_mono = time.monotonic()
     with _auth_lock:
         sess = _sessions.get(tok)
         if not sess:
             raise ServiceError(
-                "Phiên đăng nhập đã hết hạn hoặc máy chủ vừa khởi động lại. Vui lòng đăng nhập lại.",
+                "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
                 401,
             )
         if now_mono >= float(sess["expires_mono"]):
@@ -396,12 +487,13 @@ def validate_admin_session(token: Optional[str]) -> Dict[str, Any]:
     tok = str(token or "").strip()
     if not tok:
         raise ServiceError("Vui lòng đăng nhập để sử dụng hệ thống quản trị.", 401)
+    _restore_session(tok)
     now_mono = time.monotonic()
     with _auth_lock:
         sess = _sessions.get(tok)
         if not sess:
             raise ServiceError(
-                "Phiên đăng nhập đã hết hạn hoặc máy chủ vừa khởi động lại. Vui lòng đăng nhập lại.",
+                "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
                 401,
             )
         if now_mono >= float(sess["expires_mono"]):
@@ -504,6 +596,7 @@ def validate_customer_session(token: Optional[str]) -> Dict[str, Any]:
     tok = str(token or "").strip()
     if not tok:
         raise ServiceError("Vui lòng đăng nhập tài khoản khách hàng.", 401)
+    _restore_session(tok)
     now_mono = time.monotonic()
     with _auth_lock:
         sess = _sessions.get(tok)
@@ -528,8 +621,11 @@ def update_customer_session_profile(token: Optional[str], customer_dict: Dict[st
         return
     with _auth_lock:
         sess = _sessions.get(tok)
-        if sess and sess.get("kind") == "customer":
-            sess["customer"] = dict(customer_dict)
+        if not sess or sess.get("kind") != "customer":
+            return
+        sess["customer"] = dict(customer_dict)
+        record = dict(sess)
+    _save_session(record)
 
 
 # =============================================================================
@@ -542,6 +638,7 @@ def peek_session(token: Optional[str]) -> Optional[Dict[str, Any]]:
     tok = str(token or "").strip()
     if not tok:
         return None
+    _restore_session(tok)
     now_mono = time.monotonic()
     with _auth_lock:
         sess = _sessions.get(tok)
@@ -566,11 +663,34 @@ def revoke_session(token: Optional[str]) -> bool:
     tok = str(token or "").strip()
     if not tok:
         return False
+    digest = _token_hash(tok)
     with _auth_lock:
-        return _sessions.pop(tok, None) is not None
+        existed = _sessions.pop(tok, None) is not None
+        if len(_revoked_hashes) > 4096:
+            _revoked_hashes.clear()
+        _revoked_hashes.add(digest)
+    store = _session_store(tok)
+    if store is not None:
+        try:
+            with store as conn:
+                row = fetch_one(conn, "DELETE FROM auth_sessions WHERE token_hash = %s RETURNING 1 AS ok", (digest,))
+                existed = existed or row is not None
+        except psycopg2.Error:
+            pass
+    return existed
 
 
-def clear_pos_auth_state() -> None:
+def clear_pos_auth_state(persisted: bool = False) -> None:
+    """Xóa phiên trong bộ nhớ; với persisted=True thì xóa cả phiên đã lưu ở CSDL (khi nạp lại dữ liệu mẫu)."""
+    for open_store in [connect_hq] + [lambda bid=bn.branch_id: connect_branch(bid) for bn in BRANCH_NODES]:
+        if not persisted:
+            break
+        try:
+            with open_store() as conn:
+                execute(conn, "DELETE FROM auth_sessions")
+        except psycopg2.Error:
+            pass
     with _auth_lock:
+        _revoked_hashes.clear()
         _sessions.clear()
         _failed_attempts.clear()

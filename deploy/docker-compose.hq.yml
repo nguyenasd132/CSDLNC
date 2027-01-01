@@ -28,6 +28,10 @@ services:
       - enable_partitionwise_aggregate=on
       - -c
       - enable_partitionwise_join=on
+      # Chi nhánh tắt quá lâu thì trụ sở không giữ nhật ký WAL quá mức này; khi chi nhánh bật lại,
+      # backend tự chép lại danh mục (recover_lost_subscription).
+      - -c
+      - max_slot_wal_keep_size=4GB
     ports:
       - "0.0.0.0:55400:5432"
     volumes:
@@ -47,13 +51,23 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-techcore_mongo}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASS:-techcore_mongo_pass}
       MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    # Ổ dữ liệu tạo từ bản chưa bật xác thực thì chưa có tài khoản: nút trụ sở tự tạo một lần, khi chưa có tài khoản nào.
     entrypoint:
       - /bin/sh
       - -c
-      - >
-        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
-        chmod 400 /tmp/mongo.key &&
-        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+      - |
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key
+        chmod 400 /tmp/mongo.key
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true
+        if [ -e /data/db/WiredTiger ]; then
+          ( for i in $$(seq 1 60); do
+              sleep 5
+              mongosh --quiet --eval '
+                const a = db.getSiblingDB("admin"), u = process.env.MONGO_INITDB_ROOT_USERNAME, p = process.env.MONGO_INITDB_ROOT_PASSWORD;
+                try { a.auth(u, p); } catch (e) { a.createUser({ user: u, pwd: p, roles: ["root"] }); }
+              ' >/dev/null 2>&1 && break
+            done ) &
+        fi
         exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "0.0.0.0:27017:27017"
@@ -121,6 +135,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
     ports:
       - "0.0.0.0:8080:8080"
     depends_on:

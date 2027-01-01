@@ -23,6 +23,7 @@ $env:PG_PORT_CN1 = '56401'; $env:PG_PORT_CN2 = '56402'
 $env:PG_FDW_HOST_CN1 = 'pg-cn1'; $env:PG_FDW_PORT_CN1 = '5432'
 $env:PG_FDW_HOST_CN2 = 'pg-cn2'; $env:PG_FDW_PORT_CN2 = '5432'
 $env:MONGO_RS_MEMBERS = '127.0.0.1:57017'
+$env:MONGO_USER = 'none'   # container t19-mongo chay khong mat khau
 $env:MINIO_ENDPOINT = '127.0.0.1:59000'
 $env:PYTHONUTF8 = '1'
 Set-Location $app

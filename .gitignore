@@ -5,4 +5,5 @@ __pycache__/
 ~$*
 *.tmp
 .agents/
-
+# Ảnh lưu tạm khi chạy, tự tạo lại từ kho ảnh
+.media_cache/

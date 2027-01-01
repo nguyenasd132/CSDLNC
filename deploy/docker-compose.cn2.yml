@@ -98,6 +98,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
     ports:
       - "0.0.0.0:8080:8080"
     depends_on:

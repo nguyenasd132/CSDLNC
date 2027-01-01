@@ -2,6 +2,19 @@ services:
   pg-hq:
     image: postgres:19-alpine
     container_name: techcore-pg-hq
+    # Tệp pg_hba mặc định không cho máy khác kết nối để nhân bản vật lý, nên nút dự phòng cần thêm dòng cuối.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        printf '%s\n' \
+          'local all all trust' \
+          'host all all 127.0.0.1/32 trust' \
+          'host all all ::1/128 trust' \
+          'host all all all scram-sha-256' \
+          'host replication all all scram-sha-256' > /tmp/techcore_pg_hba.conf
+        exec docker-entrypoint.sh "$$@"
+      - --
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-techcore_pass}
@@ -20,6 +33,14 @@ services:
       - enable_partitionwise_aggregate=on
       - -c
       - enable_partitionwise_join=on
+      # Chi nhánh tắt quá lâu thì trụ sở không giữ nhật ký WAL quá mức này; khi chi nhánh bật lại,
+      # backend tự chép lại danh mục (recover_lost_subscription).
+      - -c
+      - max_slot_wal_keep_size=4GB
+      - -c
+      - wal_keep_size=512MB
+      - -c
+      - hba_file=/tmp/techcore_pg_hba.conf
     ports:
       - "55400:5432"
     volumes:
@@ -44,15 +65,16 @@ services:
       - /bin/sh
       - -c
       - |
-        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
-          rm -rf /var/lib/postgresql/data/*
-          pg_basebackup -h pg-hq -p 5432 -U "$$POSTGRES_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
-        fi
-        exec docker-entrypoint.sh postgres -c hot_standby=on
+        # Chép nguyên CSDL trụ sở ở lần chạy đầu; trụ sở chưa sẵn sàng thì thử lại
+        install -d -o postgres -g postgres -m 755 "$$(dirname "$$PGDATA")"
+        until [ -s "$$PGDATA/PG_VERSION" ]; do
+          gosu postgres pg_basebackup -h pg-hq -p 5432 -U "$$POSTGRES_USER" -D "$$PGDATA" -Fp -Xs -R || sleep 3
+        done
+        exec docker-entrypoint.sh postgres -c hot_standby=on -c max_wal_senders=10 -c max_worker_processes=10
     ports:
       - "55403:5432"
     volumes:
-      - pg_hq_standby_v19_data:/var/lib/postgresql/data
+      - pg_hq_standby_v19_data:/var/lib/postgresql
     depends_on:
       pg-hq:
         condition: service_healthy
@@ -125,13 +147,23 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-techcore_mongo}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASS:-techcore_mongo_pass}
       MONGO_KEYFILE_SECRET: ${MONGO_KEYFILE_SECRET:-VGVjaENvcmVSUzBJbnRlcm5hbEtleUZpbGVTZWNyZXQyMDI2VjE=}
+    # Ổ dữ liệu tạo từ bản chưa bật xác thực thì chưa có tài khoản: nút trụ sở tự tạo một lần, khi chưa có tài khoản nào.
     entrypoint:
       - /bin/sh
       - -c
-      - >
-        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key &&
-        chmod 400 /tmp/mongo.key &&
-        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true &&
+      - |
+        printf '%s' "$$MONGO_KEYFILE_SECRET" > /tmp/mongo.key
+        chmod 400 /tmp/mongo.key
+        chown mongodb:mongodb /tmp/mongo.key 2>/dev/null || true
+        if [ -e /data/db/WiredTiger ]; then
+          ( for i in $$(seq 1 60); do
+              sleep 5
+              mongosh --quiet --eval '
+                const a = db.getSiblingDB("admin"), u = process.env.MONGO_INITDB_ROOT_USERNAME, p = process.env.MONGO_INITDB_ROOT_PASSWORD;
+                try { a.auth(u, p); } catch (e) { a.createUser({ user: u, pwd: p, roles: ["root"] }); }
+              ' >/dev/null 2>&1 && break
+            done ) &
+        fi
         exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --auth --keyFile /tmp/mongo.key
     ports:
       - "27017:27017"
@@ -255,6 +287,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
     ports:
       - "8080:8080"
     depends_on:
@@ -299,6 +334,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
     ports:
       - "8081:8080"
     depends_on:
@@ -333,6 +371,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-techcore_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-techcore_minio_pass}
       MINIO_BUCKET: ${MINIO_BUCKET:-techcore-media}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
     ports:
       - "8082:8080"
     depends_on:

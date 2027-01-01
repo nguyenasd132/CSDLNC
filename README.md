@@ -17,6 +17,9 @@ CSDLNC/
 │   ├── main.py                  # REST API & phục vụ giao diện từ frontend/
 │   ├── seed_data.py             # Dữ liệu mẫu chuỗi 2 chi nhánh (HCM01, HN01)
 │   ├── service.py               # Nghiệp vụ phân tán, định tuyến, Local Autonomy, điều chuyển 2 pha
+│   ├── consistency.py           # Khách trùng số điện thoại, đơn website lấy hàng ở nhiều chi nhánh
+│   ├── lookup.py                # Tra cứu theo số điện thoại, serial, mã đơn bằng chỉ mục
+│   ├── maintenance.py           # Lệnh bảo trì
 │   └── unstructured.py          # MongoDB 9.0 (8 chỉ mục) + MinIO S3 (SHA-256 & RefCount) + Unified Search
 ├── frontend/                    # Giao diện Web Storefront, Build PC & Quản trị ERP
 │   ├── assets/                  # Hình ảnh sản phẩm & giao diện
@@ -91,7 +94,23 @@ STEP_MODE=1 python3 tests/demo_slowmo_live.py
 $env:STEP_MODE="1"; python tests/demo_slowmo_live.py
 ```
 
-### 3. Chạy các bộ kiểm thử chuyên sâu khác
+### 3. Nút dự phòng, chạy riêng từng chi nhánh và lệnh bảo trì
+```bash
+# Nút dự phòng cho PostgreSQL trụ sở và MinIO (chỉ đọc, dùng khi nút chính mất liên lạc):
+# bỏ dấu # ở PG_HOST_HQ_STANDBY và MINIO_STANDBY_ENDPOINT trong .env rồi chạy
+docker compose --profile ha up -d
+
+# Liệt kê, rồi gộp các hồ sơ khách trùng số điện thoại (dữ liệu tạo từ bản cũ)
+docker compose exec backend python -m backend.maintenance khach-trung
+docker compose exec backend python -m backend.maintenance khach-trung --gop
+
+# Trả kho ngay cho đơn website bỏ dở (backend cũng tự làm mỗi 5 giây)
+docker compose exec backend python -m backend.maintenance don-do-dang
+```
+
+Tài khoản quầy: `NV-03` bán hàng, `NV-02` là kỹ thuật viên nên chỉ thấy hóa đơn, kho và bảo hành.
+
+### 4. Chạy các bộ kiểm thử chuyên sâu khác
 ```bash
 # Kiểm chứng phân tán CSDL & Local Autonomy (25 checks — cần thêm psycopg2-binary)
 python3 tests/test_distributed_slowmo.py

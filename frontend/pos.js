@@ -46,6 +46,7 @@
     initialized: false,
     authToken: '',
     sessionStaff: null,
+    capabilities: null,
     sessionExpiresAt: 0,
     loginBusy: false,
     logoutBusy: false,
@@ -434,6 +435,7 @@
     try {
       sessionStorage.setItem(POS_SESSION_INFO_KEY, JSON.stringify({
         staff: safeStaff,
+        capabilities: posState.capabilities || null,
         expiresAt: exp
       }));
     } catch (_) {}
@@ -703,6 +705,7 @@
     posState.signedIn = false;
     posState.initialized = false;
     posState.sessionStaff = null;
+    posState.capabilities = null;
     posState.sessionExpiresAt = 0;
     posState.hqOnline = true;
     posState.hqPendingCount = 0;
@@ -792,7 +795,7 @@
     clearStoredToken();
     const msg = sanitizeUserError(
       serverMsg,
-      'Phiên đăng nhập đã hết hạn hoặc máy chủ vừa khởi động lại. Vui lòng đăng nhập lại.'
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
     );
     showLoginScreen(msg);
   }
@@ -895,6 +898,7 @@
       }
 
       posState.sessionStaff = sessionStaff;
+      posState.capabilities = data.posCapabilities || null;
       posState.currentBranch = serverBranch;
       posState.currentStaffId = sessionStaff.id || '';
       posState.signedIn = true;
@@ -1082,6 +1086,7 @@
 
       setStoredToken(data.token);
       posState.sessionStaff = data.staff || null;
+      posState.capabilities = data.posCapabilities || null;
       if (data.staff) {
         setStoredSessionInfo(data.staff, data.expiresAt || 0);
       }
@@ -1133,6 +1138,8 @@
       if (!snap || !snap.data) return false;
       const data = snap.data;
       posState.sessionStaff = info.staff;
+      // Bản lưu có thể do đồng nghiệp khác tạo trên cùng máy: chỉ dùng quyền trong đó khi đúng người
+      posState.capabilities = info.capabilities || (data.sessionStaff?.id === info.staff.id ? data.posCapabilities : null) || null;
       posState.sessionExpiresAt = Number(info.expiresAt) || 0;
       posState.currentBranch = info.staff.branch;
       posState.currentStaffId = info.staff.id || '';
@@ -1244,8 +1251,27 @@
     }
   }
 
+  // Máy chủ trả quyền của người đang trực trong posCapabilities. Giao diện chỉ ẩn phần không dùng được,
+  // việc chặn vẫn do máy chủ thực hiện.
+  const TAB_CAPABILITY = { pos: 'canSell', orders: 'canSell', shift: 'canSell', customers: 'canManageCustomers' };
+
+  function can(capability) {
+    return !capability || !posState.capabilities || posState.capabilities[capability] !== false;
+  }
+
+  function applyPosCapabilities() {
+    document.querySelectorAll('.pos-nav-tab').forEach((b) => {
+      b.classList.toggle('hidden', !can(TAB_CAPABILITY[b.dataset.posTab]));
+    });
+    ['open-transfer-btn', 'bs-request-transfer-btn'].forEach((id) => {
+      document.getElementById(id)?.classList.toggle('hidden', !can('canTransferStock'));
+    });
+    if (!can(TAB_CAPABILITY[posState.activeTab])) switchTab('warranty');
+  }
+
   function renderAll() {
     revokeTrackedObjectUrls();
+    applyPosCapabilities();
     renderTopBar();
     renderQueuePill();
     renderPosTab();
@@ -2601,7 +2627,7 @@
           ` : ''}
           <div class="transfer-actions">
             <span class="muted" style="font-size:12px;">${esc(t.note || t.time || 'Điều chuyển nội bộ')}</span>
-            ${actionsHtml}
+            ${can('canTransferStock') ? actionsHtml : ''}
           </div>
         </div>
       `;
@@ -3783,6 +3809,7 @@
   // ===========================================================================
 
   function switchTab(tabKey) {
+    if (!can(TAB_CAPABILITY[tabKey])) tabKey = 'warranty';
     posState.activeTab = tabKey;
     document.querySelectorAll('.pos-nav-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.posTab === tabKey);

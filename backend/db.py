@@ -170,7 +170,9 @@ def _connect(dsn: dict, autocommit: bool = False, breaker_name: Optional[str] = 
         if not autocommit:
             conn.commit()
     except psycopg2.OperationalError as exc:
-        if cb is not None:
+        # OperationalError gồm cả lỗi khóa chết, chờ khóa quá hạn và lỗi của một nút khác được gọi bên trong
+        # khối with. Chỉ ngắt mạch khi chính kết nối này đã đứt.
+        if cb is not None and conn.closed:
             cb.record_failure(str(exc))
         if not autocommit:
             try:
@@ -195,18 +197,26 @@ def _connect(dsn: dict, autocommit: bool = False, breaker_name: Optional[str] = 
 @contextmanager
 def connect_hq(autocommit: bool = False, bypass_breaker: bool = False, read_only: bool = False):
     """Connect to pg-hq using the least-privilege application role (with circuit breaker and optional standby read fallback)."""
-    try:
-        with _connect(get_hq_dsn(admin=False), autocommit=autocommit, breaker_name="pg-hq", bypass_breaker=bypass_breaker) as conn:
+    primary = _connect(get_hq_dsn(admin=False), autocommit=autocommit, breaker_name="pg-hq", bypass_breaker=bypass_breaker)
+    standby_dsn = get_hq_standby_dsn(admin=False) if read_only else None
+    if standby_dsn is None:
+        with primary as conn:
             yield conn
-            return
+        return
+    # Chỉ chuyển sang nút dự phòng khi không mở được kết nối tới nút chính; lỗi phát sinh khi đang đọc thì báo như thường.
+    active = primary
+    try:
+        conn = active.__enter__()
     except psycopg2.OperationalError:
-        if not read_only:
-            raise
-        standby_dsn = get_hq_standby_dsn(admin=False)
-        if not standby_dsn:
-            raise
-    with _connect(standby_dsn, autocommit=autocommit, breaker_name="pg-hq-standby", bypass_breaker=bypass_breaker) as conn:
+        active = _connect(standby_dsn, autocommit=autocommit, breaker_name="pg-hq-standby", bypass_breaker=bypass_breaker)
+        conn = active.__enter__()
+    try:
         yield conn
+    except BaseException as exc:
+        if not active.__exit__(type(exc), exc, exc.__traceback__):
+            raise
+    else:
+        active.__exit__(None, None, None)
 
 
 @contextmanager

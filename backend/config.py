@@ -184,6 +184,14 @@ def _pg_connect_timeout() -> int:
         return max(1, int(os.environ.get("PG_CONNECT_TIMEOUT", "2")))
     except (TypeError, ValueError):
         return 2
+# Phát hiện kết nối đã đứt giữa chừng thay vì chờ mặc định của hệ điều hành (nhiều phút).
+_TCP_OPTIONS = {
+    "keepalives": 1,
+    "keepalives_idle": 5,
+    "keepalives_interval": 2,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 8000,
+}
 
 
 def get_hq_dsn(admin: bool = False) -> dict:
@@ -196,6 +204,7 @@ def get_hq_dsn(admin: bool = False) -> dict:
         "user": PG_ADMIN_USER if admin else PG_APP_USER,
         "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
         "connect_timeout": _pg_connect_timeout(),
+        **_TCP_OPTIONS,
     }
 
 
@@ -211,6 +220,7 @@ def get_hq_standby_dsn(admin: bool = False) -> dict | None:
         "user": PG_ADMIN_USER if admin else PG_APP_USER,
         "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
         "connect_timeout": _pg_connect_timeout(),
+        **_TCP_OPTIONS,
     }
 
 
@@ -229,6 +239,7 @@ def get_branch_dsn(branch_id: int, admin: bool = False) -> dict:
         "user": PG_ADMIN_USER if admin else PG_APP_USER,
         "password": PG_ADMIN_PASS if admin else PG_APP_PASS,
         "connect_timeout": _pg_connect_timeout(),
+        **_TCP_OPTIONS,
     }
 
 

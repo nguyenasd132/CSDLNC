@@ -17,7 +17,8 @@ import psycopg2
 from minio import Minio
 from minio.commonconfig import Tags
 from pymongo import ASCENDING, DESCENDING, HASHED, TEXT, MongoClient
-from pymongo.errors import OperationFailure
+from pymongo.errors import ConnectionFailure, OperationFailure
+from urllib3.exceptions import HTTPError
 
 from backend.config import (
     BRANCH_ID_TO_CODE,
@@ -438,6 +439,8 @@ def ensure_unstructured_ready(force_reseed: bool = False):
     # Flush any pending outbox items from previous runs or migration
     if mongo_ok:
         try:
+            with connect_hq() as hq:  # Sự kiện từng bỏ cuộc vì MongoDB, MinIO ngừng lâu: cho thử lại
+                execute(hq, "UPDATE media_sync_outbox SET status = 'PENDING', attempts = 0 WHERE status = 'FAILED'")
             process_media_outbox(limit=200)
         except Exception:
             pass
@@ -588,6 +591,11 @@ def _apply_outbox_event(event: Dict[str, Any]) -> None:
             rec_col.delete_one({"entity_type": entity_type, "entity_id": entity_id})
 
 
+def is_connectivity_error(exc: BaseException) -> bool:
+    """Lỗi do mất liên lạc với MongoDB, MinIO hoặc PostgreSQL, khác với lỗi của chính dữ liệu cần ghi."""
+    return isinstance(exc, (psycopg2.OperationalError, ConnectionFailure, HTTPError, OSError))
+
+
 def process_media_outbox(limit: int = 50, max_attempts: int = 10) -> Dict[str, Any]:
     """
     Drain pending Transactional Outbox events from PostgreSQL (media_sync_outbox)
@@ -627,6 +635,10 @@ def process_media_outbox(limit: int = 50, max_attempts: int = 10) -> Dict[str, A
                     )
                 processed += 1
             except Exception as exc:
+                if is_connectivity_error(exc):
+                    # Giữ nguyên hàng đợi và thứ tự, lần chạy sau làm tiếp; mất liên lạc lâu không làm hỏng sự kiện
+                    failed += 1
+                    break
                 next_attempts = int(ev.get("attempts") or 0) + 1
                 next_status = "FAILED" if next_attempts >= max_attempts else "PENDING"
                 with connect_hq() as hq:
@@ -645,6 +657,34 @@ def process_media_outbox(limit: int = 50, max_attempts: int = 10) -> Dict[str, A
         _outbox_lock.release()
 
 
+def mirror_media_to_standby(limit: int = 200) -> int:
+    """Chép sang MinIO dự phòng các ảnh còn thiếu (ảnh có trước khi bật, hoặc tải lên lúc nút này ngừng)."""
+    if not MINIO_STANDBY_ENDPOINT or not _is_minio_reachable() or not _is_minio_standby_reachable():
+        return 0
+    main, standby = get_minio_client(), get_minio_standby_client()
+    if not main.bucket_exists(MINIO_BUCKET):
+        return 0
+    if not standby.bucket_exists(MINIO_BUCKET):
+        standby.make_bucket(MINIO_BUCKET)
+    have = {o.object_name for o in standby.list_objects(MINIO_BUCKET, recursive=True)}
+    copied = 0
+    for obj in main.list_objects(MINIO_BUCKET, recursive=True):
+        if obj.object_name in have:
+            continue
+        resp = main.get_object(MINIO_BUCKET, obj.object_name)
+        try:
+            data = resp.read()
+            mime = resp.headers.get("Content-Type") or "application/octet-stream"
+        finally:
+            resp.close()
+            resp.release_conn()
+        standby.put_object(MINIO_BUCKET, obj.object_name, io.BytesIO(data), length=len(data), content_type=mime)
+        copied += 1
+        if copied >= limit:
+            break
+    return copied
+
+
 def start_media_outbox_worker(interval_sec: float = 5.0):
     """Start a lightweight background daemon thread to retry pending outbox events."""
     global _outbox_worker_started
@@ -653,12 +693,19 @@ def start_media_outbox_worker(interval_sec: float = 5.0):
     _outbox_worker_started = True
 
     def _loop():
+        next_mirror = 0.0
         while True:
             time.sleep(interval_sec)
             try:
                 process_media_outbox(limit=50)
             except Exception:
                 pass
+            if MINIO_STANDBY_ENDPOINT and time.monotonic() >= next_mirror:
+                next_mirror = time.monotonic() + 60
+                try:
+                    mirror_media_to_standby()
+                except Exception:
+                    pass
 
     t = threading.Thread(target=_loop, name="media-outbox-worker", daemon=True)
     t.start()
@@ -2235,6 +2282,7 @@ def unified_search(
     entity_type: str = "ALL",
     bridge_state: Optional[Dict[str, Any]] = None,
     allowed_entity_types: Optional[set] = None,
+    exact_only: bool = False,
 ) -> Dict[str, Any]:
     """
     Federated search merging:
@@ -2243,6 +2291,8 @@ def unified_search(
     - MinIO S3 media objects
     Supports multi-word AND queries across the joined record (customer, order/warranty,
     serial, SKU, product name, technical notes/tags, and media metadata).
+    With `exact_only`, `bridge_state` already holds just the records found by phone, serial or code
+    (see `backend.lookup`), so only notes and photos of those records are read.
     """
     t0 = time.perf_counter()
     db = get_mongo_db()
@@ -2269,16 +2319,26 @@ def unified_search(
             }
         return records_by_key[k]
 
+    state = bridge_state or {}
+    exact_keys = (
+        [("order", o["id"]) for o in (state.get("orders") or [])]
+        + [("warranty", w["id"]) for w in (state.get("warranties") or [])]
+        if exact_only
+        else []
+    )
+    exact_ids = [eid for _et, eid in exact_keys]
+
     # Pre-fetch media_assets once (eliminates N+1 MongoDB queries per result card)
     try:
-        all_media_docs = list(med_col.find({}, {"_id": 0}))
+        media_filter = {"linked_entities.entity_id": {"$in": exact_ids}} if exact_only else {}
+        all_media_docs = list(med_col.find(media_filter, {"_id": 0}))
     except Exception:
         all_media_docs = []
     media_by_entity: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for m in all_media_docs:
         for link in (m.get("linked_entities") or []):
             et, ei = link.get("entity_type"), link.get("entity_id")
-            if et and ei:
+            if et and ei and (not exact_only or (et, ei) in exact_keys):
                 media_by_entity.setdefault((et, ei), []).append(m)
 
     # 1. Load MongoDB unstructured_records & optional $text relevance scores
@@ -2287,11 +2347,15 @@ def unified_search(
         mongo_filter["branch_code"] = branch_code
     if entity_type and entity_type != "ALL":
         mongo_filter["entity_type"] = entity_type
+    if exact_only:
+        mongo_filter["entity_id"] = {"$in": exact_ids}
 
     mongo_text_scores: Dict[Tuple[str, str], float] = {}
     mongo_by_entity: Dict[Tuple[str, str], Dict[str, Any]] = {}
     if kw:
         try:
+            if exact_only:
+                raise LookupError  # Đã biết chính xác hồ sơ, không cần tìm toàn văn
             cursor = rec_col.find(
                 {**mongo_filter, "$text": {"$search": kw}},
                 {"_id": 0, "entity_type": 1, "entity_id": 1, "score": {"$meta": "textScore"}},
@@ -2348,7 +2412,6 @@ def unified_search(
         pass
 
     # 3. Build structured lookup maps from bridge_state
-    state = bridge_state or {}
     orders_map = {o["id"]: o for o in (state.get("orders") or []) if o.get("id")}
     warranties_map = {w["id"]: w for w in (state.get("warranties") or []) if w.get("id")}
     cust_map = {c["id"]: c for c in (state.get("customers") or []) if c.get("id")}
@@ -2402,7 +2465,7 @@ def unified_search(
                 if branch_code != "ALL" and w.get("branch") != branch_code:
                     continue
                 add_candidate("warranty", w["id"])
-        if entity_type in ("ALL", "product"):
+        if entity_type in ("ALL", "product") and not exact_only:
             for sku in prods_by_sku:
                 add_candidate("product", sku)
         for et, ei in mongo_by_entity:
@@ -2521,7 +2584,7 @@ def unified_search(
             all_folded = "\n".join(x for x in (pg_folded, mongo_folded, media_folded) if x)
             all_compact = "\n".join(x for x in (pg_compact, mongo_compact, media_compact) if x)
 
-            if not all(_term_matches_haystack(t, all_folded, all_compact) for t in terms):
+            if not exact_only and not all(_term_matches_haystack(t, all_folded, all_compact) for t in terms):
                 continue
 
             ent = ensure_entry(etype, eid)
@@ -2538,7 +2601,7 @@ def unified_search(
             matched_media_sha = bool(sha_haystack) and any(
                 _term_matches_haystack(t, sha_haystack, sha_haystack) for t in terms
             )
-            matched_pg = any(_term_matches_haystack(t, pg_folded, pg_compact) for t in terms)
+            matched_pg = exact_only or any(_term_matches_haystack(t, pg_folded, pg_compact) for t in terms)
 
             if matched_mongo:
                 ent["score"] = max(ent["score"], text_score if text_score > 0.0 else 1.0)
